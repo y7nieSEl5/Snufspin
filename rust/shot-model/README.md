@@ -23,7 +23,7 @@ cmp runs/drag-clean/before-save.json runs/drag-clean/after-load.json
 bash rust/shot-model/sc4-pilot.sh data/shots.jsonl runs/pilot
 ~~~
 
-The four-job script uses A100s 0–3, 16 epochs by default, batch size 128, AdamW at 3e-4, seed 731 and one checkpoint per job. Set `SNUFSPIN_EPOCHS` to run a longer matched pass. Each run verifies the checkpoint in a fresh inference process and scores clean, gaps-only and gaps-plus-wrong-track AD inputs. The last epoch is used directly. The checkpoint stores the model and training-set normalization for inference.
+The four-job script uses A100s 0–3, 16 epochs by default, at most 128 examples per batch, AdamW at 3e-4, seed 731 and one checkpoint per job. Within each epoch, batches differ in size by at most one example. Set `SNUFSPIN_EPOCHS` to run a longer matched pass. Each run verifies the checkpoint in a fresh inference process and scores clean, gaps-only and gaps-plus-wrong-track AD inputs. The last epoch is used directly. The checkpoint stores the model and training-set normalization for inference.
 
 ## Data and geometry
 

@@ -338,6 +338,24 @@ fn loss_value(
         .into_scalar::<f32>()
 }
 
+fn balanced_batches<T>(examples: &[T], batch_limit: usize) -> Vec<&[T]> {
+    if examples.is_empty() {
+        return Vec::new();
+    }
+    let groups = examples.len().div_ceil(batch_limit);
+    let base = examples.len() / groups;
+    let extra = examples.len() % groups;
+    let mut remaining = examples;
+    (0..groups)
+        .map(|index| {
+            let size = base + usize::from(index < extra);
+            let (batch, rest) = remaining.split_at(size);
+            remaining = rest;
+            batch
+        })
+        .collect()
+}
+
 fn train(args: TrainArgs, device: &Device) -> Result<()> {
     ensure!(
         args.batch_size > 0
@@ -455,7 +473,9 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     } else {
         for epoch in 0..args.epochs {
             let data = make_epoch(epoch, false);
-            let mut batches: Vec<_> = data.chunks(args.batch_size).collect();
+            // Each mean loss gets a full update. Balance the length-sorted groups
+            // so the longest shots do not get a disproportionate update.
+            let mut batches = balanced_batches(&data, args.batch_size);
             batches.shuffle(&mut ChaCha8Rng::seed_from_u64(
                 args.seed.wrapping_add(epoch as u64),
             ));
@@ -802,5 +822,23 @@ fn main() -> Result<()> {
             &output,
             &evaluate(&checkpoint, &data, split, corruption, batch_size, &device)?,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::balanced_batches;
+
+    #[test]
+    fn balances_sorted_examples_without_changing_update_count() {
+        let examples: Vec<_> = (0..529).collect();
+        let batches = balanced_batches(&examples, 128);
+        assert_eq!(
+            batches.iter().map(|batch| batch.len()).collect::<Vec<_>>(),
+            [106, 106, 106, 106, 105]
+        );
+        assert!(batches.into_iter().flatten().eq(examples.iter()));
+        assert_eq!(balanced_batches(&examples[..256], 128).len(), 2);
+        assert!(balanced_batches(&examples[..0], 128).is_empty());
     }
 }
