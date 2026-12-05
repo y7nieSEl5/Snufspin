@@ -11,7 +11,7 @@ from scipy.optimize import least_squares
 from snufspin.calibration import read_calibration
 from snufspin.court_commands import import_caltennis
 from snufspin.flight import fit_flight
-from snufspin.pipeline import MetricTrack, Shot, summarize_speed
+from snufspin.pipeline import MetricPoint, MetricTrack, Shot, summarize_speed
 from snufspin.tracking import BallPoint, file_sha256, read_ball_track
 from snufspin.video import probe_video
 
@@ -68,39 +68,56 @@ def compare_speed(video, left, right):
 
 def landing_from_fit(video, camera, points, fit, bounce_frame, label):
     """Fit a descending pre-bounce arc given timing and height, withholding the bounce pixel."""
+    report, _ = fit_bounce_arcs(video, camera, points, fit, bounce_frame, label)
+    return report
+
+
+def arc_positions(state, times):
+    return state[:3] + times[:, None] * state[3:] + 0.5 * times[:, None] ** 2 * ACCELERATION
+
+
+def fit_bounce_arcs(video, camera, points, fit, bounce_frame, label=None, *, compare=False):
+    """Reuse the landing solver and optionally refit gravity on exactly the same inliers."""
     if fit.track is None:
-        return {"status": "unavailable", "reason": "airborne_fit_unresolved"}
+        return {"status": "unavailable", "reason": "airborne_fit_unresolved"}, {}
     inliers = set(fit.diagnostics["inlier_frames"])
     evidence = [p for p in points if p.frame in inliers and p.frame < bounce_frame]
-    times = np.array([video.time_at(p.frame) - video.time_at(bounce_frame) for p in evidence])
+    bounce_s = video.time_at(bounce_frame)
+    times = np.array([video.time_at(p.frame) - bounce_s for p in evidence])
     if len(times) < 6 or times[-1] - times[0] < 0.12:
-        return {"status": "unavailable", "reason": "insufficient_pre_bounce_support"}
+        return {"status": "unavailable", "reason": "insufficient_pre_bounce_support"}, {}
     pixels = np.array([(p.x_px, p.y_px) for p in evidence])
     first = fit.track.samples[0]
-    elapsed = video.time_at(bounce_frame) - video.time_at(first.frame)
+    elapsed = bounce_s - video.time_at(first.frame)
     velocity = np.array(fit.diagnostics["velocity_at_first_sample_m_s"])
     position = np.array([first.x_m, first.y_m, first.z_m])
     bounce_position = position + elapsed * velocity + 0.5 * elapsed**2 * ACCELERATION
-    seed = np.r_[bounce_position[:2], velocity + elapsed * ACCELERATION]
-
-    def positions(params, time):
-        return np.r_[params[:2], RADIUS_M] + time[:, None] * params[2:] + 0.5 * time[:, None]**2 * ACCELERATION
-
-    def residuals(params):
-        xyz = positions(params, times)
-        front = camera.depth(xyz) > 1e-4
-        errors = np.full_like(pixels, video.width, dtype=float)
-        errors[front] = camera.project(xyz[front]) - pixels[front]
-        return errors.ravel()
-
+    seed = np.r_[bounce_position, velocity + elapsed * ACCELERATION]
     threshold = fit.diagnostics["inlier_threshold_px"]
-    result = least_squares(residuals, seed, loss="soft_l1", f_scale=threshold / 2, x_scale="jac", max_nfev=100)
-    xyz = positions(result.x, np.array([times[0], 0.0]))
-    if not result.success or result.x[-1] >= 0 or xyz[0, 2] < RADIUS_M or np.any(camera.depth(xyz) <= 0):
-        return {"status": "unavailable", "reason": "implausible_bounce_fit"}
-    errors = np.linalg.norm(residuals(result.x).reshape(-1, 2), axis=1)
+
+    def optimize(constrained):
+        def state(params):
+            return np.insert(params, 2, RADIUS_M) if constrained else params
+
+        def residuals(params):
+            xyz = arc_positions(state(params), times)
+            front = camera.depth(xyz) > 1e-4
+            errors = np.full_like(pixels, video.width, dtype=float)
+            errors[front] = camera.project(xyz[front]) - pixels[front]
+            return errors.ravel()
+
+        parameters = np.delete(seed, 2) if constrained else seed
+        result = least_squares(residuals, parameters, loss="soft_l1", f_scale=threshold / 2,
+                               x_scale="jac", max_nfev=100)
+        errors = np.linalg.norm(result.fun.reshape(-1, 2), axis=1)
+        return result.success, state(result.x), errors
+
+    success, anchored, errors = optimize(constrained=True)
+    xyz = arc_positions(anchored, np.array([times[0], 0.0]))
+    if not success or anchored[-1] >= 0 or xyz[0, 2] < RADIUS_M or np.any(camera.depth(xyz) <= 0):
+        return {"status": "unavailable", "reason": "implausible_bounce_fit"}, {}
     if np.count_nonzero(errors <= threshold) < max(6, 0.6 * len(errors)):
-        return {"status": "unavailable", "reason": "insufficient_bounce_fit_inliers"}
+        return {"status": "unavailable", "reason": "insufficient_bounce_fit_inliers"}, {}
     prediction = xyz[-1]
     report = {"status": "available", "xy_m": prediction[:2].tolist(), "pixel": camera.project(prediction).tolist(),
               "median_pre_bounce_reprojection_px": float(np.median(errors))}
@@ -110,7 +127,22 @@ def landing_from_fit(video, camera, points, fit, bounce_frame, label):
             reference = origin + (RADIUS_M - origin[2]) / direction[2] * direction
             report["reviewed_xy_m"] = reference[:2].tolist()
             report["reviewed_landing_error_m"] = float(np.linalg.norm(prediction[:2] - reference[:2]))
-    return report
+    if not compare:
+        return report, {}
+
+    success, free, _ = optimize(constrained=False)
+    frames = [p.frame for p in fit.track.samples]
+    sample_times = np.array([video.time_at(frame) - bounce_s for frame in frames])
+    free_xyz = arc_positions(free, sample_times)
+    if not success or np.any(free_xyz[:, 2] < 0) or np.any(camera.depth(free_xyz) <= 0):
+        return {**report, "comparison_reason": "unconstrained_refit_unresolved"}, {}
+
+    tracks = {}
+    for name, track_xyz in (("same_inlier_gravity", free_xyz), ("bounce_constrained", arc_positions(anchored, sample_times))):
+        tracks[name] = MetricTrack(name, tuple(MetricPoint(frame, *map(float, position))
+                                              for frame, position in zip(frames, track_xyz)))
+    report["same_inlier_height_at_bounce_m"] = float(free[2])
+    return report, tracks
 
 
 def summarize_fit(video, fit, first, last):
@@ -121,7 +153,7 @@ def summarize_fit(video, fit, first, last):
     return report
 
 
-def run_flight(video, cameras, track, flight, review):
+def run_flight(video, cameras, track, flight, review, *, compare_bounce_speed=False):
     contact = flight["contact_frame"]
     bounce = review.get("bounce")
     confirmed = bounce if bounce and bounce["status"] == "confirmed" else None
@@ -156,7 +188,22 @@ def run_flight(video, cameras, track, flight, review):
             fits[name][source] = fit
             reports[source] = summarize_fit(video, fit, first, last)
             if not bounce or bounce["status"] != "unjudgeable":
-                reports[source]["landing_at_marked_time"] = landing_from_fit(video, camera, points, fit, bounce_frame, confirmed)
+                landing, arcs = fit_bounce_arcs(video, camera, points, fit, bounce_frame, confirmed,
+                                               compare=compare_bounce_speed and confirmed is not None)
+                reports[source]["landing_at_marked_time"] = landing
+                if compare_bounce_speed and confirmed is not None:
+                    if arcs:
+                        frames = [p.frame for p in fit.track.samples]
+                        speeds = {name: speed_on(video, arc, frames[0], frames[-1]) for name, arc in arcs.items()}
+                        speeds["existing_gravity"] = reports[source]["speed"]["average_speed_kmh"]
+                        reports[source]["bounce_speed_comparison"] = {
+                            "status": "available", "frames": [frames[0], frames[-1]], "speeds_kmh": speeds,
+                            "constrained_minus_same_inlier_kmh": speeds["bounce_constrained"] - speeds["same_inlier_gravity"],
+                        }
+                    else:
+                        reports[source]["bounce_speed_comparison"] = {
+                            "status": "unavailable", "reason": landing.get("comparison_reason", landing.get("reason")),
+                        }
         reports["wasb_sensitivity"] = {}
         for label, a, b, points in (
             ("contact_earlier", first - 1, last, raw), ("contact_later", first + 1, last, raw),
@@ -181,7 +228,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=HERE / "pilot-flights.json")
     parser.add_argument("--review", type=Path)
+    parser.add_argument("--bounce-speed", action="store_true", help="compare both arcs on reviewed flights")
     args = parser.parse_args()
+    if args.bounce_speed and args.review is None:
+        parser.error("--bounce-speed requires --review")
     manifest = read_json(args.manifest)
     review = read_json(args.review) if args.review else {"version": 1, "flights": {}}
     flight_ids = {flight["id"] for clip in manifest.values() for flight in clip["flights"]}
@@ -206,11 +256,14 @@ def main():
         report[slug] = {"role": clip["role"], "video_sha256": track_report["video_sha256"], "flights": {}}
         for flight in clip["flights"]:
             identifier = flight["id"]
-            run = run_flight(video, cameras, points, flight, review["flights"].get(identifier, {}))
+            run = run_flight(video, cameras, points, flight, review["flights"].get(identifier, {}),
+                             compare_bounce_speed=args.bounce_speed)
             report[slug]["flights"][identifier] = run
             print(slug, identifier, {name: {source: methods[source]["status"] for source in ("wasb", "manual")}
                                      for name, methods in run["observations"].items()}, flush=True)
     filename = "reviewed-results.json" if args.review else "results.json"
+    if args.bounce_speed:
+        filename = "bounce-speed-results.json"
     write_json(OUTPUT / filename, report)
 
 

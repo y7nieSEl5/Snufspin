@@ -12,7 +12,7 @@ from snufspin.flight import fit_flight
 from snufspin.tracking import BallPoint, file_sha256, read_ball_track
 from snufspin.video import probe_video
 
-from .run_pilot import HERE, OUTPUT, PILOT, read_json, write_json
+from .run_pilot import HERE, OUTPUT, PILOT, fit_bounce_arcs, read_json, write_json
 
 
 def triangulate(cameras, pixels):
@@ -81,11 +81,18 @@ def average_speed(xyz, times):
     return float(3.6 * np.sum(np.linalg.norm(np.diff(xyz, axis=0), axis=1)) / (times[-1] - times[0]))
 
 
-def fit_primary(video, cameras, flight, wasb, flags):
+def matched_track(track, flip):
+    xyz = np.array([(p.x_m, p.y_m, p.z_m) for p in track.samples])
+    if flip:
+        xyz = xyz * [-1., -1., 1.] + [LENGTH, DOUBLES_WIDTH, 0.]
+    return dict(zip((p.frame for p in track.samples), xyz))
+
+
+def fit_primary(video, cameras, flight, wasb, flags, *, confirmed_bounce=None):
     contact, bounce = flight["contact_frame"], flight["bounce_frame"]
     raw = tuple(p for p in wasb if contact < p.frame < bounce and p.frame not in flags)
     hand = tuple(BallPoint(frame, x, y, "manual") for frame, x, y in flight["manual_centers"])
-    diagnostics, tracks = {}, {}
+    diagnostics, tracks, pairs = {}, {}, {}
     court_size = np.array([LENGTH, DOUBLES_WIDTH, 0.])
     rotation = np.array([-1., -1., 1.])
     supplied_center = cameras["supplied"].center
@@ -94,19 +101,29 @@ def fit_primary(video, cameras, flight, wasb, flags):
         for set_name, points in (("wasb", raw), ("hand_picked", hand)):
             key = f"{camera_name}_{set_name}"
             fit = fit_flight(video, camera, points, contact + 1, bounce - 1)
+            if confirmed_bounce is not None:
+                landing, arcs = fit_bounce_arcs(video, camera, points, fit, confirmed_bounce, compare=True)
+                pairs[key] = (landing, {name: matched_track(arc, flip) for name, arc in arcs.items()})
             if fit.track is None:
                 diagnostics[key] = {"status": "unresolved", "reason": fit.diagnostics["reason"]}
                 continue
-            samples = fit.track.samples
-            xyz = np.array([(p.x_m, p.y_m, p.z_m) for p in samples])
-            if flip:
-                xyz = xyz * rotation + court_size
-            tracks[key] = dict(zip((p.frame for p in samples), xyz))
+            tracks[key] = matched_track(fit.track, flip)
             diagnostics[key] = {"status": "accepted", "court_symmetry_rotated": bool(flip)}
-    return diagnostics, tracks
+    return diagnostics, tracks, pairs
 
 
-def score_shot(video, primary_pts, secondary_pts, offset, cameras, shot, flight, fits, tracks):
+def score_track(track, frames, truth, time, speed):
+    predicted = np.array([track[frame] for frame in frames])
+    errors = np.linalg.norm(predicted - truth, axis=1)
+    estimate = average_speed(predicted, time)
+    return {"position_rmse_m": float(np.sqrt(np.mean(errors**2))),
+            "position_median_m": float(np.median(errors)), "position_errors_m": errors.tolist(),
+            "position_bias_xyz_m": np.mean(predicted - truth, axis=0).tolist(), "predicted_xyz_m": predicted.tolist(),
+            "average_speed_kmh": estimate, "signed_speed_error_kmh": estimate - speed,
+            "absolute_speed_error_kmh": abs(estimate - speed)}
+
+
+def score_shot(video, primary_pts, secondary_pts, offset, cameras, shot, flight, fits, tracks, pairs):
     contact, bounce = flight["contact_frame"], flight["bounce_frame"]
     if not all(contact < frame < bounce for frame, *_ in shot["primary_marks"]):
         raise ValueError(f"reference marks must fall strictly between contact and bounce for {shot['id']}")
@@ -135,15 +152,18 @@ def score_shot(video, primary_pts, secondary_pts, offset, cameras, shot, flight,
     truth = np.array([r["xyz_m"] for r in shared])
     time = np.array([r["time_s"] for r in shared])
     speed = average_speed(truth, time)
+    frames = report["shared_frames"]
     for key, track in tracks.items():
-        predicted = np.array([track[r["primary_frame"]] for r in shared])
-        errors = np.linalg.norm(predicted - truth, axis=1)
-        estimate = average_speed(predicted, time)
-        metrics[key].update(position_rmse_m=float(np.sqrt(np.mean(errors**2))),
-                            position_median_m=float(np.median(errors)), position_errors_m=errors.tolist(),
-                            position_bias_xyz_m=np.mean(predicted - truth, axis=0).tolist(), predicted_xyz_m=predicted.tolist(),
-                            average_speed_kmh=estimate, signed_speed_error_kmh=estimate - speed,
-                            absolute_speed_error_kmh=abs(estimate - speed))
+        metrics[key].update(score_track(track, frames, truth, time, speed))
+    if pairs:
+        report["bounce_speed_comparison"] = {}
+        for key, (landing, arcs) in pairs.items():
+            if not arcs:
+                result = {"status": "unavailable", "reason": landing.get("comparison_reason", landing.get("reason"))}
+            else:
+                result = {"status": "scored", "same_inlier_height_at_bounce_m": landing["same_inlier_height_at_bounce_m"],
+                          **{name: score_track(arc, frames, truth, time, speed) for name, arc in arcs.items()}}
+            report["bounce_speed_comparison"][key] = result
     return {**report, "status": "scored", "interval_s": time[[0, -1]].tolist(), "reference_speed_kmh": speed}
 
 
@@ -151,6 +171,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("marks", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--bounce-speed", action="store_true", help="score both arcs on the same stereo samples")
     args = parser.parse_args()
     marks = read_json(args.marks)
     slug = marks["pilot"]
@@ -174,14 +195,19 @@ def main():
     for shot in marks["shots"]:
         identifier = shot["id"]
         flight = manifest[identifier]
-        flags = set(review.get(identifier, {}).get("incorrect_frames", []))
-        fits, tracks = fit_primary(video, primary_cameras, flight, ball_track, flags)
+        annotations = review.get(identifier, {})
+        flags = set(annotations.get("incorrect_frames", []))
+        bounce = annotations.get("bounce", {})
+        confirmed = bounce["frame"] if args.bounce_speed and bounce.get("status") == "confirmed" else None
+        if confirmed is not None:
+            flight = {**flight, "bounce_frame": confirmed}
+        fits, tracks, pairs = fit_primary(video, primary_cameras, flight, ball_track, flags, confirmed_bounce=confirmed)
         cameras = (primary_cameras["supplied"], secondary)
-        evaluated = score_shot(video, initial_pts, pts, offset, cameras, shot, flight, fits, tracks)
+        evaluated = score_shot(video, initial_pts, pts, offset, cameras, shot, flight, fits, tracks, pairs)
         timing_variants = {"0": evaluated}
         for milliseconds in (-8.3, 8.3):
             timing_variants[str(milliseconds)] = score_shot(video, initial_pts, pts, offset + milliseconds / 1000,
-                                                            cameras, shot, flight, fits, tracks)
+                                                            cameras, shot, flight, fits, tracks, pairs)
         frames = set.intersection(*(set(run["shared_frames"]) for run in timing_variants.values()))
         if len(frames) >= 3:
             for run in timing_variants.values():
