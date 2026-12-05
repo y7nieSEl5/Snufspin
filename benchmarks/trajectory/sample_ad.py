@@ -64,16 +64,15 @@ def read_range(cache, start):
     return path.read_bytes()
 
 
-def sample(destination, chunks, workers):
+def sample(destination, starts, workers, stroke=None):
     cache = destination / "ranges"
     cache.mkdir(parents=True, exist_ok=True)
-    starts = [(2 * i + 1) * ARCHIVE_BYTES // (2 * chunks * BLOCK) * BLOCK for i in range(chunks)]
-    starts = [min(start, ARCHIVE_BYTES - CHUNK) for start in starts]
     shots = {}
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for data in pool.map(lambda start: read_range(cache, start), starts):
             for shot, field, array in tar_arrays(data):
-                shots.setdefault(shot, {})[field] = array
+                if stroke is None or shot.split("/", 1)[0] == stroke:
+                    shots.setdefault(shot, {})[field] = array
     complete = {shot: fields for shot, fields in shots.items() if fields.keys() == FIELDS}
     output = destination / "flights"
     output.mkdir(exist_ok=True)
@@ -82,7 +81,7 @@ def sample(destination, chunks, workers):
         np.savez(file, shot=shot, **arrays)
     manifest = destination / "sample.txt"
     manifest.write_text(f"{REVISION}\n" + "\n".join(sorted(complete)) + "\n", encoding="utf-8")
-    print(f"{len(complete)} complete trajectories from {chunks} one-MiB ranges")
+    print(f"{len(complete)} complete trajectories from {len(starts)} one-MiB ranges")
     print(f"Sample manifest SHA-256 {sha256(manifest.read_bytes()).hexdigest()}")
 
 
@@ -91,5 +90,16 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     parser.add_argument("--chunks", type=int, default=112)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--offsets", type=Path, help="File of explicit block-aligned byte offsets, one per line")
+    parser.add_argument("--stroke", help="Keep only trajectories from this stroke")
     args = parser.parse_args()
-    sample(args.destination, args.chunks, args.workers)
+    if args.offsets is not None:
+        starts = [int(line) for line in args.offsets.read_text().splitlines()]
+    else:
+        starts = [(2 * i + 1) * ARCHIVE_BYTES // (2 * args.chunks * BLOCK) * BLOCK for i in range(args.chunks)]
+        starts = [min(start, ARCHIVE_BYTES - CHUNK) for start in starts]
+    if not starts or len(set(starts)) != len(starts) or any(
+        start % BLOCK != 0 or not 0 <= start <= ARCHIVE_BYTES - CHUNK for start in starts
+    ):
+        parser.error("expected distinct block-aligned offsets within the archive")
+    sample(args.destination, starts, args.workers, args.stroke)
