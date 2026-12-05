@@ -5,6 +5,16 @@ use serde::{Deserialize, Serialize};
 pub type Vec3 = [f32; 3];
 pub const WIDTH: f32 = 1920.0;
 pub const HEIGHT: f32 = 1088.0;
+const COURT_LENGTH: f32 = 23.77;
+const COURT_WIDTH: f32 = 10.97;
+
+pub fn turn_point(p: Vec3) -> Vec3 {
+    [COURT_LENGTH - p[0], COURT_WIDTH - p[1], p[2]]
+}
+
+pub fn turn_direction(v: Vec3) -> Vec3 {
+    [-v[0], -v[1], v[2]]
+}
 
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
     std::array::from_fn(|i| a[i] + b[i])
@@ -48,6 +58,18 @@ pub struct Camera {
 }
 
 impl Camera {
+    pub fn opposite_end(&self) -> bool {
+        self.position_m[0] < COURT_LENGTH / 2.0
+    }
+
+    pub fn half_turn(&self) -> Self {
+        Self {
+            position_m: turn_point(self.position_m),
+            world_to_camera: self.world_to_camera.map(turn_direction),
+            ..self.clone()
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.position_m
@@ -153,4 +175,22 @@ pub fn camera_pair(
         reference.clone()
     };
     (reference, estimate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opposite_court_labels_preserve_pixels_and_rotate_rays() {
+        let camera = look_at([29.5, 1.2, 2.3], [11.0, 5.0, 0.9], 1700.0);
+        let point = [10.0, 5.0, 2.0];
+        let pixel = camera.project(point).unwrap();
+        let turned = camera.half_turn();
+        let turned_pixel = turned.project(turn_point(point)).unwrap();
+        assert!((pixel[0] - turned_pixel[0]).abs() < 0.0002);
+        assert!((pixel[1] - turned_pixel[1]).abs() < 0.0002);
+        assert!(norm(sub(turned.ray(pixel), turn_direction(camera.ray(pixel)))) < 1e-6);
+        assert!(turned.opposite_end() && !camera.opposite_end());
+    }
 }

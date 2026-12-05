@@ -128,18 +128,18 @@ impl ShotInput {
         (times.0 < times.1).then_some(times)
     }
 
-    pub fn context(&self) -> [f32; CONTEXT_WIDTH] {
+    pub fn context(&self, camera: &Camera) -> [f32; CONTEXT_WIDTH] {
         let mut features = [0.; CONTEXT_WIDTH];
         if let Some(pre) = &self.pre_contact {
             if let Some(last) = pre.detections.last() {
-                let last_ray = self.camera.ray(last.pixel);
+                let last_ray = camera.ray(last.pixel);
                 features[..3].copy_from_slice(&last_ray);
                 features[7] = 1.0;
                 let first = &pre.detections[0];
                 let span = last.time_s - first.time_s;
                 if span > 0.0 {
                     features[3..6].copy_from_slice(&scale(
-                        sub(last_ray, self.camera.ray(first.pixel)),
+                        sub(last_ray, camera.ray(first.pixel)),
                         1.0 / span,
                     ));
                     features[6] = span;

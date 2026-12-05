@@ -13,7 +13,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use data::{
     Augment, Corruption, Example, PreContact, STROKES, ShotInput, Split, prepare, read_data,
 };
-use geometry::{Vec3, norm, sub};
+use geometry::{Vec3, norm, sub, turn_direction, turn_point};
 use model::{Batch, Normalization, ShotModel};
 use motion::{
     FlightKind, NODES, STEPS, decode, sample_node_path, speed_from_nodes, tensor, values,
@@ -243,15 +243,22 @@ fn predict(
     let v = values(v);
     (0..examples.len())
         .map(|i| {
-            let nodes = |values: &[f32]| {
+            let nodes = |values: &[f32], turn: fn(Vec3) -> Vec3| {
                 values[i * NODES * 3..(i + 1) * NODES * 3]
                     .chunks_exact(3)
-                    .map(|row| row.try_into().unwrap())
+                    .map(|row| {
+                        let point = row.try_into().unwrap();
+                        if examples[i].input.camera.opposite_end() {
+                            turn(point)
+                        } else {
+                            point
+                        }
+                    })
                     .collect()
             };
             Decoded {
-                positions: nodes(&p),
-                velocities: nodes(&v),
+                positions: nodes(&p, turn_point),
+                velocities: nodes(&v, turn_direction),
                 spin: spin[i * 2..(i + 1) * 2].try_into().unwrap(),
                 probabilities: probabilities[i * STROKES.len()..(i + 1) * STROKES.len()]
                     .try_into()
@@ -535,6 +542,8 @@ fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Res
         longer.detections.len() + 17,
         longer.detections.last().unwrap().clone(),
     );
+    let mut mirrored = original.input.clone();
+    mirrored.camera = mirrored.camera.half_turn();
     let make = |input| Example {
         id: String::new(),
         input,
@@ -547,7 +556,12 @@ fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Res
     };
     let alone = model.forward(&Batch::new(&[make(original.input.clone())], device));
     let together = model.forward(&Batch::new(
-        &[make(original.input.clone()), make(context), make(longer)],
+        &[
+            make(original.input.clone()),
+            make(context),
+            make(longer),
+            make(mirrored),
+        ],
         device,
     ));
     let change = |a: Vec<f32>, b: &[f32]| {
@@ -563,6 +577,10 @@ fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Res
     ensure!(
         change(values(alone.flight), &flight[..width]) < 0.005,
         "padding changed the flight query"
+    );
+    ensure!(
+        change(flight[..width].to_vec(), &flight[3 * width..4 * width]) < 0.005,
+        "a half-turn changed the canonical flight prediction"
     );
     ensure!(
         change(flight[0..width].to_vec(), &flight[width..2 * width]) < 1e-6

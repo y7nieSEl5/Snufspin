@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     data::{CONTEXT_WIDTH, Example, STROKES, ShotRecord, TIME_WIDTH, time_features},
-    geometry::Vec3,
+    geometry::{Vec3, turn_direction, turn_point},
     motion::{FlightKind, NODES, STEPS, decode, speed_from_nodes, speed_weights, speeds, tensor},
 };
 
@@ -144,6 +144,10 @@ impl Normalization {
         for record in records {
             if let Some(flight) = record.flight() {
                 let (path, velocities) = flight.nodes();
+                let opposite = record
+                    .input
+                    .as_ref()
+                    .is_some_and(|input| input.camera.opposite_end());
                 speed.add([speed_from_nodes(
                     &path,
                     flight.duration(),
@@ -151,10 +155,10 @@ impl Normalization {
                     flight.duration(),
                 )]);
                 for p in path {
-                    position.add(p);
+                    position.add(if opposite { turn_point(p) } else { p });
                 }
                 for v in velocities {
-                    velocity.add(v);
+                    velocity.add(if opposite { turn_direction(v) } else { v });
                 }
             }
             if let Some(label) = record.spin_rad_s {
@@ -241,21 +245,33 @@ impl Batch {
         for (i, example) in examples.iter().enumerate() {
             let input = &example.input;
             let duration = input.duration_s;
-            let [x, y, z] = input.camera.position_m;
+            let opposite = input.camera.opposite_end();
+            let camera = if opposite {
+                input.camera.half_turn()
+            } else {
+                input.camera.clone()
+            };
+            let [x, y, z] = camera.position_m;
             cameras.extend([x / 30., y / 12., z / 4., duration / 2.]);
-            context.extend(input.context());
+            context.extend(input.context(&camera));
             durations.push(duration);
             padding[i * (tokens + 1)] = false;
             for (j, detection) in input.detections.iter().enumerate() {
                 let row = i * tokens + j;
-                rays[row * 3..row * 3 + 3].copy_from_slice(&input.camera.ray(detection.pixel));
+                rays[row * 3..row * 3 + 3].copy_from_slice(&camera.ray(detection.pixel));
                 times[row * TIME_WIDTH..(row + 1) * TIME_WIDTH]
                     .copy_from_slice(&time_features(detection.time_s));
                 padding[i * (tokens + 1) + j + 1] = false;
             }
             if let Some((p, v)) = &example.path {
-                positions.extend(p.iter().flatten().copied());
-                velocities.extend(v.iter().flatten().copied());
+                positions.extend(
+                    p.iter()
+                        .flat_map(|p| if opposite { turn_point(*p) } else { *p }),
+                );
+                velocities.extend(
+                    v.iter()
+                        .flat_map(|v| if opposite { turn_direction(*v) } else { *v }),
+                );
                 counts[0] += 1;
             } else {
                 positions.extend([0.; NODES * 3]);

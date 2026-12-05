@@ -214,3 +214,18 @@ pub fn sample_node_path(
     );
     (p, v)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interval_speed_clips_partial_segments() {
+        let path: Vec<_> = (0..NODES)
+            .map(|i| [i as f32 * 12.0 / STEPS as f32, 4.0, 2.0])
+            .collect();
+        let speed = speed_from_nodes(&path, 2.0, 0.137, 1.701);
+        assert!((speed - 21.6).abs() < 0.0001);
+        assert_eq!(speed_weights(2.0, 0.137, 1.701)[0], 0.0);
+    }
+}

@@ -6,6 +6,8 @@ Snufspin is an offline tennis shot analysis framework. Its default ball tracker 
 
 See the [architecture](docs/architecture.md) for the pipeline, data contracts and algorithms on `main`. The [trajectory decision log](docs/trajectory-decisions.md) records benchmark outcomes and experiments still to try.
 
+The experimental [Rust whole-shot model](rust/shot-model/README.md) trains and runs inference with Burn on CUDA. The [sc4 pilot report](benchmarks/trajectory/burn-shot-model.md) covers decoder verification, AD training and Mar 9 development scoring.
+
 ## Set up the local tracker
 
 Use Python 3.10+ and FFmpeg with `ffprobe` and `libx264` on your `PATH`. Install the tracking dependencies and download the pinned WASB code and Tennis checkpoint once.
