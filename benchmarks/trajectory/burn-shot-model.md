@@ -2,6 +2,8 @@
 
 The Rust model trains and runs on CUDA and emits metric flight, launch spin and stroke scores. The A100 implementation milestone passed for both decoders. In the matched AD pilot, joint drag had lower median path and velocity error than the joint spline. The learned models need better real-video accuracy before their output can replace the direct fitters. [Rust usage and input schema](../../rust/shot-model/README.md)
 
+The [performance review](burn-model-review.md) examines flight-direction failure, sensitivity to detection order and the training batch correction.
+
 ## One-A100 verification
 
 The model uses Burn 0.22.1 with FP32 weights and a locked dependency graph. Both decoders used the same three Python reference curves and durations between 0.63 and 3.58 seconds. Automatic gradients were compared against centered finite differences at the same launch parameters and control points. The spline decoder uses an explicit six-term FP32 reduction to avoid the discrepancy observed with reduced-precision GPU matrix multiplication. [Burn 0.22.1 API](https://docs.rs/burn/0.22.1/burn/)
