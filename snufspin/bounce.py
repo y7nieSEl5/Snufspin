@@ -177,7 +177,8 @@ def fit_bounce_flight(video: Video, camera: Camera, points: tuple[BallPoint, ...
         xyz = predict(params, times, incoming_arc)
         front = camera.depth(xyz) > 1e-4
         errors = np.full_like(pixels, video.width, dtype=float)
-        errors[front] = camera.project(xyz[front]) - pixels[front]
+        if np.any(front):
+            errors[front] = camera.project(xyz[front]) - pixels[front]
         return errors
 
     def residuals(params):
