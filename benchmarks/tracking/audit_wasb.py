@@ -1,10 +1,12 @@
-"""Measure missing observations in the frozen stride-1 WASB benchmark tracks."""
+"""Measure gaps and localization errors in the frozen stride-1 WASB benchmark tracks."""
 
 import json
 from itertools import groupby
+from math import hypot
 from pathlib import Path
 from statistics import quantiles
 
+from snufspin.evaluation import evaluate_review
 from snufspin.tracking import file_sha256, read_ball_track
 from snufspin.video import probe_video
 
@@ -12,6 +14,8 @@ from snufspin.video import probe_video
 PILOT_DIR = Path("outputs/caltennis-pilot")
 FLIGHTS = Path("benchmarks/trajectory/pilot-flights.json")
 REVIEW = Path("benchmarks/trajectory/pilot-review.json")
+STEREO_MARKS = Path("benchmarks/trajectory/mar9-stereo-marks.json")
+AUDIT_LABELS = Path("benchmarks/tracking/wasb-audit-labels.json")
 GRIDTRACKNET_VIDEOS = {
     "amateur-clay": "tennis-vision-clay-review/source.mp4",
     "amateur-grass": "tennis-vision-baseline/source.mp4",
@@ -60,7 +64,7 @@ def load_track(track_path, video_path, expected_hash=None):
 def distribution(values):
     if not values:
         return None
-    percentiles = quantiles(values, n=100, method="inclusive")
+    percentiles = quantiles(values, n=100, method="inclusive") if len(values) > 1 else values * 99
     return {
         "min": round(min(values), 6),
         "p50": round(percentiles[49], 6),
@@ -118,37 +122,149 @@ def summarize_gaps(windows):
     }
 
 
+def visible_labels(times, centers):
+    return [
+        {"frame": frame, "timestamp_s": times[frame], "status": "visible", "x_px": x, "y_px": y}
+        for frame, x, y in centers
+    ]
+
+
+def measure_errors(video, report, labels):
+    by_frame = {point["frame"]: point for point in report["ball_track"]}
+    results = evaluate_review(video, report, labels)["frames"]
+    diagonal = hypot(video.width, video.height)
+    for result, label in zip(results, labels["corrections"], strict=True):
+        if result["error_px"] is not None:
+            point = by_frame[result["frame"]]
+            result.update({
+                "dx_px": point["x_px"] - label["x_px"],
+                "dy_px": point["y_px"] - label["y_px"],
+                "error_pct_image_diagonal": 100 * result["error_px"] / diagonal,
+            })
+    return results
+
+
+def summarize_errors(clips):
+    frames = [frame for clip in clips for frame in clip["frames"]]
+    visible = [frame for frame in frames if frame["label"] == "visible"]
+    hidden = [frame for frame in frames if frame["label"] == "hidden"]
+    scored = [frame for frame in visible if frame["has_position"]]
+    distances = [frame["error_px"] for frame in scored]
+    return {
+        "visible": len(visible),
+        "visible_without_position": len(visible) - len(scored),
+        "hidden": len(hidden),
+        "hidden_with_position": sum(frame["has_position"] for frame in hidden),
+        "scored": len(scored),
+        "error_px": distribution(distances),
+        "error_pct_image_diagonal": distribution([frame["error_pct_image_diagonal"] for frame in scored]),
+        "with_error_above_px": {n: sum(distance > n for distance in distances) for n in (5, 10, 20)},
+    }
+
+
+def add_errors(groups, group, clip, video, report, labels):
+    frames = measure_errors(video, report, labels)
+    groups.setdefault(group, []).append({"clip": clip, "frames": frames})
+    return {frame["frame"]: frame for frame in frames}
+
+
+def measure_wrong_runs(clip, case, times, measured, wrong_frames, scored_frames):
+    if not set(wrong_frames) <= measured:
+        raise ValueError(f"wrong track flags without a measured point in {case}")
+    runs = []
+    for first, last in consecutive_runs(sorted(set(wrong_frames))):
+        offsets = [scored_frames[frame] for frame in range(first, last + 1) if frame in scored_frames]
+        runs.append({
+            "clip": clip,
+            "case": case,
+            "frames": [first, last],
+            "length_frames": last - first + 1,
+            "duration_ms": elapsed_ms(times, first, last + 1) if last + 1 < len(times) else None,
+            "scored_offsets": offsets,
+        })
+    return runs
+
+
 def audit():
     inputs = {}
     groups = {}
+    errors = {}
+    wrong_runs = []
     grid_windows = []
     for name, source in GRIDTRACKNET_VIDEOS.items():
         track = Path("outputs/wasb-comparison-mps") / name / "wasb.json"
-        video, _, measured, inputs[name] = load_track(track, Path("outputs") / source)
+        video, report, measured, inputs[name] = load_track(track, Path("outputs") / source)
         grid_windows.append(measure_gaps(name, video.timestamps_s, measured, 0, len(video.timestamps_s) - 1))
+        if not name.startswith("amateur-"):
+            continue
+        surface = Path("benchmarks/tracking") / name.removeprefix("amateur-")
+        failure = add_errors(errors, "gridtracknet_failure_review", name, video, report, read_json(surface / "review.json"))
+        add_errors(errors, "gridtracknet_controls", name, video, report, read_json(surface / "control-review.json"))
+        if name == "amateur-grass":
+            # The historical clean-crop review identified the four hand/forearm selections.
+            wrong_runs.extend(measure_wrong_runs(
+                name, "grass-hand", video.timestamps_s, measured, [28, 29, 33, 35], failure
+            ))
     groups["gridtracknet"] = grid_windows
 
     flight_manifest = read_json(FLIGHTS)
     review = read_json(REVIEW)["flights"]
+    extra_labels = read_json(AUDIT_LABELS)
+    stereo_marks = read_json(STEREO_MARKS)
     for name, clip in flight_manifest.items():
         directory = PILOT_DIR / name
-        video, _, measured, inputs[name] = load_track(
+        video, report, measured, inputs[name] = load_track(
             directory / "track.json", directory / "clean.mp4", clip["track_sha256"]
         )
-        groups.setdefault(f'caltennis_full_{clip["role"]}', []).append(
-            measure_gaps(name, video.timestamps_s, measured, 0, len(video.timestamps_s) - 1)
-        )
-        windows = groups.setdefault(f'caltennis_flights_{clip["role"]}', [])
+        times = video.timestamps_s
+        role = clip["role"]
+        video_hash = report["video_sha256"]
+        cases = {}
+        if name == extra_labels["clip"]:
+            if video_hash != extra_labels["video_sha256"]:
+                raise ValueError("audit labels were made for a different cached video")
+            cases = {case["flight"]: case for case in extra_labels["cases"]}
+        groups.setdefault(f"caltennis_full_{role}", []).append(measure_gaps(name, times, measured, 0, len(times) - 1))
+        windows = groups.setdefault(f"caltennis_flights_{role}", [])
+        picked, bounces, targeted = [], [], []
         for flight in clip["flights"]:
-            bounce = review[flight["id"]]["bounce"]
+            flight_id = flight["id"]
+            assessment = review[flight_id]
+            bounce = assessment["bounce"]
             if bounce["status"] != "confirmed":
-                raise ValueError(f'expected reviewed bounce for {flight["id"]}')
-            windows.append(measure_gaps(
-                flight["id"], video.timestamps_s, measured, flight["contact_frame"] + 1, bounce["frame"] - 1
-            ))
+                raise ValueError(f"expected reviewed bounce for {flight_id}")
+            windows.append(measure_gaps(flight_id, times, measured, flight["contact_frame"] + 1, bounce["frame"] - 1))
+            case = cases.get(flight_id, {})
+            wrong = assessment["incorrect_frames"] + case.get("additional_wrong_frames", [])
+            excluded = set(wrong) | set(case.get("replaces_pilot_centers", []))
+            picked.extend(center for center in flight["manual_centers"] if center[0] not in excluded)
+            bounces.append([bounce["frame"], bounce["x_px"], bounce["y_px"]])
+            targeted.extend(case.get("centers_px", []))
+        for sample, centers in (("picked_centers", picked), ("reviewed_bounces", bounces)):
+            add_errors(errors, f"caltennis_{sample}_{role}", name, video, report, {
+                "video_sha256": video_hash,
+                "corrections": visible_labels(times, centers),
+            })
+        targeted_scores = {}
+        if targeted:
+            targeted_scores = add_errors(errors, "caltennis_targeted_audit", name, video, report, {
+                "video_sha256": video_hash,
+                "corrections": visible_labels(times, targeted),
+            })
+        for flight in clip["flights"]:
+            flight_id = flight["id"]
+            wrong = review[flight_id]["incorrect_frames"] + cases.get(flight_id, {}).get("additional_wrong_frames", [])
+            wrong_runs.extend(measure_wrong_runs(name, flight_id, times, measured, wrong, targeted_scores))
+
+        if name == stereo_marks["pilot"]:
+            centers = [center for shot in stereo_marks["shots"] for center in shot["primary_marks"]]
+            add_errors(errors, "caltennis_stereo_marks_sw", name, video, report, {
+                "video_sha256": video_hash,
+                "corrections": visible_labels(times, centers),
+            })
 
     name = "mar9-se-scout"
-    video, _, measured, inputs[name] = load_track(
+    video, report, measured, inputs[name] = load_track(
         SCOUT_DIR / "secondary-scout.track.json", SCOUT_DIR / "secondary-scout.mp4"
     )
     frame_map = read_json(SCOUT_DIR / "secondary-frame-map.json")
@@ -159,12 +275,28 @@ def audit():
         measure_gaps(f"{name}-{first}-{last}", video.timestamps_s, measured, clip_indexes[first], clip_indexes[last])
         for first, last in consecutive_runs(frame_map)
     ]
+    original = Path("data/caltennis/originals") / stereo_marks["secondary_video"]
+    if file_sha256(original) != stereo_marks["secondary_sha256"]:
+        raise ValueError("SE scout marks were made for a different source video")
+    centers = [
+        [clip_indexes[frame], x, y]
+        for shot in stereo_marks["shots"] for frame, x, y in shot["secondary_marks"]
+        if frame in clip_indexes
+    ]
+    add_errors(errors, "caltennis_stereo_marks_se_scout", name, video, report, {
+        "video_sha256": report["video_sha256"],
+        "corrections": visible_labels(video.timestamps_s, centers),
+    })
 
     return {
         "inputs": inputs,
         "gap_groups": {
             group: {"summary": summarize_gaps(windows), "windows": windows} for group, windows in groups.items()
         },
+        "error_groups": {
+            group: {"summary": summarize_errors(clips), "clips": clips} for group, clips in errors.items()
+        },
+        "reviewed_wrong_runs": wrong_runs,
     }
 
 

@@ -1,0 +1,19 @@
+{
+  "clip": "mar9",
+  "video_sha256": "25453b9e2ef140c60697ddd0e3d01497cf7718eb4b7c104c85c6888840dc6585",
+  "method": "Approximate source-pixel centers from enlarged clean frames and their difference from the temporal-median background of the three preceding and three following frames. Follow the moving ball through adjacent frames. Both cases were selected after observing tracker failures.",
+  "cases": [
+    {
+      "flight": "mar9-01",
+      "replaces_pilot_centers": [55],
+      "additional_wrong_frames": [],
+      "centers_px": [[55, 629, 289], [60, 680, 285], [61, 691, 284], [62, 702, 283], [64, 724, 283], [65, 734, 284], [66, 745, 284], [68, 768, 285], [72, 815, 292], [73, 830, 291], [74, 841, 293], [75, 854, 296]]
+    },
+    {
+      "flight": "mar9-05",
+      "replaces_pilot_centers": [2202],
+      "additional_wrong_frames": [2202],
+      "centers_px": [[2202, 253, 269]]
+    }
+  ]
+}
