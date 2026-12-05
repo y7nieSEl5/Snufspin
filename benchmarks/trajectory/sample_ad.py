@@ -21,7 +21,7 @@ CHUNK = 1024 * 1024
 FIELDS = {"times", "positions", "velocities", "bounces"}
 
 
-def tar_arrays(data):
+def tar_arrays(data, fields=FIELDS):
     """Read complete, checksum-valid NPY members from a block-aligned tar range."""
     offset = 0
     while offset + BLOCK <= len(data):
@@ -37,7 +37,7 @@ def tar_arrays(data):
         parts = entry.name.split("/")[-5:]
         field = Path(parts[-1]).stem
         if (end <= len(data) and len(parts) == 5 and parts[-2].startswith("trajectory_")
-                and entry.isfile() and field in FIELDS and parts[-1] == field + ".npy"):
+                and entry.isfile() and field in fields and parts[-1] == field + ".npy"):
             shot = "/".join(parts[:-1])
             yield shot, field, np.load(BytesIO(data[offset:end]), allow_pickle=False)
         offset += (entry.size + BLOCK - 1) // BLOCK * BLOCK

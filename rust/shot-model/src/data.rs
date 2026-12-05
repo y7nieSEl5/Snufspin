@@ -1,0 +1,517 @@
+use anyhow::{Context, Result, ensure};
+use clap::ValueEnum;
+use rand::{Rng, SeedableRng};
+use rand_chacha::ChaCha8Rng;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::{self, File},
+    hash::{DefaultHasher, Hash, Hasher},
+    io::{BufRead, BufReader},
+    path::Path,
+};
+
+use crate::{
+    geometry::{Camera, Vec3, add, camera_pair, scale, sub},
+    motion::{NODES, STEPS, speed_from_nodes},
+};
+
+pub const STROKES: [&str; 7] = [
+    "groundstroke",
+    "lob",
+    "serve",
+    "short",
+    "smash",
+    "toss",
+    "volley",
+];
+pub const CONTEXT_WIDTH: usize = 12;
+pub const TIME_WIDTH: usize = 17;
+const FPS: f32 = 60_000.0 / 1001.0;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Split {
+    Train,
+    Validation,
+    Test,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Corruption {
+    Clean,
+    Gaps,
+    Wrong,
+    GapsWrong,
+    Mixed,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Detection {
+    pub time_s: f32,
+    pub pixel: [f32; 2],
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct PreContact {
+    #[serde(default)]
+    pub detections: Vec<Detection>,
+    pub preceding_bounce: Option<bool>,
+    pub toss: Option<bool>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ScoreFrame {
+    pub frame: usize,
+    pub time_s: f32,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ShotInput {
+    pub duration_s: f32,
+    pub camera: Camera,
+    pub detections: Vec<Detection>,
+    pub pre_contact: Option<PreContact>,
+    #[serde(default)]
+    pub score_frames: Vec<ScoreFrame>,
+}
+
+impl ShotInput {
+    pub fn validate(&self) -> Result<()> {
+        self.camera.validate()?;
+        ensure!(
+            self.duration_s.is_finite() && self.duration_s > 0.0,
+            "invalid shot duration"
+        );
+        let good = |d: &Detection| d.time_s.is_finite() && self.camera.contains(d.pixel);
+        ensure!(
+            !self.detections.is_empty()
+                && self
+                    .detections
+                    .iter()
+                    .all(|d| good(d) && (0.0..=self.duration_s).contains(&d.time_s))
+                && self
+                    .detections
+                    .windows(2)
+                    .all(|w| w[0].time_s < w[1].time_s),
+            "detections must be ordered, within the shot and inside the supplied camera image"
+        );
+        if let Some(context) = &self.pre_contact {
+            ensure!(
+                context.detections.iter().all(|d| good(d) && d.time_s < 0.0)
+                    && context
+                        .detections
+                        .windows(2)
+                        .all(|w| w[0].time_s < w[1].time_s),
+                "pre-contact detections must use ordered negative timestamps and valid pixels"
+            );
+        }
+        ensure!(
+            self.score_frames
+                .iter()
+                .all(|s| (0.0..=self.duration_s).contains(&s.time_s))
+                && self
+                    .score_frames
+                    .windows(2)
+                    .all(|w| w[0].frame < w[1].frame && w[0].time_s < w[1].time_s),
+            "score frames must be ordered and inside the shot"
+        );
+        Ok(())
+    }
+
+    pub fn span(&self) -> Option<(f32, f32)> {
+        let times = (
+            self.detections.first()?.time_s,
+            self.detections.last()?.time_s,
+        );
+        (times.0 < times.1).then_some(times)
+    }
+
+    pub fn context(&self) -> [f32; CONTEXT_WIDTH] {
+        let mut features = [0.; CONTEXT_WIDTH];
+        if let Some(pre) = &self.pre_contact {
+            if let Some(last) = pre.detections.last() {
+                let last_ray = self.camera.ray(last.pixel);
+                features[..3].copy_from_slice(&last_ray);
+                features[7] = 1.0;
+                let first = &pre.detections[0];
+                let span = last.time_s - first.time_s;
+                if span > 0.0 {
+                    features[3..6].copy_from_slice(&scale(
+                        sub(last_ray, self.camera.ray(first.pixel)),
+                        1.0 / span,
+                    ));
+                    features[6] = span;
+                }
+            }
+            for (i, hint) in [(8, pre.preceding_bounce), (10, pre.toss)] {
+                if let Some(value) = hint {
+                    features[i] = if value { 1.0 } else { 0.0 };
+                    features[i + 1] = 1.0;
+                }
+            }
+        }
+        features
+    }
+}
+
+pub fn time_features(time_s: f32) -> [f32; TIME_WIDTH] {
+    std::array::from_fn(|i| {
+        if i == 0 {
+            time_s
+        } else {
+            let angle = std::f32::consts::TAU * 0.25 * 2.0_f32.powi(((i - 1) / 2) as i32) * time_s;
+            if i % 2 == 1 { angle.sin() } else { angle.cos() }
+        }
+    })
+}
+
+#[derive(Deserialize)]
+pub struct Trajectory {
+    pub times_s: Vec<f32>,
+    pub positions_m: Vec<Vec3>,
+    pub velocity_m_s: Vec<Vec3>,
+}
+
+impl Trajectory {
+    pub fn duration(&self) -> f32 {
+        *self.times_s.last().expect("validated trajectory")
+    }
+
+    fn validate(&self) -> Result<()> {
+        let n = self.times_s.len();
+        ensure!(
+            n >= 2
+                && self.positions_m.len() == n
+                && self.velocity_m_s.len() == n
+                && self.times_s[0] == 0.0
+                && self.times_s.iter().all(|t| t.is_finite())
+                && self.times_s.windows(2).all(|w| w[0] < w[1])
+                && self
+                    .positions_m
+                    .iter()
+                    .chain(&self.velocity_m_s)
+                    .flatten()
+                    .all(|x| x.is_finite()),
+            "invalid metric trajectory"
+        );
+        Ok(())
+    }
+
+    pub fn sample(&self, time: f32) -> (Vec3, Vec3) {
+        let after = self
+            .times_s
+            .partition_point(|t| *t <= time)
+            .clamp(1, self.times_s.len() - 1);
+        let before = after - 1;
+        let weight = (time - self.times_s[before]) / (self.times_s[after] - self.times_s[before]);
+        let lerp = |data: &[Vec3]| add(data[before], scale(sub(data[after], data[before]), weight));
+        (lerp(&self.positions_m), lerp(&self.velocity_m_s))
+    }
+
+    pub fn nodes(&self) -> (Vec<Vec3>, Vec<Vec3>) {
+        (0..NODES)
+            .map(|i| self.sample(self.duration() * i as f32 / STEPS as f32))
+            .unzip()
+    }
+}
+
+#[derive(Deserialize)]
+pub struct ShotRecord {
+    pub id: String,
+    pub split: Split,
+    pub trajectory: Option<Trajectory>,
+    pub flight_supervision: Option<bool>,
+    pub spin_rad_s: Option<[f32; 2]>,
+    pub stroke: Option<String>,
+    pub input: Option<ShotInput>,
+}
+
+impl ShotRecord {
+    pub fn flight(&self) -> Option<&Trajectory> {
+        self.flight_supervision
+            .unwrap_or(true)
+            .then_some(self.trajectory.as_ref())
+            .flatten()
+    }
+
+    pub fn stroke_index(&self) -> Option<usize> {
+        let category = self.stroke.as_deref()?;
+        STROKES.iter().position(|s| *s == category)
+    }
+}
+
+pub fn read_data(path: &Path) -> Result<Vec<ShotRecord>> {
+    let mut seen = HashSet::new();
+    BufReader::new(File::open(path)?)
+        .lines()
+        .enumerate()
+        .map(|(index, line)| {
+            let record: ShotRecord =
+                serde_json::from_str(&line?).with_context(|| format!("data line {}", index + 1))?;
+            ensure!(
+                seen.insert(record.id.clone()),
+                "repeated underlying shot {} across examples/splits",
+                record.id
+            );
+            ensure!(
+                record.input.is_some() || record.trajectory.is_some(),
+                "shot {} has no camera input or trajectory",
+                record.id
+            );
+            ensure!(
+                record.stroke.is_none() || record.stroke_index().is_some(),
+                "unknown stroke on shot {}",
+                record.id
+            );
+            ensure!(
+                record
+                    .spin_rad_s
+                    .is_none_or(|s| s.into_iter().all(f32::is_finite)),
+                "invalid spin label"
+            );
+            if let Some(trajectory) = &record.trajectory {
+                trajectory.validate()?;
+            }
+            if let Some(input) = &record.input {
+                input.validate()?;
+                if let Some(trajectory) = record.flight() {
+                    ensure!(
+                        (input.duration_s - trajectory.duration()).abs() < 1.0e-4,
+                        "input and flight duration differ"
+                    );
+                }
+            }
+            Ok(record)
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct GapPattern {
+    frames: usize,
+    missing: Vec<[usize; 2]>,
+}
+
+#[derive(Deserialize)]
+struct GapAudit {
+    mask_templates: HashMap<String, Vec<GapPattern>>,
+}
+
+#[derive(Deserialize)]
+struct WrongPattern {
+    size_px: [f32; 2],
+    duration_ms: f32,
+    offsets_px: Vec<[f32; 2]>,
+    distractor_motion_px: Vec<[f32; 2]>,
+}
+
+#[derive(Deserialize)]
+struct WrongAudit {
+    wrong_tracks: HashMap<String, WrongPattern>,
+}
+
+pub struct Augment {
+    gaps: Vec<GapPattern>,
+    wrong: Vec<WrongPattern>,
+}
+
+impl Augment {
+    pub fn load() -> Result<Self> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/trajectory");
+        let mut gaps: GapAudit =
+            serde_json::from_slice(&fs::read(root.join("ad-phone-inputs.json"))?)?;
+        let mut wrong: WrongAudit =
+            serde_json::from_slice(&fs::read(root.join("ad-camera-stress-inputs.json"))?)?;
+        let mut patterns = gaps
+            .mask_templates
+            .remove("development")
+            .context("missing development gap templates")?;
+        patterns.extend(
+            gaps.mask_templates
+                .remove("mar9_stress")
+                .context("missing stress gap templates")?,
+        );
+        Ok(Self {
+            gaps: patterns,
+            wrong: ["gaps_hand_latch", "gaps_far_latch"]
+                .into_iter()
+                .map(|key| {
+                    wrong
+                        .wrong_tracks
+                        .remove(key)
+                        .with_context(|| format!("missing {key}"))
+                })
+                .collect::<Result<_>>()?,
+        })
+    }
+
+    fn gaps(&self, pixels: &mut [Option<Detection>], rng: &mut impl Rng) {
+        let pattern = &self.gaps[rng.random_range(0..self.gaps.len())];
+        let n = pixels.len();
+        for &[first, last] in &pattern.missing {
+            let length = (last + 1 - first).min(n - 2);
+            let start = if first == 0 {
+                0
+            } else if last + 1 == pattern.frames {
+                n - length
+            } else {
+                let midpoint = (first + last) as f32 / (2 * (pattern.frames - 1)) as f32;
+                ((midpoint * (n - 1) as f32 - (length - 1) as f32 / 2.0).round() as usize)
+                    .clamp(1, n - length - 1)
+            };
+            pixels[start..start + length].fill(None);
+        }
+    }
+
+    fn wrong(&self, pixels: &mut [Option<Detection>], camera: &Camera, rng: &mut impl Rng) -> bool {
+        let pattern = &self.wrong[rng.random_range(0..self.wrong.len())];
+        let length = (pattern.duration_ms * FPS / 1000.0).round() as usize;
+        let mut starts: Vec<_> = pixels
+            .windows(length)
+            .enumerate()
+            .filter_map(|(i, frames)| frames.iter().all(Option::is_some).then_some(i))
+            .collect();
+        use rand::seq::SliceRandom;
+        starts.shuffle(rng);
+        let ratio: [f32; 2] = std::array::from_fn(|i| camera.image_size_px[i] / pattern.size_px[i]);
+        let offset_magnitude = |p: [f32; 2]| (p[0] * ratio[0]).hypot(p[1] * ratio[1]);
+        let minimum = 0.70
+            * pattern
+                .offsets_px
+                .iter()
+                .copied()
+                .map(offset_magnitude)
+                .fold(f32::INFINITY, f32::min);
+        let maximum = 1.35
+            * pattern
+                .offsets_px
+                .iter()
+                .copied()
+                .map(offset_magnitude)
+                .fold(0.0, f32::max);
+        for start in starts {
+            let origin = pixels[start].as_ref().unwrap().pixel;
+            for sign in [[1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {
+                let mut wrong = Vec::with_capacity(length);
+                for i in 0..length {
+                    let old = pixels[start + i].as_ref().unwrap().pixel;
+                    let motion = &pattern.distractor_motion_px;
+                    let k = i as f32 * (motion.len() - 1) as f32 / (length - 1) as f32;
+                    let p: [f32; 2] = std::array::from_fn(|axis| {
+                        let displacement = motion[k.floor() as usize][axis] * (1.0 - k.fract())
+                            + motion[k.ceil() as usize][axis] * k.fract();
+                        origin[axis]
+                            + sign[axis]
+                                * ratio[axis]
+                                * (pattern.offsets_px[0][axis] + displacement)
+                    });
+                    let distance = (p[0] - old[0]).hypot(p[1] - old[1]);
+                    if !camera.contains(p) || distance < minimum || distance > maximum {
+                        break;
+                    }
+                    wrong.push(p);
+                }
+                if wrong.len() == length {
+                    for (entry, p) in pixels[start..start + length].iter_mut().zip(wrong) {
+                        entry.as_mut().unwrap().pixel = p;
+                    }
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+pub struct Example {
+    pub id: String,
+    pub input: ShotInput,
+    pub path: Option<(Vec<Vec3>, Vec<Vec3>)>,
+    pub spin: Option<[f32; 2]>,
+    pub stroke: Option<usize>,
+    pub region: usize,
+    pub missing_count: usize,
+    pub wrong_track: bool,
+}
+
+impl Example {
+    pub fn speed(&self) -> Option<f32> {
+        let (start, end) = self.input.span()?;
+        let (p, _) = self.path.as_ref()?;
+        Some(speed_from_nodes(p, self.input.duration_s, start, end))
+    }
+}
+
+pub fn prepare(
+    record: &ShotRecord,
+    region: usize,
+    held_out: bool,
+    seed: u64,
+    epoch: usize,
+    corruption: Corruption,
+    perturb: bool,
+    augment: &Augment,
+) -> Option<Example> {
+    let mut hash = DefaultHasher::new();
+    (seed, epoch, &record.id, region).hash(&mut hash);
+    let mut rng = ChaCha8Rng::seed_from_u64(hash.finish());
+    let (input, missing_count, wrong_track) = if let Some(input) = &record.input {
+        (input.clone(), 0, false)
+    } else {
+        let flight = record.trajectory.as_ref().unwrap();
+        let duration = flight.duration();
+        let perturb = perturb && rng.random_bool(0.5);
+        let (reference, estimate) = camera_pair(region, held_out, perturb, &mut rng);
+        let mut pixels: Vec<_> = (0..=(duration * FPS).floor() as usize)
+            .map(|frame| {
+                let time_s = frame as f32 / FPS;
+                reference
+                    .project(flight.sample(time_s).0)
+                    .map(|pixel| Detection { time_s, pixel })
+            })
+            .collect();
+        let initial = pixels.iter().flatten().count();
+        if initial < 2 {
+            return None;
+        }
+        let (gaps, wrong) = match corruption {
+            Corruption::Clean => (false, false),
+            Corruption::Gaps => (true, false),
+            Corruption::Wrong => (false, true),
+            Corruption::GapsWrong => (true, true),
+            Corruption::Mixed => (rng.random_bool(0.5), rng.random_bool(0.3)),
+        };
+        if gaps && pixels.len() >= 3 {
+            augment.gaps(&mut pixels, &mut rng);
+        }
+        let wrong_track = wrong && augment.wrong(&mut pixels, &reference, &mut rng);
+        let detections: Vec<_> = pixels.into_iter().flatten().collect();
+        if detections.len() < 2 {
+            return None;
+        }
+        let missing = initial - detections.len();
+        (
+            ShotInput {
+                duration_s: duration,
+                camera: estimate,
+                detections,
+                pre_contact: None,
+                score_frames: vec![],
+            },
+            missing,
+            wrong_track,
+        )
+    };
+    Some(Example {
+        id: record.id.clone(),
+        input,
+        path: record.flight().map(Trajectory::nodes),
+        spin: record.spin_rad_s,
+        stroke: record.stroke_index(),
+        region,
+        missing_count,
+        wrong_track,
+    })
+}
