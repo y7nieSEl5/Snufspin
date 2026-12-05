@@ -92,7 +92,7 @@ def reprojection_residual(camera, xyz, pixels):
     return np.r_[(fitted - pixels).ravel(), 200 * np.minimum(depth - 0.01, 0.0)]
 
 
-def refine_launch(model, times, pixels, camera, initial, duration, beta, anchored):
+def refine_launch(model, times, pixels, camera, initial, duration, beta, anchored, *, loss="linear", f_scale=1.0):
     keep = [0, 1, 3, 4, 5] if anchored else list(range(6))
 
     def read_state(values):
@@ -112,7 +112,7 @@ def refine_launch(model, times, pixels, camera, initial, duration, beta, anchore
     lower = np.array([-100, -100, -100, -100, -100, -100])[keep]
     upper = -lower
     result = least_squares(residual, np.clip(initial[keep], lower + 1e-3, upper - 1e-3),
-                           bounds=(lower, upper), x_scale="jac", max_nfev=100)
+                           bounds=(lower, upper), x_scale="jac", max_nfev=100, loss=loss, f_scale=f_scale)
     if not result.success:
         return None, "pixel_refinement_did_not_converge", None
     if np.any(result.active_mask):
@@ -125,7 +125,7 @@ def refine_launch(model, times, pixels, camera, initial, duration, beta, anchore
     return launch, None, condition
 
 
-def recover_anchored_spline(times, pixels, camera, projectors, duration, count):
+def recover_anchored_spline(times, pixels, camera, projectors, duration, count, *, loss="linear", f_scale=1.0):
     basis = spline_basis(times, duration, count)
     A = np.einsum("nik,nj->nijk", projectors, basis).reshape(-1, count * 3)
     target = (projectors @ camera.center).ravel() - A[:, -1] * BALL_RADIUS_M
@@ -137,7 +137,7 @@ def recover_anchored_spline(times, pixels, camera, projectors, duration, count):
         xyz = basis @ np.r_[values, BALL_RADIUS_M].reshape(count, 3)
         return reprojection_residual(camera, xyz, pixels)
 
-    result = least_squares(residual, controls, x_scale="jac", max_nfev=100)
+    result = least_squares(residual, controls, x_scale="jac", max_nfev=100, loss=loss, f_scale=f_scale)
     if not result.success:
         return None, "pixel_refinement_did_not_converge", None
     return np.r_[result.x, BALL_RADIUS_M], None, float(np.linalg.cond(result.jac))
