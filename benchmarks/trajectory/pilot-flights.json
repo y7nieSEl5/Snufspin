@@ -1,0 +1,299 @@
+{
+  "mar4": {
+    "role": "development",
+    "track_sha256": "403df78bf02fd24ba4e1a826b36939f6346be8e7955d1cc675e5a8fcbab888c0",
+    "flights": [
+      {
+        "id": "mar4-01",
+        "contact_frame": 1996,
+        "bounce_frame": 2069,
+        "bounce_guess_px": [1243.0, 677.1],
+        "note": "far contact partly obscured",
+        "manual_centers": [
+          [2007, 937, 357],
+          [2013, 952, 330],
+          [2020, 971, 305],
+          [2027, 993, 292],
+          [2033, 1015, 293],
+          [2040, 1045, 309],
+          [2047, 1080, 346],
+          [2054, 1122, 411],
+          [2060, 1164, 493],
+          [2067, 1223, 630]
+        ]
+      },
+      {
+        "id": "mar4-02",
+        "contact_frame": 2714,
+        "bounce_frame": 2749,
+        "bounce_guess_px": [779, 499],
+        "note": "serve and detector latch near contact",
+        "manual_centers": [
+          [2721, 1071, 292],
+          [2723, 1021, 319],
+          [2726, 964, 348],
+          [2729, 922, 372],
+          [2731, 897, 388],
+          [2734, 867, 409],
+          [2737, 842, 430],
+          [2740, 821, 450],
+          [2745, 795, 479]
+        ]
+      },
+      {
+        "id": "mar4-03",
+        "contact_frame": 2771,
+        "bounce_frame": 2829,
+        "bounce_guess_px": [949.2, 616.0],
+        "note": "far contact near an observation gap",
+        "manual_centers": [
+          [2774, 723, 417],
+          [2779, 731, 402],
+          [2784, 740, 391],
+          [2790, 753, 383],
+          [2795, 767, 382],
+          [2800, 783, 386],
+          [2805, 802, 399],
+          [2810, 824, 420],
+          [2816, 854, 461],
+          [2821, 886, 507],
+          [2826, 924, 572]
+        ]
+      },
+      {
+        "id": "mar4-04",
+        "contact_frame": 2955,
+        "bounce_frame": 3029,
+        "bounce_guess_px": [543, 691],
+        "note": "original smoke-flight rally, late gap at bounce",
+        "manual_centers": [
+          [2958, 742, 378],
+          [2964, 732, 353],
+          [2971, 720, 327],
+          [2977, 709, 311],
+          [2984, 695, 299],
+          [2990, 682, 298],
+          [2996, 667, 307],
+          [3003, 649, 332],
+          [3009, 630, 371],
+          [3016, 605, 443],
+          [3022, 577, 535]
+        ]
+      },
+      {
+        "id": "mar4-05",
+        "contact_frame": 3073,
+        "bounce_frame": 3121,
+        "bounce_guess_px": [786, 504],
+        "note": "near contact and missing tracker observations around bounce",
+        "manual_centers": [
+          [3077, 622, 338],
+          [3081, 656, 340],
+          [3086, 688, 350],
+          [3091, 713, 366],
+          [3095, 729, 382],
+          [3100, 745, 402],
+          [3105, 758, 426],
+          [3110, 770, 451]
+        ]
+      }
+    ]
+  },
+  "oct2": {
+    "role": "development",
+    "track_sha256": "3ea8436a09ea9de895588ee1db8fc70810fac9fe4034468af2d13371e217edb4",
+    "flights": [
+      {
+        "id": "oct2-01",
+        "contact_frame": 390,
+        "bounce_frame": 423,
+        "bounce_guess_px": [943.5, 537.3],
+        "note": "overhead and missing detections near contact",
+        "manual_centers": [
+          [394, 777, 331],
+          [397, 804, 342],
+          [399, 819, 352],
+          [402, 840, 367],
+          [404, 854, 380],
+          [407, 870, 401],
+          [410, 887, 422],
+          [412, 898, 438],
+          [417, 921, 481],
+          [420, 933, 509]
+        ]
+      },
+      {
+        "id": "oct2-02",
+        "contact_frame": 836,
+        "bounce_frame": 895,
+        "bounce_guess_px": [796.5, 428.5],
+        "note": "near contact partly obscured",
+        "manual_centers": [
+          [839, 1108, 362],
+          [844, 1042, 315],
+          [846, 1019, 303],
+          [856, 934, 279],
+          [860, 910, 282],
+          [865, 884, 291],
+          [871, 858, 312],
+          [876, 841, 333],
+          [881, 825, 357],
+          [887, 810, 388]
+        ]
+      },
+      {
+        "id": "oct2-03",
+        "contact_frame": 1797,
+        "bounce_frame": 1854,
+        "bounce_guess_px": [938.8, 428.4],
+        "note": "near groundstroke and clear pre-bounce arc",
+        "manual_centers": [
+          [1802, 1261, 334],
+          [1806, 1203, 304],
+          [1812, 1136, 282],
+          [1817, 1093, 277],
+          [1822, 1059, 283],
+          [1827, 1030, 295],
+          [1832, 1006, 314],
+          [1837, 988, 334],
+          [1847, 956, 387]
+        ]
+      },
+      {
+        "id": "oct2-04",
+        "contact_frame": 2358,
+        "bounce_frame": 2412,
+        "bounce_guess_px": [875.5, 426.7],
+        "note": "overhead, gaps and a player latch",
+        "manual_centers": [
+          [2362, 840, 148],
+          [2367, 827, 179],
+          [2372, 808, 218],
+          [2376, 793, 258],
+          [2384, 805, 304],
+          [2386, 813, 310],
+          [2401, 856, 373],
+          [2404, 863, 391]
+        ]
+      },
+      {
+        "id": "oct2-05",
+        "contact_frame": 3118,
+        "bounce_frame": 3155,
+        "bounce_guess_px": [1075.2, 450.3],
+        "note": "far contact partly obscured near the net",
+        "manual_centers": [
+          [3120, 836, 349],
+          [3123, 851, 348],
+          [3125, 863, 347],
+          [3130, 891, 350],
+          [3133, 910, 354],
+          [3134, 915, 355],
+          [3142, 973, 379],
+          [3146, 884, 316],
+          [3149, 1026, 413],
+          [3152, 1051, 433]
+        ]
+      }
+    ]
+  },
+  "mar9": {
+    "role": "held_out",
+    "track_sha256": "aaee8bb80e83a84b6e1da4cd35f72b66f8b63294db5479be530a5db66eb1da96",
+    "flights": [
+      {
+        "id": "mar9-01",
+        "contact_frame": 38,
+        "bounce_frame": 103,
+        "bounce_guess_px": [1292, 511],
+        "note": "far contact partly obscured and multiple detector latches",
+        "manual_centers": [
+          [43, 523, 320],
+          [47, 552, 310],
+          [51, 591, 296],
+          [55, 645, 288],
+          [83, 964, 329],
+          [86, 1008, 348],
+          [88, 1039, 360],
+          [93, 1116, 401],
+          [95, 1150, 420],
+          [98, 1204, 454],
+          [100, 1243, 477],
+          [102, 1282, 501]
+        ]
+      },
+      {
+        "id": "mar9-02",
+        "contact_frame": 908,
+        "bounce_frame": 983,
+        "bounce_guess_px": [1600.3, 537.6],
+        "note": "far groundstroke and early observation gap",
+        "manual_centers": [
+          [916, 643, 244],
+          [917, 651, 243],
+          [947, 973, 221],
+          [948, 986, 222],
+          [954, 1069, 243],
+          [961, 1177, 284],
+          [974, 1409, 407],
+          [980, 1535, 492]
+        ]
+      },
+      {
+        "id": "mar9-03",
+        "contact_frame": 1024,
+        "bounce_frame": 1081,
+        "bounce_guess_px": [154.3, 386.0],
+        "note": "near contact at right edge and gaps through background",
+        "manual_centers": [
+          [1025, 1840, 348],
+          [1030, 1493, 291],
+          [1036, 1177, 259],
+          [1041, 972, 247],
+          [1045, 840, 246],
+          [1067, 338, 308],
+          [1073, 251, 339],
+          [1078, 188, 368]
+        ]
+      },
+      {
+        "id": "mar9-04",
+        "contact_frame": 2076,
+        "bounce_frame": 2135,
+        "bounce_guess_px": [311.6, 404.8],
+        "note": "near groundstroke with brief gaps",
+        "manual_centers": [
+          [2077, 1799, 490],
+          [2082, 1506, 402],
+          [2088, 1232, 337],
+          [2093, 1055, 305],
+          [2099, 883, 286],
+          [2103, 786, 282],
+          [2111, 626, 294],
+          [2121, 472, 327],
+          [2126, 409, 355],
+          [2132, 342, 384]
+        ]
+      },
+      {
+        "id": "mar9-05",
+        "contact_frame": 2189,
+        "bounce_frame": 2234,
+        "bounce_guess_px": [663.7, 548.4],
+        "note": "far contact and false detections near the start",
+        "manual_centers": [
+          [2194, 190, 271],
+          [2198, 219, 267],
+          [2202, 1657, 353],
+          [2206, 289, 274],
+          [2210, 331, 287],
+          [2215, 382, 312],
+          [2219, 432, 344],
+          [2223, 486, 385],
+          [2227, 544, 439],
+          [2231, 610, 506]
+        ]
+      }
+    ]
+  }
+}
