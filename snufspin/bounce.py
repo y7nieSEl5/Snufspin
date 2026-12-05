@@ -104,7 +104,7 @@ def fit_bounce_flight(video: Video, camera: Camera, points: tuple[BallPoint, ...
 
     incoming = tuple(by_frame[i] for i in range(start_frame, end_frame + 1)
                      if i in by_frame and by_frame[i].provenance in {"measured", "manual"})
-    diagnostics["incoming_observed_frames"] = [p.frame for p in incoming]
+    diagnostics["observed_frames"] = [p.frame for p in incoming]
     if len(incoming) < _MIN_POINTS:
         return reject("insufficient_incoming_evidence")
 
@@ -212,7 +212,7 @@ def fit_bounce_flight(video: Video, camera: Camera, points: tuple[BallPoint, ...
     keep_in, keep_out = errors_in <= cutoff, errors_out <= cutoff
     inliers = [p.frame for p, keep in zip(incoming, keep_in) if keep]
     outgoing_inliers = [p.frame for p, keep in zip(outgoing.usable, keep_out) if keep]
-    diagnostics.update(incoming_inlier_frames=inliers, outgoing_inlier_frames=outgoing_inliers,
+    diagnostics.update(inlier_frames=inliers, outgoing_inlier_frames=outgoing_inliers,
                        incoming_median_reprojection_px=float(np.median(errors_in)),
                        outgoing_median_reprojection_px=float(np.median(errors_out)))
     if (len(inliers) < max(_MIN_POINTS, 0.6 * len(incoming))
@@ -241,3 +241,14 @@ def fit_bounce_flight(video: Video, camera: Camera, points: tuple[BallPoint, ...
         diagnostics["bounce_time_at_limit"] = min(shift - earliest, latest - shift) < 1e-5
     samples = tuple(MetricPoint(i, *map(float, p)) for i, p in zip(frames, xyz))
     return FlightFit(MetricTrack(method, samples), diagnostics)
+
+
+def fit_flight_with_bounce(video: Video, camera: Camera, points: tuple[BallPoint, ...], start_frame: int,
+                           end_frame: int, bounce_frame: int, *, fixed_time: bool = False) -> FlightFit:
+    """Try the bounce reconstruction, falling back to the existing airborne fitter."""
+    attempt = fit_bounce_flight(video, camera, points, start_frame, end_frame, bounce_frame, fixed_time=fixed_time)
+    if attempt.track is not None:
+        return FlightFit(attempt.track, {**attempt.diagnostics, "used_fallback": False})
+    fallback = fit_flight(video, camera, points, start_frame, end_frame)
+    return FlightFit(fallback.track, {**fallback.diagnostics, "used_fallback": True,
+                                     "bounce_attempt": attempt.diagnostics})

@@ -74,10 +74,14 @@ def main() -> None:
     flight.add_argument("--calibration", type=Path, required=True)
     flight.add_argument("--start-frame", type=int, required=True)
     flight.add_argument("--end-frame", type=int, required=True)
+    flight.add_argument("--bounce-frame", type=int, help="try two arcs around a reviewed first bounce")
+    flight.add_argument("--fixed-bounce-time", action="store_true", help="fix the contact to --bounce-frame")
     add_court_commands(commands)
     args = parser.parse_args()
     if args.command in ("track", "track-wasb") and args.model_source is not None and args.weights is None:
         parser.error("--model-source requires explicit TrackNet --weights")
+    if args.command == "fit-flight" and args.fixed_bounce_time and args.bounce_frame is None:
+        parser.error("--fixed-bounce-time requires --bounce-frame")
 
     try:
         video = probe_video(args.video)
@@ -93,7 +97,13 @@ def main() -> None:
                 raise ValueError("fit-flight requires a full camera calibration with K, R and t")
             ball_report = json.loads(args.ball_track.read_text(encoding="utf-8"))
             points = read_ball_track(video, ball_report)
-            fit = fit_flight(video, calibration.camera, points, args.start_frame, args.end_frame)
+            if args.bounce_frame is None:
+                fit = fit_flight(video, calibration.camera, points, args.start_frame, args.end_frame)
+            else:
+                from .bounce import fit_flight_with_bounce
+
+                fit = fit_flight_with_bounce(video, calibration.camera, points, args.start_frame, args.end_frame,
+                                             args.bounce_frame, fixed_time=args.fixed_bounce_time)
             report = {
                 **fit.diagnostics,
                 "video_sha256": ball_report["video_sha256"],

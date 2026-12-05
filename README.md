@@ -170,3 +170,10 @@ the first fitted sample, and a `metric_track` compatible with the shot observati
 The returned trajectory spans the supporting measurements within the requested interval.
 A single fit covers one flight segment between contacts or bounces. Drag, spin and speed
 validation against independent 3D measurements are future steps.
+
+With a reviewed bounce, pass `--bounce-frame` and end the incoming interval before that
+frame. The two-arc fit uses a short outgoing tracker run and reports speed over the
+supported incoming frames. The ball-center height at contact is 3.3 cm. Contact time
+can move between the adjacent exposures. Add `--fixed-bounce-time` to use the reviewed
+frame's timestamp. If the two-arc fit is unavailable, `used_fallback` and `bounce_attempt`
+record the reason and the report uses the original airborne fitter.
