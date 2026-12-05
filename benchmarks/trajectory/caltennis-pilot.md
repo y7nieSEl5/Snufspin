@@ -17,9 +17,20 @@ The table counts accepted gravity-only fits. On the ten flights where raw WASB w
 
 For a bounce, select the frame at court contact and mark the **ball center** in the zoomed crop. The reviewer records decoded source coordinates, bounce status, and any frame flags. Saved review data can be applied with `--review`. The baseline raw WASB result remains available alongside the fit with flagged observations removed.
 
-The experimental landing fit uses the marked bounce time and constrains ball-center height to 3.3 cm. It fits the two landing coordinates and pre-bounce velocity against inlier observations before the bounce. Once a bounce pixel is confirmed, the runner maps its camera ray to the same height and compares the two court XY locations. The clicked pixel is withheld from the fit. Landing error is pending review and depends on the camera used for the court mapping. Absolute speed remains unverified.
+The experimental landing fit uses the marked bounce time and constrains ball-center height to 3.3 cm. It fits the two landing coordinates and pre-bounce velocity against inlier observations before the bounce. The runner maps the ray through the confirmed ball center to the same height and compares the two court XY locations. The clicked pixel is withheld from the fit. The landing measurement depends on the camera used for the court mapping. Absolute speed remains unverified.
 
 A synthetic gravity-only flight with known camera and landing coordinates recovered the landing to within 1 mm in three checks. The checks used all observations, an eight-frame gap, and eight consecutive offset observations. Each corrupted run retained the 51 valid observations.
+
+### Reviewed results
+
+The [submitted review](pilot-review.json) confirms all 15 bounce frames and records ten flagged WASB observations across three flights. The robust fits had already excluded all ten flags from their inlier sets. Explicitly removing the flags left acceptance unchanged and moved each available fitted speed by less than 0.00001 km/h.
+
+| Ball observations | Supplied camera scored | Median error | Automatic camera scored | Median error |
+| --- | ---: | ---: | ---: | ---: |
+| WASB with flagged frames removed | 10/15 | 0.41 m | 12/15 | 0.59 m |
+| Hand-picked centers | 12/15 | 0.47 m | 13/15 | 0.53 m |
+
+On the nine flights scored by both cameras with WASB, the median per-flight difference (automatic minus supplied) was **+1.3 cm**. For the 11 shared hand-picked flights it was **−1.8 cm**. In held-out Mar 9, WASB scored three landings under each camera, with two flights in common. Oct 2 flight 04 remained unresolved under all conditions. Mar 4 flight 05 had the largest WASB landing error for both cameras, at 1.59 m with the supplied camera and 1.29 m with the automatic camera.
 
 ## Reproduce
 
@@ -34,7 +45,7 @@ for clip in mar4 oct2 mar9; do
     > "outputs/trajectory-pilot/$clip/estimated.camera.json"
 done
 .venv/bin/python -m benchmarks.trajectory.run_pilot
-.venv/bin/python -m benchmarks.trajectory.run_pilot --review /path/to/review.json
+.venv/bin/python -m benchmarks.trajectory.run_pilot --review benchmarks/trajectory/pilot-review.json
 .venv/bin/python -m benchmarks.trajectory.build_bounce_review /path/to/bounce-review.html
 ```
 
