@@ -2,6 +2,8 @@
 
 The four-control-point cubic spline was the smallest candidate that met the true-3D error targets. It worked as a representation of the supplied 3D path. Recovering its metric control points from a calibrated phone view remained unreliable even with an exact bounce constraint. Six-value drag with the same bounce constraint gave the lowest median speed and velocity errors in both phone views. Its errors were still large compared with the true-3D fits.
 
+The [per-stroke follow-up](ad-tail-and-camera.md) finds that lobs need more controls in the 3D tail and tests all three spline sizes against the same estimated-camera tracks with gaps and coherent wrong detections.
+
 ## Shared AD flights
 
 Both stages ran on sc4. The sampler read 112 one-MiB ranges spread across the pinned AD tar through the existing proxy. The independently valid ranges yielded 647 complete shots. The 117 tosses had no in-clip bounce and were excluded. The remaining 530 shots used a deterministic approximately 25/75 split inside each stroke, direction and in/out group. There were 127 development flights and 403 test flights. The test set contained 219 serves, 94 groundstrokes, 36 short shots, 34 volleys, 11 smashes and 9 lobs. This is an archive-range sample with uneven stroke counts. [AD-Trajectories dataset card](https://huggingface.co/datasets/XSpaceCoderX/AD-Trajectories)
