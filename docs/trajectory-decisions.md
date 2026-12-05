@@ -55,6 +55,8 @@ The calibration checks, reference sidecars and comparison scripts are in `texfli
 
 **Next flight benchmark.**
 
+The [AD representation benchmark](../benchmarks/trajectory/ad-representations.md) compares seven true-3D fits and tests metric recovery from calibrated phone projections with measured WASB gap patterns.
+
 1. For the proposed pilot, mark contact and first-bounce times on 12–18 flights across the three CalTennis sessions, including clean flights, gaps and latches. Use Oct 2 and Mar 4 for development and hold out Mar 9. Run the same fitter with manual centers and raw WASB, keeping interpolated points out of the fit. Compare loss of support when timing moves by one frame, observations disappear or the same WASB track is fitted with an automatically estimated camera. Use synthetic trajectories with known 3D to test missing observations and clusters of false detections.
 2. Compare visible-bounce court mapping with a TT3D-style fit that constrains the ball to one radius above the surface at the marked bounce time. Fit the two horizontal coordinates and three pre-bounce velocity components, then check that the arc stays above the court and descends into the bounce. Withhold the clicked bounce pixel when scoring estimated landing. Evaluate hidden-bounce prediction separately and withhold its event anchor for that test.
 3. Find overlapping CalTennis cameras, verify timing at tennis events and triangulate reviewed ball centers for independent speed and airborne 3D checks. Published calibration and pose-based synchronization are useful starting points. At 30 m/s one frame at 60 fps corresponds to 0.5 m of travel.
