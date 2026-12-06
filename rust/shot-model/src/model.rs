@@ -19,6 +19,14 @@ use crate::{
 };
 
 const WIDTH: usize = 96;
+const DEPTH_SCALE_M: f32 = 5.;
+
+#[derive(Clone, Copy)]
+pub struct RayTraining {
+    pub settings: Settings,
+    pub warmup: bool,
+    pub depth_motion_loss: bool,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
@@ -460,14 +468,25 @@ impl Batch {
         normalization: &Normalization,
         joint: bool,
         objective: FlightObjective,
-        spline: Option<(Settings, bool)>,
+        spline: Option<RayTraining>,
     ) -> Tensor<1> {
         let mut total = if let Some(ray) = prediction.ray {
-            let (settings, warmup) = spline.expect("ray-spline training settings");
+            let RayTraining {
+                settings,
+                warmup,
+                depth_motion_loss,
+            } = spline.expect("ray-spline training settings");
             let data = self.ray.as_ref().unwrap();
-            let local = data.detection_loss(&ray);
+            let mut local = data.detection_loss(&ray);
             if warmup {
                 return local;
+            }
+            if depth_motion_loss {
+                local = local
+                    + centered_depth_loss(
+                        ray.depth_m.clone() - data.depths.clone(),
+                        data.clean.clone(),
+                    );
             }
             if data.curves == 0 {
                 local
@@ -643,7 +662,7 @@ impl RayBatch {
 
     fn detection_loss(&self, ray: &RayPrediction) -> Tensor<1> {
         let depth = masked(
-            huber((ray.depth_m.clone() - self.depths.clone()) / 5.),
+            huber((ray.depth_m.clone() - self.depths.clone()) / DEPTH_SCALE_M),
             self.clean.clone(),
             self.clean_count.max(1),
         );
@@ -726,10 +745,46 @@ fn masked(loss: Tensor<2>, mask: Tensor<2>, count: usize) -> Tensor<1> {
     (loss * mask).sum() / count as f32
 }
 
+fn centered_depth_loss(error: Tensor<2>, clean: Tensor<2>) -> Tensor<1> {
+    let counts = clean.clone().sum_dim(1);
+    let eligible = counts.clone().greater_equal_scalar(2.).float();
+    let denominator = counts.clamp_min(1.);
+    // Centering the depth error is equivalent to subtracting both clean-depth means.
+    let bias = (error.clone() * clean.clone()).sum_dim(1) / denominator.clone();
+    let per_view = (huber((error - bias) / DEPTH_SCALE_M) * clean).sum_dim(1) / denominator;
+    (per_view * eligible.clone()).sum() / eligible.sum().clamp_min(1.)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::motion::values;
+
+    #[test]
+    fn centered_depth_scores_motion_and_averages_eligible_views_equally() {
+        let device = Device::cuda(0).autodiff();
+        let depth_error = tensor(
+            vec![
+                -6., 0., 6., 99., 2., 2., 99., -99., 77., 22., 33., 44., 42., 43., 44., 45.,
+            ],
+            [4, 4],
+            &device,
+        )
+        .require_grad();
+        let clean = tensor(
+            vec![
+                1., 1., 1., 0., 1., 1., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0.,
+            ],
+            [4, 4],
+            &device,
+        );
+        let loss = centered_depth_loss(depth_error.clone(), clean);
+        assert!((loss.clone().into_scalar::<f32>() - 0.7 / 3.).abs() < 1e-6);
+        let gradient = values(depth_error.grad(&loss.backward()).unwrap());
+        assert!(gradient[0] < 0. && gradient[2] > 0.);
+        assert!(gradient[..3].iter().sum::<f32>().abs() < 1e-6);
+        assert!(gradient[3..].iter().all(|g| g.abs() < 1e-6));
+    }
 
     #[test]
     fn endpoint_errors_keep_direction_and_backpropagate_at_zero() {

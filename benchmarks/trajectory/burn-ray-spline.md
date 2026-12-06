@@ -45,6 +45,44 @@ run=runs/supervised-confidence-192
 
 The JSON stores the predicted and true ray depths, confidence, detection and score timestamps, and paired errors for every view. The unmodified path and absolute-speed quantiles reproduced the saved clean validation report within 1e-5. The checkpoint file hashes matched before and after the audit.
 
+## Matched joint continuation with centered depth
+
+The 48-epoch warmup checkpoint carried weights. Replaying the original 240 updates recovered the AdamW moments and matched all 71 saved parameter tensors exactly. Both continuations then loaded that same weights file and AdamW record in fresh processes on the same A100. The first training-mode predictions and all 720 batch fingerprints matched. The joint continuations used the same explicit per-update dropout seeds. Dropout remained 0.1, jerk weight remained 1e-7, and augmentation and all existing losses were retained.
+
+The treatment adds centered depth error inside Huber at weight 1.0 during joint training. Both means use the same clean detections. Each view with at least two clean detections contributes equally, using the fixed 5 m scale.
+
+Each validation entry gives median absolute endpoint depth change in m, path RMSE in m, and absolute speed error in km/h. The true depth-change magnitude was 13.12 m. Path and speed use the same frame timestamps in the observed interval for all 303 clean validation views.
+
+| Joint update | Current objective | With centered depth |
+| ---: | ---: | ---: |
+| 0 | 6.95 / 4.13 / 8.90 | 6.95 / 4.13 / 8.90 |
+| 1 | 6.82 / 3.37 / 8.18 | 7.04 / 3.69 / 7.98 |
+| 2 | 7.00 / 3.10 / 8.13 | 6.27 / 3.26 / 8.26 |
+| 5 | 3.29 / 3.83 / 9.10 | 3.10 / 4.10 / 9.27 |
+| 10 | 0.73 / 4.92 / 20.99 | 2.42 / 4.78 / 17.43 |
+| 25 | 0.12 / 5.59 / 30.20 | 0.09 / 5.78 / 30.75 |
+| 100 | 0.04 / 5.53 / 30.15 | 0.05 / 5.55 / 30.16 |
+| 480 | 0.03 / 5.39 / 29.70 | 0.10 / 5.25 / 29.13 |
+| 720 | 0.04 / 5.37 / 29.59 | 0.30 / 5.17 / 28.67 |
+
+Both arms had nearly flat predicted depth by update 25. The same pattern appeared in 1,383 clean training views, where the final predicted changes were 0.04 m and 0.26 m respectively, against 14.38 m in AD. At the final validation update, the centered-depth arm improved the approaching/receding radial sign counts from 177/183 and 29/120 to 181/183 and 62/120. Court-X direction counts changed from 162/183 and 91/120 to 178/183 and 89/120 for increasing and decreasing X. Both final checkpoints were about 29 km/h too slow at the median. The warmup had lower final-comparison path and speed errors than either continuation.
+
+On sc4, the raw time series and final checkpoints are under `runs/depth-motion-isolated-192/`. Fresh-process evaluations reproduced the final validation metrics exactly. Eight Rust tests passed, including a gradient check for the clean mask, the eligibility rule and equal view weights.
+
+```sh
+bin=rust/shot-model/target/release/snufspin-shot
+data=data/shots.jsonl
+warm=runs/verified-depth-warmup
+out=runs/depth-motion-comparison
+"$bin" train "$data" "$warm" --flight ray-spline --epochs 48 --depth-warmup-epochs 48 \
+  --verify-warmup-from runs/warmup-audit.RIVRdR/warm48
+mkdir -p "$out"
+"$bin" continue-depth-motion "$data" "$warm" "$out/current" --warmup-epochs 48 --epochs 192
+"$bin" continue-depth-motion "$data" "$warm" "$out/depth-motion" --warmup-epochs 48 --epochs 192 \
+  --depth-motion-loss --match-first-batch "$out/current/first-batch.json"
+cmp "$out/current/batch-fingerprints.json" "$out/depth-motion/batch-fingerprints.json"
+```
+
 ## Mar 9 stereo development flights
 
 The ray spline returned insufficient reliable detections for shot 02 and an unsupported gap for shot 03. On shot 04, all methods used the same seven stereo timestamps.

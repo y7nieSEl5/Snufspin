@@ -67,3 +67,9 @@ done
 The supported output reports coverage separately from errors. The diagnostic over the observed interval scores the ray spline and optional drag checkpoint on identical timestamps. In the wrong-track subset, the oracle mask refits the same candidate depths and rays after assigning zero weight to known replacements. The gap report scores positions inside missing runs and shows path errors by the largest interval between reliable detections.
 
 The [pilot report](../../benchmarks/trajectory/burn-ray-spline.md) records the AD and Mar 9 comparison.
+
+Use `--depth-motion-loss` to add the centered-depth Huber loss at weight 1.0 during curve training. It uses the same 5 m scale as the absolute-depth loss. Each view with at least two known-clean detections contributes equally.
+
+If the saved warmup lacks an AdamW record, use `train --verify-warmup-from WARMUP_CHECKPOINT` to replay and verify it with the original settings. Set `--epochs` and `--depth-warmup-epochs` to the completed warmup epoch count. The trainer writes the verified weights and AdamW record together.
+
+Run two `continue-depth-motion` processes from that state with the same total and warmup epoch counts. Enable `--depth-motion-loss` on the second arm and use `--match-first-batch` with the first arm's `first-batch.json` to compare their training-mode predictions before either update. Compare their `batch-fingerprints.json` files to verify the augmented inputs and dropout seeds for every update. Each arm writes `joint-metrics.json` for the clean training and validation splits.

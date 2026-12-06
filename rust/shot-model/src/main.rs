@@ -1,4 +1,5 @@
 mod data;
+mod depth_motion_experiment;
 mod geometry;
 mod launch_diagnostic;
 mod model;
@@ -10,7 +11,7 @@ mod ray_spline;
 
 use anyhow::{Context, Result, ensure};
 use burn::{
-    optim::{AdamWConfig, GradientsParams},
+    optim::{AdamWConfig, GradientsParams, ModuleOptimizer},
     prelude::*,
     tensor::activation::softmax,
 };
@@ -20,7 +21,7 @@ use data::{
     read_data,
 };
 use geometry::{Vec3, norm, sub, turn_direction, turn_point};
-use model::{Batch, FlightObjective, Normalization, ShotModel};
+use model::{Batch, FlightObjective, Normalization, RayTraining, ShotModel};
 use motion::{
     FlightKind, NODES, STEPS, decode, sample_node_path, speed_from_nodes, tensor, values,
 };
@@ -78,6 +79,8 @@ enum Operation {
         checkpoint: PathBuf,
         output: PathBuf,
     },
+    /// Continue joint training from verified warmup weights and AdamW moments.
+    ContinueDepthMotion(depth_motion_experiment::ContinueArgs),
     Train(TrainArgs),
     Infer {
         checkpoint: PathBuf,
@@ -131,6 +134,12 @@ struct TrainArgs {
     /// Depth and confidence epochs before joint curve training. Ray-spline only.
     #[arg(long)]
     depth_warmup_epochs: Option<usize>,
+    /// Add the centered-depth Huber term during ray-spline curve training.
+    #[arg(long)]
+    depth_motion_loss: bool,
+    /// Replay an existing ray-spline warmup and save its verified weights and AdamW state.
+    #[arg(long, conflicts_with_all = ["depth_motion_loss", "overfit_shots"])]
+    verify_warmup_from: Option<PathBuf>,
     #[command(flatten)]
     spline: SplineOptions,
 }
@@ -164,7 +173,7 @@ impl SplineOptions {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Checkpoint {
     schema_version: u32,
     flight: FlightKind,
@@ -181,6 +190,8 @@ struct Checkpoint {
     stroke_labels: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ray_spline: Option<ray_spline::Settings>,
+    #[serde(default)]
+    depth_motion_loss: bool,
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -447,7 +458,7 @@ fn loss_value(
     args: &TrainArgs,
     norm: &Normalization,
     device: &Device,
-    spline: Option<(ray_spline::Settings, bool)>,
+    spline: Option<RayTraining>,
 ) -> f32 {
     let input = Batch::with_kind(batch, args.flight, device);
     input
@@ -480,6 +491,79 @@ fn balanced_batches<T>(examples: &[T], batch_limit: usize) -> Vec<&[T]> {
         .collect()
 }
 
+fn epoch_batches(
+    examples: &[Example],
+    batch_size: usize,
+    seed: u64,
+    epoch: usize,
+) -> Vec<&[Example]> {
+    // Each mean loss gets a full update. Balance the length-sorted groups
+    // so the longest shots do not get a disproportionate update.
+    let mut batches = balanced_batches(examples, batch_size);
+    batches.shuffle(&mut ChaCha8Rng::seed_from_u64(
+        seed.wrapping_add(epoch as u64),
+    ));
+    batches
+}
+
+fn training_examples(records: &[ShotRecord]) -> Vec<&ShotRecord> {
+    records
+        .iter()
+        .filter(|r| {
+            r.split == Split::Train
+                && (r.flight().is_some() || r.spin_rad_s.is_some() || r.stroke.is_some())
+        })
+        .collect()
+}
+
+fn training_epoch(
+    selected: &[&ShotRecord],
+    seed: u64,
+    epoch: usize,
+    clean: bool,
+    augment: &Augment,
+) -> Vec<Example> {
+    let corruption = if clean {
+        Corruption::Clean
+    } else {
+        Corruption::Mixed
+    };
+    let mut batch: Vec<_> = selected
+        .iter()
+        .enumerate()
+        .filter_map(|(i, row)| {
+            prepare(
+                row,
+                (i + epoch) % 3,
+                false,
+                seed,
+                epoch,
+                corruption,
+                !clean,
+                augment,
+            )
+        })
+        .collect();
+    batch.sort_by_key(|ex| ex.input.detections.len());
+    batch
+}
+
+fn optimize(
+    model: ShotModel,
+    optimizer: &mut ModuleOptimizer,
+    loss: Tensor<1>,
+    learning_rate: f64,
+    steps: usize,
+) -> Result<(ShotModel, f32)> {
+    let value = loss.clone().into_scalar::<f32>();
+    ensure!(
+        value.is_finite(),
+        "training loss is nonfinite at update {steps}"
+    );
+    let gradients = GradientsParams::from_grads(loss.backward(), &model);
+    Ok((optimizer.step(learning_rate, model, gradients), value))
+}
+
 fn train(args: TrainArgs, device: &Device) -> Result<()> {
     ensure!(
         args.batch_size > 0
@@ -495,27 +579,36 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     let records = read_data(&args.data)?;
     let joint = args.mode == Mode::Joint;
     let ray = args.flight == FlightKind::RaySpline;
+    ensure!(
+        ray || !args.depth_motion_loss,
+        "depth motion loss requires a ray spline"
+    );
+    ensure!(
+        args.verify_warmup_from.is_none() || (ray && joint),
+        "warmup verification requires ray-spline joint mode"
+    );
     let settings = args.spline.apply(ray_spline::Settings::default())?;
     let warmup_epochs = if ray {
         args.depth_warmup_epochs.unwrap_or((args.epochs / 4).max(1))
     } else {
         0
     };
-    ensure!(
-        !ray || args.overfit_shots.is_some() || (1..args.epochs).contains(&warmup_epochs),
-        "ray-spline training requires at least one warmup and one curve epoch"
-    );
+    if args.verify_warmup_from.is_some() {
+        ensure!(
+            warmup_epochs == args.epochs,
+            "warmup verification requires matching epoch counts"
+        );
+    } else {
+        ensure!(
+            !ray || args.overfit_shots.is_some() || (1..args.epochs).contains(&warmup_epochs),
+            "ray-spline training requires at least one warmup and one curve epoch"
+        );
+    }
     ensure!(
         !ray || args.overfit_shots.is_none() || args.overfit_steps >= 2,
         "ray-spline overfit requires at least two steps"
     );
-    let mut selected: Vec<_> = records
-        .iter()
-        .filter(|r| {
-            r.split == Split::Train
-                && (r.flight().is_some() || r.spin_rad_s.is_some() || r.stroke.is_some())
-        })
-        .collect();
+    let mut selected = training_examples(&records);
     let norm = Normalization::fit(&selected)?;
     let mut overfit = false;
     if let Some(n) = args.overfit_shots {
@@ -534,31 +627,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         overfit = true;
     }
     let augment = Augment::load()?;
-    let make_epoch = |epoch, clean| {
-        let corruption = if clean {
-            Corruption::Clean
-        } else {
-            Corruption::Mixed
-        };
-        let mut batch: Vec<_> = selected
-            .iter()
-            .enumerate()
-            .filter_map(|(i, row)| {
-                prepare(
-                    row,
-                    (i + epoch) % 3,
-                    false,
-                    args.seed,
-                    epoch,
-                    corruption,
-                    !clean,
-                    &augment,
-                )
-            })
-            .collect();
-        batch.sort_by_key(|ex| ex.input.detections.len());
-        batch
-    };
+    let make_epoch = |epoch, clean| training_epoch(&selected, args.seed, epoch, clean, &augment);
     let fixed = make_epoch(0, true);
     ensure!(!fixed.is_empty(), "no usable training observations");
     if overfit {
@@ -579,7 +648,13 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     let train_device = device.clone().autodiff();
     train_device.seed(args.seed);
     let mut model = ShotModel::new(args.flight, &train_device).train();
-    let stage = |warmup| ray.then_some((settings, warmup));
+    let stage = |warmup| {
+        ray.then_some(RayTraining {
+            settings,
+            warmup,
+            depth_motion_loss: args.depth_motion_loss,
+        })
+    };
     let initial = loss_value(&model.valid(), &probe, &args, &norm, device, stage(false));
     ensure!(initial.is_finite(), "initial loss is nonfinite");
     println!("initial clean-probe loss {initial:.6}");
@@ -602,12 +677,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             args.flight_objective,
             stage(warmup),
         );
-        let loss_value = loss.clone().into_scalar::<f32>();
-        ensure!(
-            loss_value.is_finite(),
-            "training loss is nonfinite at update {steps}"
-        );
-        let gradients = GradientsParams::from_grads(loss.backward(), &model);
+        let (model, loss_value) = optimize(model, &mut optimizer, loss, args.learning_rate, steps)?;
         steps += 1;
         warmup_steps += usize::from(warmup);
         if steps == 1 || steps % 10 == 0 {
@@ -616,7 +686,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
                 input.counts
             );
         }
-        Ok(optimizer.step(args.learning_rate, model, gradients))
+        Ok(model)
     };
     if overfit {
         for step in 0..args.overfit_steps {
@@ -634,13 +704,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
                 println!("Starting {phase} training");
             }
             let data = make_epoch(epoch, false);
-            // Each mean loss gets a full update. Balance the length-sorted groups
-            // so the longest shots do not get a disproportionate update.
-            let mut batches = balanced_batches(&data, args.batch_size);
-            batches.shuffle(&mut ChaCha8Rng::seed_from_u64(
-                args.seed.wrapping_add(epoch as u64),
-            ));
-            for batch in batches {
+            for batch in epoch_batches(&data, args.batch_size, args.seed, epoch) {
                 model = update(model, batch, warmup)?;
             }
             let wrong = data.iter().filter(|ex| ex.wrong_track).count();
@@ -652,23 +716,12 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             );
         }
     }
-    let snapshot = model.valid();
-    let final_loss = loss_value(&snapshot, &probe, &args, &norm, device, stage(false));
-    ensure!(final_loss.is_finite(), "final loss is nonfinite");
-    println!("final clean-probe loss {final_loss:.6}");
-    if overfit {
-        ensure!(
-            final_loss < initial,
-            "the fixed clean batch did not overfit"
-        );
-        verify_context(&snapshot, &fixed[0], args.flight, device)?;
-    }
     let config = Checkpoint {
         schema_version: 1,
         flight: args.flight,
         mode: args.mode,
         flight_objective: args.flight_objective,
-        normalization: norm,
+        normalization: norm.clone(),
         seed: args.seed,
         steps,
         learning_rate: args.learning_rate,
@@ -685,7 +738,29 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             0
         },
         ray_spline: ray.then_some(settings),
+        depth_motion_loss: args.depth_motion_loss,
     };
+    if let Some(reference) = &args.verify_warmup_from {
+        return depth_motion_experiment::save_verified_warmup(
+            &model,
+            &optimizer,
+            &config,
+            reference,
+            &args.checkpoint,
+            device,
+        );
+    }
+    let snapshot = model.valid();
+    let final_loss = loss_value(&snapshot, &probe, &args, &norm, device, stage(false));
+    ensure!(final_loss.is_finite(), "final loss is nonfinite");
+    println!("final clean-probe loss {final_loss:.6}");
+    if overfit {
+        ensure!(
+            final_loss < initial,
+            "the fixed clean batch did not overfit"
+        );
+        verify_context(&snapshot, &fixed[0], args.flight, device)?;
+    }
     let mut verification = fixed[0].clone();
     if ray && let Some(truth) = verification.ray_truth.take() {
         verification.input.score_frames = truth.frames;
@@ -1063,6 +1138,7 @@ fn main() -> Result<()> {
             checkpoint,
             output,
         } => ray_depth_audit::run(&data, &checkpoint, &output, &device),
+        Operation::ContinueDepthMotion(args) => depth_motion_experiment::run(args, &device),
         Operation::Train(options) => train(options, &device),
         Operation::Infer {
             checkpoint,

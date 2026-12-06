@@ -214,6 +214,7 @@ struct CurveScores {
     gap: Vec<f32>,
     velocity: Vec<f32>,
     speed: Vec<f32>,
+    signed_speed: Vec<f32>,
     lob: Vec<f32>,
     serve: Vec<f32>,
     direction: [[usize; 2]; 2],
@@ -286,8 +287,9 @@ impl CurveScores {
             self.serve.push(rmse);
         }
         self.velocity.push((velocity / times.len() as f32).sqrt());
-        self.speed
-            .push((speed(&path, elapsed) - speed(&reference, elapsed)).abs());
+        let speed_error = speed(&path, elapsed) - speed(&reference, elapsed);
+        self.speed.push(speed_error.abs());
+        self.signed_speed.push(speed_error);
         if gap_frames > 0 {
             self.gap.push((gap_error / gap_frames as f32).sqrt());
         }
@@ -300,6 +302,7 @@ impl CurveScores {
             "gap_path_rmse_m":error_summary(&mut self.gap),
             "velocity_rmse_m_s":error_summary(&mut self.velocity),
             "average_speed_absolute_error_kmh":error_summary(&mut self.speed),
+            "average_speed_signed_error_kmh":error_summary(&mut self.signed_speed),
             "lob_path_rmse_m":error_summary(&mut self.lob),
             "serve_path_rmse_m":error_summary(&mut self.serve),
             "direction":{"increasing_x":{"views":self.direction[0][0],"correct":self.direction[0][1]},
@@ -315,6 +318,10 @@ pub struct Evaluation {
     missing_observations: usize,
     support_failures: std::collections::BTreeMap<&'static str, usize>,
     depth_error: Vec<f32>,
+    predicted_depth_change: Vec<f32>,
+    true_depth_change: Vec<f32>,
+    depth_change_error: Vec<f32>,
+    depth_direction: [[usize; 2]; 2],
     clean_confidence: Vec<f32>,
     wrong_confidence: Vec<f32>,
     support_fraction: Vec<f32>,
@@ -368,14 +375,31 @@ impl Evaluation {
         self.metric_views += 1;
         self.wrong_views += usize::from(example.wrong_track);
         if let Some(clean) = &truth.clean {
+            let mut first = None;
+            let mut last = None;
             for (i, &correct) in clean.iter().enumerate() {
                 if correct {
                     let label = truth.depth(&example.input, i).unwrap();
-                    self.depth_error.push((inference.depth[i] - label).abs());
+                    let depth = inference.depth[i];
+                    self.depth_error.push((depth - label).abs());
                     self.clean_confidence.push(inference.confidence[i]);
+                    first.get_or_insert((depth, label));
+                    last = Some((depth, label));
                 } else {
                     self.wrong_confidence.push(inference.confidence[i]);
                 }
+            }
+            if let (Some((a, true_a)), Some((b, true_b))) = (first, last)
+                && true_a != true_b
+            {
+                let change = b - a;
+                let truth = true_b - true_a;
+                self.predicted_depth_change.push(change.abs());
+                self.true_depth_change.push(truth.abs());
+                self.depth_change_error.push((change - truth).abs());
+                let group = &mut self.depth_direction[usize::from(truth > 0.)];
+                group[0] += 1;
+                group[1] += usize::from(change * truth > 0.);
             }
         }
         if let Ok(curve) = inference.supported {
@@ -441,6 +465,13 @@ impl Evaluation {
             "unresolved":self.support_failures,
             "supported_span_fraction":error_summary(&mut self.support_fraction),
             "depth_absolute_error_m":error_summary(&mut self.depth_error),
+            "endpoint_depth_change":{
+                "predicted_magnitude_m":error_summary(&mut self.predicted_depth_change),
+                "true_magnitude_m":error_summary(&mut self.true_depth_change),
+                "absolute_error_m":error_summary(&mut self.depth_change_error),
+                "approaching":{"views":self.depth_direction[0][0],"correct":self.depth_direction[0][1]},
+                "receding":{"views":self.depth_direction[1][0],"correct":self.depth_direction[1][1]},
+            },
             "clean_acceptance":acceptance(&self.clean_confidence),
             "wrong_acceptance":acceptance(&self.wrong_confidence),
             "clean_confidence":error_summary(&mut self.clean_confidence),
