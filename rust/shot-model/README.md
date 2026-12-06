@@ -41,3 +41,29 @@ python -m benchmarks.trajectory.export_wasb_shot TRACK.json CAMERA.json FIRST LA
 CUDA_VISIBLE_DEVICES=0 rust/shot-model/target/release/snufspin-shot \
   infer CHECKPOINT_DIRECTORY SHOT.json PREDICTION.json
 ~~~
+
+## Per-detection depth and confidence
+
+Select `--flight ray-spline` to use the three-layer encoder with per-detection depth and confidence heads. Each token includes the ray change and elapsed time since the previous detection. Each candidate is placed at its positive predicted depth on the viewing ray. The six-control cubic spline fits those candidates with relative confidence weights, two robust reweighting steps, and a penalty on the integral of squared jerk in seconds. The stroke and spin heads still use the whole-shot token.
+
+Warmup supervises the depth of clean AD detections and the clean versus replaced label for every retained synthetic detection. Curve training retains both losses and adds position, signed displacement and interval-average speed between the first and last input detections, including frames that were removed from the input. Curve gradients train the depth head and shared encoder. The reliability labels train the confidence head, while the fitter uses its predicted scores during both training and inference. Joint mode also supervises stroke and spin during curve training. The warmup defaults to a quarter of the epochs. The options `--spline-jerk`, `--spline-confidence`, and `--spline-max-gap-s` are saved in the checkpoint and can be overridden when evaluating or running inference.
+
+The metric track starts at the first reliable detection and ends at the last. Frames inside that interval carry `detection_supported` or `inferred` provenance. The output includes per-detection confidence and depth, plus the actual speed interval. Pass the video frame timestamps in `score_frames` to emit and score missing frames. If the timestamp grid is omitted, only detection timestamps are available. An unresolved shot has an empty metric track, a reason, and null speed. The stroke and spin predictions remain available in joint mode.
+
+~~~sh
+bin=rust/shot-model/target/release/snufspin-shot
+mkdir -p runs
+python -m benchmarks.trajectory.verify_ray_spline data/shots.jsonl \
+  runs/ray-spline-fixture.json runs/ray-spline-jerk-sweep.json
+"$bin" verify-ray-spline runs/ray-spline-fixture.json
+"$bin" train data/shots.jsonl runs/ray-spline --flight ray-spline \
+  --epochs 64 --depth-warmup-epochs 16
+for condition in clean gaps wrong; do
+  "$bin" evaluate runs/ray-spline data/shots.jsonl "runs/ray-spline/validation-$condition.json" \
+    --split validation --corruption "$condition" --baseline PATH_TO_DRAG_CHECKPOINT
+done
+~~~
+
+The supported output reports coverage separately from errors. The diagnostic over the observed interval scores the ray spline and optional drag checkpoint on identical timestamps. In the wrong-track subset, the oracle mask refits the same candidate depths and rays after assigning zero weight to known replacements. The gap report scores positions inside missing runs and shows path errors by the largest interval between reliable detections.
+
+The [pilot report](../../benchmarks/trajectory/burn-ray-spline.md) records the AD and Mar 9 comparison.

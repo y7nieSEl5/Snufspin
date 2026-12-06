@@ -6,15 +6,16 @@ use burn::{
         transformer::{TransformerEncoder, TransformerEncoderConfig, TransformerEncoderInput},
     },
     prelude::*,
-    tensor::activation::{gelu, log_softmax},
+    tensor::activation::{gelu, log_softmax, sigmoid, softplus},
 };
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     data::{CONTEXT_WIDTH, Example, STROKES, ShotRecord, TIME_WIDTH, time_features},
-    geometry::{Vec3, turn_direction, turn_point},
+    geometry::{Vec3, norm, sub, turn_direction, turn_point},
     motion::{FlightKind, NODES, STEPS, decode, speed_from_nodes, speed_weights, speeds, tensor},
+    ray_spline::{CONTROLS, FitGrid, MIN_SPAN_S, Settings, basis_at, evaluate_basis},
 };
 
 const WIDTH: usize = 96;
@@ -34,14 +35,30 @@ pub struct ShotModel {
     camera: Linear,
     shot_token: Param<Tensor<3>>,
     encoder: TransformerEncoder,
-    flight: Linear,
+    flight: Option<Linear>,
     spin: Linear,
     stroke_hidden: Linear,
     stroke: Linear,
+    ray_heads: Option<RayHeads>,
+}
+
+#[derive(Module, Debug)]
+struct RayHeads {
+    motion: Linear,
+    depth_hidden: Linear,
+    depth: Linear,
+    confidence_hidden: Linear,
+    confidence: Linear,
+}
+
+pub struct RayPrediction {
+    pub depth_m: Tensor<2>,
+    pub confidence_logit: Tensor<2>,
 }
 
 pub struct Prediction {
-    pub flight: Tensor<2>,
+    pub flight: Option<Tensor<2>>,
+    pub ray: Option<RayPrediction>,
     pub spin: Tensor<2>,
     pub stroke_logits: Tensor<2>,
 }
@@ -60,31 +77,57 @@ impl ShotModel {
             encoder: TransformerEncoderConfig::new(WIDTH, 192, 4, 3)
                 .with_dropout(0.1)
                 .init(device),
-            flight: LinearConfig::new(WIDTH, kind.parameters()).init(device),
+            flight: (kind != FlightKind::RaySpline)
+                .then(|| LinearConfig::new(WIDTH, kind.parameters()).init(device)),
             spin: LinearConfig::new(WIDTH, 2).init(device),
             stroke_hidden: LinearConfig::new(WIDTH + CONTEXT_WIDTH, 48).init(device),
             stroke: LinearConfig::new(48, STROKES.len()).init(device),
+            ray_heads: (kind == FlightKind::RaySpline).then(|| RayHeads {
+                motion: LinearConfig::new(4, WIDTH).init(device),
+                depth_hidden: LinearConfig::new(WIDTH, 32).init(device),
+                depth: LinearConfig::new(32, 1).init(device),
+                confidence_hidden: LinearConfig::new(WIDTH, 32).init(device),
+                confidence: LinearConfig::new(32, 1).init(device),
+            }),
         }
     }
 
     pub fn forward(&self, batch: &Batch) -> Prediction {
         let count = batch.durations.dims()[0];
-        let observations =
+        let mut observations =
             self.ray.forward(batch.rays.clone()) + self.time.forward(batch.times.clone());
+        if let Some(heads) = &self.ray_heads {
+            observations = observations
+                + heads
+                    .motion
+                    .forward(batch.ray.as_ref().unwrap().motion.clone());
+        }
         let query = self.shot_token.val()
             + self
                 .camera
                 .forward(batch.camera.clone())
                 .reshape([count, 1, WIDTH]);
         let tokens = Tensor::cat(vec![query, observations], 1);
-        let shot = self
+        let encoded = self
             .encoder
-            .forward(TransformerEncoderInput::new(tokens).mask_pad(batch.padding.clone()))
-            .narrow(1, 0, 1)
-            .reshape([count, WIDTH]);
+            .forward(TransformerEncoderInput::new(tokens).mask_pad(batch.padding.clone()));
+        let shot = encoded.clone().narrow(1, 0, 1).reshape([count, WIDTH]);
         let stroke_features = Tensor::cat(vec![shot.clone(), batch.context.clone()], 1);
         Prediction {
-            flight: self.flight.forward(shot.clone()),
+            flight: self.flight.as_ref().map(|head| head.forward(shot.clone())),
+            ray: self.ray_heads.as_ref().map(|heads| {
+                let observations = encoded.narrow(1, 1, batch.rays.dims()[1]);
+                let depth = heads
+                    .depth
+                    .forward(gelu(heads.depth_hidden.forward(observations.clone())));
+                let confidence = heads
+                    .confidence
+                    .forward(gelu(heads.confidence_hidden.forward(observations)));
+                RayPrediction {
+                    depth_m: (softplus(depth + 2., 1.) * 8. + 1.0e-4).squeeze_dim::<2>(2),
+                    confidence_logit: confidence.squeeze_dim::<2>(2),
+                }
+            }),
             spin: self.spin.forward(shot),
             stroke_logits: self
                 .stroke
@@ -197,6 +240,7 @@ impl Normalization {
                 [self.position_scale, self.velocity_scale].concat(),
             ),
             FlightKind::Spline => (self.position_mean.repeat(6), self.position_scale.repeat(6)),
+            FlightKind::RaySpline => unreachable!("ray depth is already in meters"),
         };
         // Very large initial predictions can make an explicit drag step unstable.
         normalized.clamp(-6., 6.) * tensor(scale, [1, kind.parameters()], &device)
@@ -229,6 +273,7 @@ pub struct Batch {
     stroke: Tensor<2, Int>,
     stroke_mask: Tensor<2>,
     pub counts: [usize; 4],
+    ray: Option<RayBatch>,
 }
 
 impl Batch {
@@ -240,12 +285,17 @@ impl Batch {
     }
 
     pub fn new(examples: &[Example], device: &Device) -> Self {
+        Self::with_kind(examples, FlightKind::Drag, device)
+    }
+
+    pub fn with_kind(examples: &[Example], kind: FlightKind, device: &Device) -> Self {
         let n = examples.len();
         let tokens = examples
             .iter()
             .map(|ex| ex.input.detections.len())
             .max()
             .unwrap()
+            .max(1)
             .div_ceil(16)
             * 16;
         let mut rays = vec![0.; n * tokens * 3];
@@ -312,6 +362,8 @@ impl Batch {
             stroke_mask.push(if example.stroke.is_some() { 1.0 } else { 0.0 });
             counts[3] += usize::from(example.stroke.is_some());
         }
+        let ray =
+            (kind == FlightKind::RaySpline).then(|| RayBatch::new(examples, tokens, &rays, device));
         Self {
             rays: tensor(rays, [n, tokens, 3], device),
             times: tensor(times, [n, tokens, TIME_WIDTH], device),
@@ -331,7 +383,22 @@ impl Batch {
             stroke: Tensor::from_data(TensorData::new(stroke, [n, 1]), device),
             stroke_mask: tensor(stroke_mask, [n, 1], device),
             counts,
+            ray,
         }
+    }
+
+    pub fn ray_candidates(&self, depth: Tensor<2>) -> Tensor<3> {
+        self.rays.clone() * depth.unsqueeze_dim::<3>(2)
+    }
+
+    pub fn camera_origins(&self) -> Tensor<3> {
+        self.ray.as_ref().unwrap().origins.clone()
+    }
+
+    pub fn has_ray_labels(&self) -> bool {
+        self.ray
+            .as_ref()
+            .is_some_and(|r| r.clean_count + r.wrong_count > 0)
     }
 
     pub fn flight_loss(
@@ -386,15 +453,38 @@ impl Batch {
         total
     }
 
-    pub fn loss(
+    pub fn loss_with_spline(
         &self,
         prediction: Prediction,
         kind: FlightKind,
         normalization: &Normalization,
         joint: bool,
         objective: FlightObjective,
+        spline: Option<(Settings, bool)>,
     ) -> Tensor<1> {
-        let mut total = self.flight_loss(prediction.flight, kind, normalization, objective);
+        let mut total = if let Some(ray) = prediction.ray {
+            let (settings, warmup) = spline.expect("ray-spline training settings");
+            let data = self.ray.as_ref().unwrap();
+            let local = data.detection_loss(&ray);
+            if warmup {
+                return local;
+            }
+            if data.curves == 0 {
+                local
+            } else {
+                let controls = data.fit.solve(
+                    self.ray_candidates(ray.depth_m),
+                    // The curve sees the same weights as inference. Only the reliability
+                    // labels train the confidence head, since a trajectory error can also
+                    // be reduced by downweighting a clean point with inaccurate depth.
+                    sigmoid(ray.confidence_logit).detach(),
+                    settings.jerk,
+                );
+                local + data.curve_loss(controls, normalization)
+            }
+        } else {
+            self.flight_loss(prediction.flight.unwrap(), kind, normalization, objective)
+        };
         if joint && self.counts[2] > 0 {
             let scale = tensor(
                 normalization.spin_scale.to_vec(),
@@ -419,6 +509,190 @@ impl Batch {
         }
         total
     }
+}
+
+struct RayBatch {
+    motion: Tensor<3>,
+    origins: Tensor<3>,
+    depths: Tensor<2>,
+    clean: Tensor<2>,
+    wrong: Tensor<2>,
+    clean_count: usize,
+    wrong_count: usize,
+    fit: FitGrid,
+    frame_basis: Tensor<3>,
+    positions: Tensor<3>,
+    frame_mask: Tensor<2>,
+    displacement: Tensor<2>,
+    first_basis: Tensor<3>,
+    last_basis: Tensor<3>,
+    path_length: Tensor<2>,
+    time_span: Tensor<2>,
+    curve_mask: Tensor<2>,
+    curves: usize,
+}
+
+impl RayBatch {
+    fn new(examples: &[Example], tokens: usize, rays: &[f32], device: &Device) -> Self {
+        let n = examples.len();
+        let spans: Vec<_> = examples.iter().map(|ex| ex.input.span()).collect();
+        let mut motion = vec![0.; n * tokens * 4];
+        let mut depths = vec![0.; n * tokens];
+        let mut clean = vec![0.; n * tokens];
+        let mut wrong = vec![0.; n * tokens];
+        let mut origins = Vec::with_capacity(n * 3);
+        let frames = examples
+            .iter()
+            .filter_map(|ex| ex.ray_truth.as_ref().map(|truth| truth.frames.len()))
+            .max()
+            .unwrap_or(2)
+            .max(2);
+        let mut frame_basis = vec![0.; n * frames * CONTROLS];
+        let mut positions = vec![0.; n * frames * 3];
+        let mut frame_mask = vec![0.; n * frames];
+        let mut first_basis = vec![0.; n * CONTROLS];
+        let mut last_basis = vec![0.; n * CONTROLS];
+        let mut displacement = vec![0.; n * 3];
+        let mut path_length = vec![0.; n];
+        let mut time_span = vec![1.; n];
+        let mut curve_mask = vec![0.; n];
+        for (i, example) in examples.iter().enumerate() {
+            let opposite = example.input.camera.opposite_end();
+            let canonical = |p| if opposite { turn_point(p) } else { p };
+            origins.extend(canonical(example.input.camera.position_m));
+            for (j, pair) in example.input.detections.windows(2).enumerate() {
+                let row = i * tokens + j + 1;
+                for axis in 0..3 {
+                    motion[row * 4 + axis] =
+                        16. * (rays[row * 3 + axis] - rays[(row - 1) * 3 + axis]);
+                }
+                motion[row * 4 + 3] = 60. * (pair[1].time_s - pair[0].time_s);
+            }
+            let Some(truth) = &example.ray_truth else {
+                continue;
+            };
+            if let Some(labels) = &truth.clean {
+                for (j, &correct) in labels.iter().enumerate() {
+                    let row = i * tokens + j;
+                    if correct {
+                        clean[row] = 1.;
+                        depths[row] = truth.depth(&example.input, j).unwrap();
+                    } else {
+                        wrong[row] = 1.;
+                    }
+                }
+            }
+            let Some((start, end)) = spans[i] else {
+                continue;
+            };
+            let covered: Vec<_> = truth
+                .frames
+                .iter()
+                .zip(&truth.positions)
+                .filter(|(frame, _)| (start..=end).contains(&frame.time_s))
+                .collect();
+            if covered.len() < 2 || end - start < MIN_SPAN_S {
+                continue;
+            }
+            for (j, (frame, position)) in covered.iter().enumerate() {
+                let row = i * frames + j;
+                frame_basis[row * CONTROLS..(row + 1) * CONTROLS]
+                    .copy_from_slice(&basis_at(frame.time_s, (start, end)));
+                positions[row * 3..(row + 1) * 3].copy_from_slice(&canonical(**position));
+                frame_mask[row] = 1.;
+            }
+            let (first, first_position) = covered[0];
+            let (last, last_position) = covered[covered.len() - 1];
+            first_basis[i * CONTROLS..(i + 1) * CONTROLS]
+                .copy_from_slice(&basis_at(first.time_s, (start, end)));
+            last_basis[i * CONTROLS..(i + 1) * CONTROLS]
+                .copy_from_slice(&basis_at(last.time_s, (start, end)));
+            displacement[i * 3..(i + 1) * 3]
+                .copy_from_slice(&sub(canonical(*last_position), canonical(*first_position)));
+            path_length[i] = covered
+                .windows(2)
+                .map(|w| norm(sub(*w[1].1, *w[0].1)))
+                .sum();
+            time_span[i] = last.time_s - first.time_s;
+            curve_mask[i] = 1.;
+        }
+        let clean_count = clean.iter().filter(|&&v| v > 0.).count();
+        let wrong_count = wrong.iter().filter(|&&v| v > 0.).count();
+        let curves = curve_mask.iter().filter(|&&v| v > 0.).count();
+        Self {
+            motion: tensor(motion, [n, tokens, 4], device),
+            origins: tensor(origins, [n, 1, 3], device),
+            depths: tensor(depths, [n, tokens], device),
+            clean: tensor(clean, [n, tokens], device),
+            wrong: tensor(wrong, [n, tokens], device),
+            clean_count,
+            wrong_count,
+            fit: FitGrid::new(examples, &spans, tokens, device),
+            frame_basis: tensor(frame_basis, [n, frames, CONTROLS], device),
+            positions: tensor(positions, [n, frames, 3], device),
+            frame_mask: tensor(frame_mask, [n, frames], device),
+            displacement: tensor(displacement, [n, 3], device),
+            first_basis: tensor(first_basis, [n, 1, CONTROLS], device),
+            last_basis: tensor(last_basis, [n, 1, CONTROLS], device),
+            path_length: tensor(path_length, [n, 1], device),
+            time_span: tensor(time_span, [n, 1], device),
+            curve_mask: tensor(curve_mask, [n, 1], device),
+            curves,
+        }
+    }
+
+    fn detection_loss(&self, ray: &RayPrediction) -> Tensor<1> {
+        let depth = masked(
+            huber((ray.depth_m.clone() - self.depths.clone()) / 5.),
+            self.clean.clone(),
+            self.clean_count.max(1),
+        );
+        let good = masked(
+            softplus(-ray.confidence_logit.clone(), 1.),
+            self.clean.clone(),
+            self.clean_count.max(1),
+        );
+        let bad = masked(
+            softplus(ray.confidence_logit.clone(), 1.),
+            self.wrong.clone(),
+            self.wrong_count.max(1),
+        );
+        let classes = usize::from(self.clean_count > 0) + usize::from(self.wrong_count > 0);
+        depth + (good + bad) / classes.max(1) as f32
+    }
+
+    fn curve_loss(&self, controls: Tensor<3>, normalization: &Normalization) -> Tensor<1> {
+        let [n, frames, _] = self.positions.dims();
+        let device = controls.device();
+        let path = evaluate_basis(&self.frame_basis, controls.clone()) + self.origins.clone();
+        let scale = tensor(normalization.position_scale.to_vec(), [1, 1, 3], &device);
+        let position = huber((path.clone() - self.positions.clone()) / scale)
+            .mean_dim(2)
+            .reshape([n, frames]);
+        let mean_position = (position * self.frame_mask.clone()).sum_dim(1)
+            / self.frame_mask.clone().sum_dim(1).clamp_min(1.);
+        let displacement = evaluate_basis(&self.last_basis, controls.clone())
+            - evaluate_basis(&self.first_basis, controls);
+        let displacement_error = vector_distance(
+            displacement.squeeze_dim::<2>(1) - self.displacement.clone(),
+            1,
+        );
+        let delta = path.clone().narrow(1, 1, frames - 1) - path.narrow(1, 0, frames - 1);
+        let length = (vector_distance(delta, 2).reshape([n, frames - 1])
+            * self.frame_mask.clone().narrow(1, 1, frames - 1))
+        .sum_dim(1);
+        let speed_error = (length - self.path_length.clone()) * 3.6
+            / (self.time_span.clone() * normalization.speed_scale);
+        masked(
+            mean_position + displacement_error * 0.1 + huber(speed_error),
+            self.curve_mask.clone(),
+            self.curves,
+        )
+    }
+}
+
+fn vector_distance<const D: usize>(delta: Tensor<D>, dim: usize) -> Tensor<D> {
+    (delta.square().sum_dim(dim) + 1.0e-12).sqrt() - 1.0e-6
 }
 
 fn endpoint_errors(path: &Tensor<3>, target: &Tensor<3>) -> (Tensor<2>, Tensor<2>) {

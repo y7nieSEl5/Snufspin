@@ -4,6 +4,8 @@ mod launch_diagnostic;
 mod model;
 mod motion;
 mod motion_audit;
+mod ray_inference;
+mod ray_spline;
 
 use anyhow::{Context, Result, ensure};
 use burn::{
@@ -52,6 +54,10 @@ enum Operation {
     VerifyDecoder {
         fixture: PathBuf,
     },
+    /// Check the fitted ray spline and its gradients against independent reference cases.
+    VerifyRaySpline {
+        fixture: PathBuf,
+    },
     /// Compare independent drag fits and a fixed clean encoder overfit batch.
     DiagnoseLaunch {
         data: PathBuf,
@@ -70,6 +76,8 @@ enum Operation {
         checkpoint: PathBuf,
         input: PathBuf,
         output: PathBuf,
+        #[command(flatten)]
+        spline: SplineOptions,
     },
     Evaluate {
         checkpoint: PathBuf,
@@ -81,6 +89,11 @@ enum Operation {
         corruption: Corruption,
         #[arg(long, default_value_t = 128)]
         batch_size: usize,
+        /// Score an existing drag or global-spline checkpoint on the same ray-spline timestamps.
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        #[command(flatten)]
+        spline: SplineOptions,
     },
 }
 
@@ -108,6 +121,40 @@ struct TrainArgs {
     /// When overfitting, count optimization steps instead of epochs.
     #[arg(long, default_value_t = 40)]
     overfit_steps: usize,
+    /// Depth and confidence epochs before joint curve training. Ray-spline only.
+    #[arg(long)]
+    depth_warmup_epochs: Option<usize>,
+    #[command(flatten)]
+    spline: SplineOptions,
+}
+
+#[derive(Default, clap::Args)]
+struct SplineOptions {
+    #[arg(long)]
+    spline_jerk: Option<f32>,
+    #[arg(long)]
+    spline_confidence: Option<f32>,
+    #[arg(long)]
+    spline_max_gap_s: Option<f32>,
+}
+
+impl SplineOptions {
+    fn apply(&self, base: ray_spline::Settings) -> Result<ray_spline::Settings> {
+        let settings = ray_spline::Settings {
+            jerk: self.spline_jerk.unwrap_or(base.jerk),
+            confidence: self.spline_confidence.unwrap_or(base.confidence),
+            max_gap_s: self.spline_max_gap_s.unwrap_or(base.max_gap_s),
+        };
+        ensure!(
+            settings.jerk.is_finite()
+                && settings.jerk >= 0.
+                && (0.0..=1.0).contains(&settings.confidence)
+                && settings.max_gap_s.is_finite()
+                && settings.max_gap_s > 0.,
+            "invalid ray spline settings"
+        );
+        Ok(settings)
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -125,6 +172,8 @@ struct Checkpoint {
     training_shots: usize,
     spin_labels: usize,
     stroke_labels: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ray_spline: Option<ray_spline::Settings>,
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -144,6 +193,10 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
 fn load(root: &Path, device: &Device) -> Result<(ShotModel, Checkpoint)> {
     let config: Checkpoint = read_json(&root.join("model.json"))?;
     ensure!(config.schema_version == 1, "unsupported checkpoint schema");
+    ensure!(
+        (config.flight == FlightKind::RaySpline) == config.ray_spline.is_some(),
+        "checkpoint flight head and ray-spline settings disagree"
+    );
     let model = ShotModel::new(config.flight, device)
         .try_load_file(root.join("weights.bpk"))
         .map_err(|error| anyhow::anyhow!("load checkpoint: {error:?}"))?
@@ -266,7 +319,7 @@ fn predict_batch(
     let probabilities = values(softmax(output.stroke_logits, 1));
     let (p, v) = decode(
         kind,
-        norm.flight_parameters(kind, output.flight),
+        norm.flight_parameters(kind, output.flight.unwrap()),
         batch.durations,
     );
     let p = values(p);
@@ -338,6 +391,7 @@ fn output(input: &ShotInput, decoded: &Decoded, kind: FlightKind, joint: bool) -
     let method = match kind {
         FlightKind::Drag => "burn_gravity_drag",
         FlightKind::Spline => "burn_cubic_spline_6",
+        FlightKind::RaySpline => unreachable!("ray-spline output uses its supported frame grid"),
     };
     json!({
         "metric_track":{"method":method,"samples":frames},
@@ -350,21 +404,53 @@ fn output(input: &ShotInput, decoded: &Decoded, kind: FlightKind, joint: bool) -
     })
 }
 
+fn run_inference(
+    model: &ShotModel,
+    example: &Example,
+    config: &Checkpoint,
+    device: &Device,
+) -> Value {
+    let examples = std::slice::from_ref(example);
+    let joint = config.mode == Mode::Joint;
+    if let Some(settings) = config.ray_spline {
+        let prediction = ray_inference::predict(
+            model,
+            examples,
+            &config.normalization,
+            settings,
+            device,
+            false,
+        );
+        ray_inference::output(example, &prediction[0], joint, settings)
+    } else {
+        let prediction = predict(
+            model,
+            examples,
+            config.flight,
+            &config.normalization,
+            device,
+        );
+        output(&example.input, &prediction[0], config.flight, joint)
+    }
+}
+
 fn loss_value(
     model: &ShotModel,
     batch: &[Example],
     args: &TrainArgs,
     norm: &Normalization,
     device: &Device,
+    spline: Option<(ray_spline::Settings, bool)>,
 ) -> f32 {
-    let input = Batch::new(batch, device);
+    let input = Batch::with_kind(batch, args.flight, device);
     input
-        .loss(
+        .loss_with_spline(
             model.forward(&input),
             args.flight,
             norm,
             args.mode == Mode::Joint,
             args.flight_objective,
+            spline,
         )
         .into_scalar::<f32>()
 }
@@ -401,6 +487,21 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     );
     let records = read_data(&args.data)?;
     let joint = args.mode == Mode::Joint;
+    let ray = args.flight == FlightKind::RaySpline;
+    let settings = args.spline.apply(ray_spline::Settings::default())?;
+    let warmup_epochs = if ray {
+        args.depth_warmup_epochs.unwrap_or((args.epochs / 4).max(1))
+    } else {
+        0
+    };
+    ensure!(
+        !ray || args.overfit_shots.is_some() || (1..args.epochs).contains(&warmup_epochs),
+        "ray-spline training requires at least one warmup and one curve epoch"
+    );
+    ensure!(
+        !ray || args.overfit_shots.is_none() || args.overfit_steps >= 2,
+        "ray-spline overfit requires at least two steps"
+    );
     let mut selected: Vec<_> = records
         .iter()
         .filter(|r| {
@@ -471,22 +572,28 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     let train_device = device.clone().autodiff();
     train_device.seed(args.seed);
     let mut model = ShotModel::new(args.flight, &train_device).train();
-    let initial = loss_value(&model.valid(), &probe, &args, &norm, device);
+    let stage = |warmup| ray.then_some((settings, warmup));
+    let initial = loss_value(&model.valid(), &probe, &args, &norm, device, stage(false));
     ensure!(initial.is_finite(), "initial loss is nonfinite");
     println!("initial clean-probe loss {initial:.6}");
     let mut optimizer = AdamWConfig::new().init();
     let mut steps = 0;
-    let mut update = |model: ShotModel, examples: &[Example]| -> Result<ShotModel> {
-        let input = Batch::new(examples, &train_device);
+    let mut warmup_steps = 0;
+    let mut update = |model: ShotModel, examples: &[Example], warmup: bool| -> Result<ShotModel> {
+        let input = Batch::with_kind(examples, args.flight, &train_device);
         if input.counts[0] == 0 && (!joint || input.counts[2] + input.counts[3] == 0) {
             return Ok(model);
         }
-        let loss = input.loss(
+        if warmup && !input.has_ray_labels() {
+            return Ok(model);
+        }
+        let loss = input.loss_with_spline(
             model.forward(&input),
             args.flight,
             &norm,
             joint,
             args.flight_objective,
+            stage(warmup),
         );
         let loss_value = loss.clone().into_scalar::<f32>();
         ensure!(
@@ -495,6 +602,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         );
         let gradients = GradientsParams::from_grads(loss.backward(), &model);
         steps += 1;
+        warmup_steps += usize::from(warmup);
         if steps == 1 || steps % 10 == 0 {
             println!(
                 "update {steps}, loss {loss_value:.6}, label counts {:?}",
@@ -504,11 +612,20 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         Ok(optimizer.step(args.learning_rate, model, gradients))
     };
     if overfit {
-        for _ in 0..args.overfit_steps {
-            model = update(model, &fixed)?;
+        for step in 0..args.overfit_steps {
+            model = update(model, &fixed, ray && step < args.overfit_steps / 2)?;
         }
     } else {
         for epoch in 0..args.epochs {
+            let warmup = epoch < warmup_epochs;
+            if ray && (epoch == 0 || epoch == warmup_epochs) {
+                let phase = if warmup {
+                    "depth and confidence"
+                } else {
+                    "joint curve"
+                };
+                println!("Starting {phase} training");
+            }
             let data = make_epoch(epoch, false);
             // Each mean loss gets a full update. Balance the length-sorted groups
             // so the longest shots do not get a disproportionate update.
@@ -517,7 +634,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
                 args.seed.wrapping_add(epoch as u64),
             ));
             for batch in batches {
-                model = update(model, batch)?;
+                model = update(model, batch, warmup)?;
             }
             let wrong = data.iter().filter(|ex| ex.wrong_track).count();
             let gaps = data.iter().filter(|ex| ex.missing_count > 0).count();
@@ -529,7 +646,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         }
     }
     let snapshot = model.valid();
-    let final_loss = loss_value(&snapshot, &probe, &args, &norm, device);
+    let final_loss = loss_value(&snapshot, &probe, &args, &norm, device, stage(false));
     ensure!(final_loss.is_finite(), "final loss is nonfinite");
     println!("final clean-probe loss {final_loss:.6}");
     if overfit {
@@ -537,7 +654,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             final_loss < initial,
             "the fixed clean batch did not overfit"
         );
-        verify_context(&snapshot, &fixed[0], device)?;
+        verify_context(&snapshot, &fixed[0], args.flight, device)?;
     }
     let config = Checkpoint {
         schema_version: 1,
@@ -560,15 +677,13 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         } else {
             0
         },
+        ray_spline: ray.then_some(settings),
     };
-    let decoded = predict(
-        &snapshot,
-        &fixed[..1],
-        config.flight,
-        &config.normalization,
-        device,
-    );
-    let before = output(&fixed[0].input, &decoded[0], config.flight, joint);
+    let mut verification = fixed[0].clone();
+    if ray && let Some(truth) = verification.ray_truth.take() {
+        verification.input.score_frames = truth.frames;
+    }
+    let before = run_inference(&snapshot, &verification, &config, device);
     fs::create_dir_all(&args.checkpoint)?;
     snapshot
         .save_file(args.checkpoint.join("weights.bpk"))
@@ -576,19 +691,24 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     write_json(&args.checkpoint.join("model.json"), &config)?;
     write_json(
         &args.checkpoint.join("verification-input.json"),
-        &fixed[0].input,
+        &verification.input,
     )?;
     write_json(&args.checkpoint.join("before-save.json"), &before)?;
     write_json(
         &args.checkpoint.join("training-summary.json"),
         &json!({"initial_probe_loss":initial,
-        "final_probe_loss":final_loss,"steps":steps,"overfit":overfit,
+        "final_probe_loss":final_loss,"steps":steps,"depth_warmup_steps":warmup_steps,"overfit":overfit,
         "verification_shot":fixed[0].id}),
     )?;
     Ok(())
 }
 
-fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Result<()> {
+fn verify_context(
+    model: &ShotModel,
+    original: &Example,
+    kind: FlightKind,
+    device: &Device,
+) -> Result<()> {
     let mut context = original.input.clone();
     context.pre_contact = Some(PreContact {
         preceding_bounce: Some(true),
@@ -596,10 +716,14 @@ fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Res
         ..PreContact::default()
     });
     let mut longer = original.input.clone();
-    longer.detections.resize(
-        longer.detections.len() + 17,
-        longer.detections.last().unwrap().clone(),
-    );
+    let last = longer.detections.last().unwrap().clone();
+    longer.detections.extend((1..=17).map(|i| data::Detection {
+        time_s: last.time_s + i as f32 / 60.,
+        pixel: last.pixel,
+    }));
+    longer.duration_s = longer
+        .duration_s
+        .max(longer.detections.last().unwrap().time_s);
     let mut mirrored = original.input.clone();
     mirrored.camera = mirrored.camera.half_turn();
     let make = |input| Example {
@@ -611,15 +735,21 @@ fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Res
         region: 0,
         missing_count: 0,
         wrong_track: false,
+        ray_truth: None,
     };
-    let alone = model.forward(&Batch::new(&[make(original.input.clone())], device));
-    let together = model.forward(&Batch::new(
+    let alone = model.forward(&Batch::with_kind(
+        &[make(original.input.clone())],
+        kind,
+        device,
+    ));
+    let together = model.forward(&Batch::with_kind(
         &[
             make(original.input.clone()),
             make(context),
             make(longer),
             make(mirrored),
         ],
+        kind,
         device,
     ));
     let change = |a: Vec<f32>, b: &[f32]| {
@@ -628,12 +758,28 @@ fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Res
             .map(|(a, b)| (a - b).abs())
             .fold(0., f32::max)
     };
-    let width = together.flight.dims()[1];
-    let flight = values(together.flight);
-    let spin = values(together.spin);
-    let stroke = values(together.stroke_logits);
+    let flight_values = |prediction: model::Prediction| {
+        if let Some(ray) = prediction.ray {
+            let width = ray.depth_m.dims()[1];
+            let observed = original.input.detections.len();
+            let depth = values(ray.depth_m);
+            let confidence = values(ray.confidence_logit);
+            let result = depth
+                .chunks_exact(width)
+                .zip(confidence.chunks_exact(width))
+                .flat_map(|(d, c)| d[..observed].iter().chain(&c[..observed]).copied())
+                .collect();
+            (observed * 2, result)
+        } else {
+            let flight = prediction.flight.unwrap();
+            (flight.dims()[1], values(flight))
+        }
+    };
+    let spin = values(together.spin.clone());
+    let stroke = values(together.stroke_logits.clone());
+    let (width, flight) = flight_values(together);
     ensure!(
-        change(values(alone.flight), &flight[..width]) < 0.005,
+        change(flight_values(alone).1, &flight[..width]) < 0.005,
         "padding changed the flight query"
     );
     ensure!(
@@ -800,6 +946,8 @@ fn evaluate(
     corruption: Corruption,
     batch_size: usize,
     device: &Device,
+    spline: SplineOptions,
+    baseline: Option<&Path>,
 ) -> Result<Value> {
     ensure!(batch_size > 0, "evaluation batch size must be positive");
     let (model, config) = load(root, device)?;
@@ -808,6 +956,46 @@ fn evaluate(
     ensure!(!selected.is_empty(), "empty evaluation split");
     let (examples, attempted) =
         evaluation_examples(&selected, config.seed, corruption, &Augment::load()?);
+    if let Some(settings) = config.ray_spline {
+        let settings = spline.apply(settings)?;
+        let baseline = baseline.map(|path| load(path, device)).transpose()?;
+        ensure!(
+            baseline
+                .as_ref()
+                .is_none_or(|(_, config)| config.flight != FlightKind::RaySpline),
+            "the matched baseline must be a drag or global-spline checkpoint"
+        );
+        let mut aggregate = ray_inference::Evaluation::default();
+        for chunk in examples.chunks(batch_size) {
+            let predictions = ray_inference::predict(
+                &model,
+                chunk,
+                &config.normalization,
+                settings,
+                device,
+                true,
+            );
+            let matches = baseline.as_ref().map(|(model, config)| {
+                predict(model, chunk, config.flight, &config.normalization, device)
+            });
+            for (i, (example, inference)) in chunk.iter().zip(&predictions).enumerate() {
+                aggregate.add(example, inference, config.mode == Mode::Joint, settings);
+                if let Some(matches) = &matches {
+                    aggregate.add_baseline(example, inference, &matches[i]);
+                }
+            }
+        }
+        return Ok(
+            json!({"flight":config.flight,"mode":config.mode,"split":split,
+            "corruption":corruption,"settings":settings,"underlying_shots":selected.len(),
+            "attempted_views":attempted.into_iter().sum::<usize>(),
+            "aggregate":aggregate.json(settings)}),
+        );
+    }
+    ensure!(
+        baseline.is_none(),
+        "matched baseline scoring requires a ray-spline checkpoint"
+    );
     let mut groups = attempted.map(|attempted| Metrics {
         attempted,
         ..Metrics::default()
@@ -851,6 +1039,7 @@ fn main() -> Result<()> {
     let device = Device::cuda(args.gpu);
     match args.operation {
         Operation::VerifyDecoder { fixture } => verify_decoder(&fixture, &device),
+        Operation::VerifyRaySpline { fixture } => ray_spline::verify(&fixture, &device),
         Operation::DiagnoseLaunch {
             data,
             checkpoint,
@@ -867,10 +1056,18 @@ fn main() -> Result<()> {
             checkpoint,
             input,
             output: path,
+            spline,
         } => {
-            let (model, config) = load(&checkpoint, &device)?;
+            let (model, mut config) = load(&checkpoint, &device)?;
+            if let Some(settings) = config.ray_spline {
+                config.ray_spline = Some(spline.apply(settings)?);
+            }
             let input: ShotInput = read_json(&input)?;
-            input.validate()?;
+            if config.flight == FlightKind::RaySpline {
+                input.validate_observations()?;
+            } else {
+                input.validate()?;
+            }
             let example = Example {
                 id: String::new(),
                 input,
@@ -880,23 +1077,9 @@ fn main() -> Result<()> {
                 region: 0,
                 missing_count: 0,
                 wrong_track: false,
+                ray_truth: None,
             };
-            let decoded = predict(
-                &model,
-                std::slice::from_ref(&example),
-                config.flight,
-                &config.normalization,
-                &device,
-            );
-            write_json(
-                &path,
-                &output(
-                    &example.input,
-                    &decoded[0],
-                    config.flight,
-                    config.mode == Mode::Joint,
-                ),
-            )
+            write_json(&path, &run_inference(&model, &example, &config, &device))
         }
         Operation::Evaluate {
             checkpoint,
@@ -905,9 +1088,20 @@ fn main() -> Result<()> {
             split,
             corruption,
             batch_size,
+            spline,
+            baseline,
         } => write_json(
             &output,
-            &evaluate(&checkpoint, &data, split, corruption, batch_size, &device)?,
+            &evaluate(
+                &checkpoint,
+                &data,
+                split,
+                corruption,
+                batch_size,
+                &device,
+                spline,
+                baseline.as_deref(),
+            )?,
         ),
     }
 }

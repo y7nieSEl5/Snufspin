@@ -30,6 +30,9 @@ def baselines(shot, frames):
     first = min(timeline)
     times = tuple(timeline[i] for i in range(first, max(timeline) + 1))
     video = Video(Path("cached_primary_wasb"), *map(int, optics["image_size_px"]), times)
+    if len(shot["detections"]) < 2:
+        unavailable = {"unavailable": "insufficient WASB detections"}
+        return {"direct_gravity": unavailable, "direct_drag": unavailable}
     by_time = {round(time, 7): frame for frame, time in timeline.items()}
     pixels = np.array([point["pixel"] for point in shot["detections"]])
     observed = np.array([point["time_s"] for point in shot["detections"]])
@@ -62,20 +65,31 @@ def audit(reference, inputs, predictions):
         scores = baselines(shot, frames)
         for model in sorted(predictions.iterdir()):
             predicted = read_json(model / f"{name}.json")
+            metric = predicted["metric_track"]
+            if reason := metric.get("unresolved_reason"):
+                scores[model.name] = {"unavailable": reason}
+                continue
+            ray_spline = metric["method"] == "burn_ray_spline_6"
             scores[model.name] = {
                 p["frame"]: [p[axis] for axis in ("x_m", "y_m", "z_m")]
-                for p in predicted["metric_track"]["samples"]
-                if shot["detections"][0]["time_s"] <= p["time_s"] <= shot["detections"][-1]["time_s"]
+                for p in metric["samples"]
+                if ray_spline or shot["detections"][0]["time_s"] <= p["time_s"] <= shot["detections"][-1]["time_s"]
             }
         ready = {key: value for key, value in scores.items() if "unavailable" not in value}
-        shared = [row for row in truth["reference"] if all(row["primary_frame"] in model for model in ready.values())]
+        out = {key: {"unavailable": value["unavailable"]} for key, value in scores.items() if key not in ready}
+        shared = [row for row in truth["reference"]
+                  if ready and all(row["primary_frame"] in model for model in ready.values())]
         if len(shared) < 3:
-            raise ValueError(f"too few common reference frames for {name}")
+            for key, track in ready.items():
+                out[key] = {"unavailable": "fewer than three shared stereo timestamps",
+                            "reference_frames_covered": sum(frame in track for frame in frames)}
+            shots[name] = {"reference_speed_kmh": None, "shared_frames": [row["primary_frame"] for row in shared],
+                           "reference_frames": len(frames), "fits": out, "input_detections": len(shot["detections"])}
+            continue
         xyz = np.array([row["xyz_m"] for row in shared])
         times = np.array([row["time_s"] for row in shared])
         shared_frames = [row["primary_frame"] for row in shared]
         speed = average_speed(xyz, times)
-        out = {key: {"unavailable": value["unavailable"]} for key, value in scores.items() if key not in ready}
         for key, track in ready.items():
             score = score_track(track, shared_frames, xyz, times, speed)
             out[key] = {k: score[k] for k in ("position_rmse_m", "average_speed_kmh", "absolute_speed_error_kmh")}

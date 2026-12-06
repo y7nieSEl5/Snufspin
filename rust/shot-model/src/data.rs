@@ -12,7 +12,7 @@ use std::{
 };
 
 use crate::{
-    geometry::{Camera, Vec3, add, camera_pair, scale, sub},
+    geometry::{Camera, Vec3, add, camera_pair, dot, scale, sub},
     motion::{NODES, STEPS, speed_from_nodes},
 };
 
@@ -79,6 +79,11 @@ pub struct ShotInput {
 
 impl ShotInput {
     pub fn validate(&self) -> Result<()> {
+        ensure!(!self.detections.is_empty(), "shot has no detections");
+        self.validate_observations()
+    }
+
+    pub fn validate_observations(&self) -> Result<()> {
         self.camera.validate()?;
         ensure!(
             self.duration_s.is_finite() && self.duration_s > 0.0,
@@ -86,11 +91,9 @@ impl ShotInput {
         );
         let good = |d: &Detection| d.time_s.is_finite() && self.camera.contains(d.pixel);
         ensure!(
-            !self.detections.is_empty()
-                && self
-                    .detections
-                    .iter()
-                    .all(|d| good(d) && (0.0..=self.duration_s).contains(&d.time_s))
+            self.detections
+                .iter()
+                .all(|d| good(d) && (0.0..=self.duration_s).contains(&d.time_s))
                 && self
                     .detections
                     .windows(2)
@@ -365,7 +368,12 @@ impl Augment {
         }
     }
 
-    fn wrong(&self, pixels: &mut [Option<Detection>], camera: &Camera, rng: &mut impl Rng) -> bool {
+    fn wrong(
+        &self,
+        pixels: &mut [Option<Detection>],
+        camera: &Camera,
+        rng: &mut impl Rng,
+    ) -> Option<std::ops::Range<usize>> {
         let pattern = &self.wrong[rng.random_range(0..self.wrong.len())];
         let length = (pattern.duration_ms * FPS / 1000.0).round() as usize;
         let mut starts: Vec<_> = pixels
@@ -417,11 +425,11 @@ impl Augment {
                     for (entry, p) in pixels[start..start + length].iter_mut().zip(wrong) {
                         entry.as_mut().unwrap().pixel = p;
                     }
-                    return true;
+                    return Some(start..start + length);
                 }
             }
         }
-        false
+        None
     }
 }
 
@@ -435,6 +443,44 @@ pub struct Example {
     pub region: usize,
     pub missing_count: usize,
     pub wrong_track: bool,
+    pub ray_truth: Option<RayTruth>,
+}
+
+#[derive(Clone)]
+pub struct RayTruth {
+    /// Synthetic detections carry a label. Imported measured detections have no label.
+    pub clean: Option<Vec<bool>>,
+    pub frames: Vec<ScoreFrame>,
+    pub positions: Vec<Vec3>,
+    pub velocities: Vec<Vec3>,
+}
+
+impl RayTruth {
+    pub fn depth(&self, input: &ShotInput, index: usize) -> Option<f32> {
+        self.clean.as_ref()?[index].then(|| {
+            let detection = &input.detections[index];
+            let frame = self
+                .frames
+                .binary_search_by(|frame| frame.time_s.total_cmp(&detection.time_s))
+                .expect("synthetic detection is on the frame grid");
+            dot(
+                sub(self.positions[frame], input.camera.position_m),
+                input.camera.ray(detection.pixel),
+            )
+        })
+    }
+}
+
+pub fn detection_frames(input: &ShotInput) -> Vec<ScoreFrame> {
+    input
+        .detections
+        .iter()
+        .enumerate()
+        .map(|(frame, d)| ScoreFrame {
+            frame,
+            time_s: d.time_s,
+        })
+        .collect()
 }
 
 impl Example {
@@ -458,8 +504,13 @@ pub fn prepare(
     let mut hash = DefaultHasher::new();
     (seed, epoch, &record.id, region).hash(&mut hash);
     let mut rng = ChaCha8Rng::seed_from_u64(hash.finish());
-    let (input, missing_count, wrong_track) = if let Some(input) = &record.input {
-        (input.clone(), 0, false)
+    let (input, missing_count, wrong_track, clean, frames) = if let Some(input) = &record.input {
+        let frames = if input.score_frames.is_empty() {
+            detection_frames(input)
+        } else {
+            input.score_frames.clone()
+        };
+        (input.clone(), 0, false, None, frames)
     } else {
         let flight = record.trajectory.as_ref().unwrap();
         let duration = flight.duration();
@@ -487,8 +538,29 @@ pub fn prepare(
         if gaps && pixels.len() >= 3 {
             augment.gaps(&mut pixels, &mut rng);
         }
-        let wrong_track = wrong && augment.wrong(&mut pixels, &reference, &mut rng);
-        let detections: Vec<_> = pixels.into_iter().flatten().collect();
+        let replaced = if wrong {
+            augment.wrong(&mut pixels, &reference, &mut rng)
+        } else {
+            None
+        };
+        let frames = (0..pixels.len())
+            .map(|frame| ScoreFrame {
+                frame,
+                time_s: frame as f32 / FPS,
+            })
+            .collect();
+        let (detections, clean): (Vec<_>, Vec<_>) = pixels
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, d)| {
+                d.map(|d| {
+                    (
+                        d,
+                        !replaced.as_ref().is_some_and(|range| range.contains(&i)),
+                    )
+                })
+            })
+            .unzip();
         if detections.len() < 2 {
             return None;
         }
@@ -502,7 +574,9 @@ pub fn prepare(
                 score_frames: vec![],
             },
             missing,
-            wrong_track,
+            replaced.is_some(),
+            Some(clean),
+            frames,
         )
     };
     Some(Example {
@@ -514,5 +588,14 @@ pub fn prepare(
         region,
         missing_count,
         wrong_track,
+        ray_truth: record.flight().map(|flight| {
+            let (positions, velocities) = frames.iter().map(|f| flight.sample(f.time_s)).unzip();
+            RayTruth {
+                clean,
+                frames,
+                positions,
+                velocities,
+            }
+        }),
     })
 }

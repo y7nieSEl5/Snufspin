@@ -1,0 +1,511 @@
+use burn::{
+    prelude::*,
+    tensor::activation::{sigmoid, softmax},
+};
+use serde_json::{Value, json};
+
+use crate::{
+    Decoded, category,
+    data::{Example, STROKES, detection_frames},
+    error_summary,
+    geometry::{Vec3, norm, sub, turn_point},
+    model::{Batch, Normalization, ShotModel},
+    motion::{FlightKind, sample_node_path, tensor, values},
+    ray_spline::{CONTROLS, Controls, FitGrid, Settings, Span, reliable_evidence, sample, support},
+};
+
+#[derive(Clone, Copy)]
+struct Curve {
+    span: Span,
+    controls: Controls,
+}
+
+impl Curve {
+    fn at(&self, t: f32) -> (Vec3, Vec3) {
+        sample(&self.controls, t, self.span)
+    }
+
+    fn contains(&self, t: f32) -> bool {
+        (self.span.0..=self.span.1).contains(&t)
+    }
+}
+
+pub struct Inference {
+    depth: Vec<f32>,
+    confidence: Vec<f32>,
+    supported: Result<Curve, &'static str>,
+    raw: Option<Curve>,
+    oracle: Option<Curve>,
+    spin: [f32; 2],
+    stroke: [f32; STROKES.len()],
+}
+
+pub fn predict(
+    model: &ShotModel,
+    examples: &[Example],
+    normalization: &Normalization,
+    settings: Settings,
+    device: &Device,
+    diagnose: bool,
+) -> Vec<Inference> {
+    let batch = Batch::with_kind(examples, FlightKind::RaySpline, device);
+    let prediction = model.forward(&batch);
+    let ray = prediction.ray.unwrap();
+    let confidence = sigmoid(ray.confidence_logit);
+    let [count, tokens] = confidence.dims();
+    let depth = values(ray.depth_m.clone());
+    let weights = values(confidence.clone());
+    let spin = values(normalization.spin(prediction.spin));
+    let strokes = values(softmax(prediction.stroke_logits, 1));
+    let candidates = batch.ray_candidates(ray.depth_m);
+    let origins = batch.camera_origins();
+    let supported: Vec<_> = examples
+        .iter()
+        .enumerate()
+        .map(|(i, example)| support(&example.input, &weights[i * tokens..], settings))
+        .collect();
+    let fit = |spans: &[Option<Span>], confidence: Tensor<2>| -> Vec<Option<Curve>> {
+        let grid = FitGrid::new(examples, spans, tokens, device);
+        let controls =
+            values(grid.solve(candidates.clone(), confidence, settings.jerk) + origins.clone());
+        spans
+            .iter()
+            .enumerate()
+            .map(|(i, span)| {
+                let span = (*span)?;
+                let points = &controls[i * CONTROLS * 3..(i + 1) * CONTROLS * 3];
+                if !points.iter().all(|x| x.is_finite()) {
+                    return None;
+                }
+                let controls = std::array::from_fn(|j| {
+                    let point = points[j * 3..(j + 1) * 3].try_into().unwrap();
+                    if examples[i].input.camera.opposite_end() {
+                        turn_point(point)
+                    } else {
+                        point
+                    }
+                });
+                Some(Curve { span, controls })
+            })
+            .collect()
+    };
+    let supported_curves = if supported.iter().any(Result::is_ok) {
+        fit(
+            &supported.iter().map(|s| s.ok()).collect::<Vec<_>>(),
+            confidence.clone(),
+        )
+    } else {
+        vec![None; count]
+    };
+    let (raw, oracle) = if diagnose {
+        let spans: Vec<_> = examples.iter().map(|ex| ex.input.span()).collect();
+        let mut masks = vec![0.; count * tokens];
+        for (i, example) in examples.iter().enumerate() {
+            if let Some(labels) = example
+                .ray_truth
+                .as_ref()
+                .and_then(|truth| truth.clean.as_ref())
+            {
+                for (j, &clean) in labels.iter().enumerate() {
+                    masks[i * tokens + j] = f32::from(clean);
+                }
+            }
+        }
+        (
+            fit(&spans, confidence),
+            fit(&spans, tensor(masks, [count, tokens], device)),
+        )
+    } else {
+        (vec![None; count], vec![None; count])
+    };
+    (0..count)
+        .map(|i| {
+            let end = i * tokens + examples[i].input.detections.len();
+            Inference {
+                depth: depth[i * tokens..end].to_vec(),
+                confidence: weights[i * tokens..end].to_vec(),
+                supported: supported[i].and_then(|_| supported_curves[i].ok_or("nonfinite_curve")),
+                raw: raw[i],
+                oracle: oracle[i],
+                spin: spin[i * 2..(i + 1) * 2].try_into().unwrap(),
+                stroke: strokes[i * STROKES.len()..(i + 1) * STROKES.len()]
+                    .try_into()
+                    .unwrap(),
+            }
+        })
+        .collect()
+}
+
+fn speed(positions: &[Vec3], elapsed: f32) -> f32 {
+    positions
+        .windows(2)
+        .map(|w| norm(sub(w[1], w[0])))
+        .sum::<f32>()
+        * 3.6
+        / elapsed
+}
+
+pub fn output(example: &Example, decoded: &Inference, joint: bool, settings: Settings) -> Value {
+    let input = &example.input;
+    let frames = if input.score_frames.is_empty() {
+        detection_frames(input)
+    } else {
+        input.score_frames.clone()
+    };
+    let mut samples = Vec::new();
+    let mut path = Vec::new();
+    let mut reported_speed = None;
+    let mut reason = decoded.supported.err();
+    if let Ok(curve) = decoded.supported {
+        let mut first = None;
+        let mut last = None;
+        for frame in frames.iter().filter(|f| curve.contains(f.time_s)) {
+            let time = frame.time_s;
+            let (p, v) = curve.at(time);
+            let observed = input
+                .detections
+                .binary_search_by(|d| d.time_s.total_cmp(&time))
+                .is_ok_and(|i| decoded.confidence[i] >= settings.confidence);
+            samples.push(json!({"frame":frame.frame,"time_s":time,"x_m":p[0],"y_m":p[1],"z_m":p[2],
+                "velocity_m_s":v,"provenance":if observed {"detection_supported"} else {"inferred"}}));
+            path.push(p);
+            first.get_or_insert(time);
+            last = Some(time);
+        }
+        if let (Some(start), Some(end)) = (first, last)
+            && start < end
+        {
+            reported_speed = Some(json!({
+                "average_speed_kmh":speed(&path, end-start),"start_s":start,"end_s":end
+            }));
+        } else {
+            reason = Some("insufficient_supported_frame_timestamps");
+            samples.clear();
+        }
+    }
+    let candidates: Vec<_> = input.detections.iter().zip(&decoded.depth).zip(&decoded.confidence)
+        .map(|((d, depth), confidence)| json!({"time_s":d.time_s,"depth_m":depth,"confidence":confidence}))
+        .collect();
+    json!({
+        "metric_track":{"method":"burn_ray_spline_6","samples":samples,"unresolved_reason":reason},
+        "speed":reported_speed,
+        "detection_estimates":candidates,
+        "spin":joint.then(||json!({"topspin_rad_s":decoded.spin[0],"left_sidespin_rad_s":decoded.spin[1]})),
+        "stroke":joint.then(||json!({"category":STROKES[category(&decoded.stroke)],"categories":STROKES,
+            "probabilities":decoded.stroke,"has_pre_contact":input.pre_contact.as_ref().is_some_and(
+                |p| !p.detections.is_empty() || p.preceding_bounce.is_some() || p.toss.is_some())})),
+    })
+}
+
+#[derive(Default)]
+struct CurveScores {
+    path: Vec<f32>,
+    gap: Vec<f32>,
+    velocity: Vec<f32>,
+    speed: Vec<f32>,
+    lob: Vec<f32>,
+    serve: Vec<f32>,
+    direction: [[usize; 2]; 2],
+}
+
+impl CurveScores {
+    fn add(&mut self, example: &Example, curve: Curve) -> bool {
+        self.add_samples(example, curve.span, |time| curve.at(time))
+    }
+
+    fn add_samples(
+        &mut self,
+        example: &Example,
+        (start, end): Span,
+        sample: impl Fn(f32) -> (Vec3, Vec3),
+    ) -> bool {
+        let Some(truth) = &example.ray_truth else {
+            return false;
+        };
+        let mut error = 0.;
+        let mut velocity = 0.;
+        let mut gap_error = 0.;
+        let mut gap_frames = 0;
+        let mut path = Vec::new();
+        let mut reference = Vec::new();
+        let mut times = Vec::new();
+        for ((frame, &p), &v) in truth
+            .frames
+            .iter()
+            .zip(&truth.positions)
+            .zip(&truth.velocities)
+        {
+            if !(start..=end).contains(&frame.time_s) {
+                continue;
+            }
+            let (estimate, estimate_v) = sample(frame.time_s);
+            let distance = norm(sub(estimate, p)).powi(2);
+            error += distance;
+            velocity += norm(sub(estimate_v, v)).powi(2);
+            if example
+                .input
+                .detections
+                .binary_search_by(|d| d.time_s.total_cmp(&frame.time_s))
+                .is_err()
+            {
+                gap_error += distance;
+                gap_frames += 1;
+            }
+            path.push(estimate);
+            reference.push(p);
+            times.push(frame.time_s);
+        }
+        if times.len() < 2 {
+            return false;
+        }
+        let last = times.len() - 1;
+        let elapsed = times[last] - times[0];
+        let dx = reference[last][0] - reference[0][0];
+        if dx != 0. {
+            let direction = &mut self.direction[usize::from(dx < 0.)];
+            direction[0] += 1;
+            direction[1] += usize::from(dx * (path[last][0] - path[0][0]) > 0.);
+        }
+        let rmse = (error / times.len() as f32).sqrt();
+        self.path.push(rmse);
+        if example.stroke.is_some_and(|i| STROKES[i] == "lob") {
+            self.lob.push(rmse);
+        }
+        if example.stroke.is_some_and(|i| STROKES[i] == "serve") {
+            self.serve.push(rmse);
+        }
+        self.velocity.push((velocity / times.len() as f32).sqrt());
+        self.speed
+            .push((speed(&path, elapsed) - speed(&reference, elapsed)).abs());
+        if gap_frames > 0 {
+            self.gap.push((gap_error / gap_frames as f32).sqrt());
+        }
+        true
+    }
+
+    fn json(&mut self) -> Value {
+        json!({
+            "path_rmse_m":error_summary(&mut self.path),
+            "gap_path_rmse_m":error_summary(&mut self.gap),
+            "velocity_rmse_m_s":error_summary(&mut self.velocity),
+            "average_speed_absolute_error_kmh":error_summary(&mut self.speed),
+            "lob_path_rmse_m":error_summary(&mut self.lob),
+            "serve_path_rmse_m":error_summary(&mut self.serve),
+            "direction":{"increasing_x":{"views":self.direction[0][0],"correct":self.direction[0][1]},
+                "decreasing_x":{"views":self.direction[1][0],"correct":self.direction[1][1]}},
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Evaluation {
+    metric_views: usize,
+    wrong_views: usize,
+    missing_observations: usize,
+    support_failures: std::collections::BTreeMap<&'static str, usize>,
+    depth_error: Vec<f32>,
+    clean_confidence: Vec<f32>,
+    wrong_confidence: Vec<f32>,
+    support_fraction: Vec<f32>,
+    gap_bins: [Vec<f32>; 6],
+    supported: CurveScores,
+    raw: CurveScores,
+    baseline: CurveScores,
+    wrong_predicted: CurveScores,
+    wrong_oracle: CurveScores,
+    stroke_correct: usize,
+    stroke_views: usize,
+    spin_error: [Vec<f32>; 2],
+}
+
+impl Evaluation {
+    pub fn add_baseline(&mut self, example: &Example, inference: &Inference, baseline: &Decoded) {
+        if let Some(curve) = inference.raw {
+            self.baseline.add_samples(example, curve.span, |time| {
+                sample_node_path(
+                    &baseline.positions,
+                    &baseline.velocities,
+                    example.input.duration_s,
+                    time,
+                )
+            });
+        }
+    }
+
+    pub fn add(
+        &mut self,
+        example: &Example,
+        inference: &Inference,
+        joint: bool,
+        settings: Settings,
+    ) {
+        self.missing_observations += example.missing_count;
+        if joint {
+            if let Some(label) = example.stroke {
+                self.stroke_views += 1;
+                self.stroke_correct += usize::from(category(&inference.stroke) == label);
+            }
+            if let Some(label) = example.spin {
+                for (i, &target) in label.iter().enumerate() {
+                    self.spin_error[i].push((inference.spin[i] - target).abs());
+                }
+            }
+        }
+        let Some(truth) = &example.ray_truth else {
+            return;
+        };
+        self.metric_views += 1;
+        self.wrong_views += usize::from(example.wrong_track);
+        if let Some(clean) = &truth.clean {
+            for (i, &correct) in clean.iter().enumerate() {
+                if correct {
+                    let label = truth.depth(&example.input, i).unwrap();
+                    self.depth_error.push((inference.depth[i] - label).abs());
+                    self.clean_confidence.push(inference.confidence[i]);
+                } else {
+                    self.wrong_confidence.push(inference.confidence[i]);
+                }
+            }
+        }
+        if let Ok(curve) = inference.supported {
+            if self.supported.add(example, curve) {
+                let (a, b) = example.input.span().unwrap();
+                self.support_fraction
+                    .push((curve.span.1 - curve.span.0) / (b - a));
+            } else {
+                *self
+                    .support_failures
+                    .entry("insufficient_supported_frame_timestamps")
+                    .or_default() += 1;
+            }
+        } else if let Err(reason) = inference.supported {
+            *self.support_failures.entry(reason).or_default() += 1;
+        }
+        if let Some(raw) = inference.raw {
+            if self.raw.add(example, raw)
+                && let Some(evidence) =
+                    reliable_evidence(&example.input, &inference.confidence, settings.confidence)
+            {
+                let bin = [0.05, 0.10, 0.15, 0.20, 0.30]
+                    .partition_point(|edge| *edge < evidence.max_gap_s);
+                self.gap_bins[bin].push(*self.raw.path.last().unwrap());
+            }
+            // Both fits use the same rays, candidate depths, interval, and scoring grid.
+            if example.wrong_track
+                && let Some(oracle) = inference.oracle
+            {
+                self.wrong_predicted.add(example, raw);
+                self.wrong_oracle.add(example, oracle);
+            }
+        }
+    }
+
+    pub fn json(&mut self, settings: Settings) -> Value {
+        let acceptance = |confidence: &[f32]| {
+            (!confidence.is_empty()).then(|| {
+                confidence
+                    .iter()
+                    .filter(|&&w| w >= settings.confidence)
+                    .count() as f32
+                    / confidence.len() as f32
+            })
+        };
+        let by_gap: Vec<_> = [
+            "0–0.05",
+            ">0.05–0.10",
+            ">0.10–0.15",
+            ">0.15–0.20",
+            ">0.20–0.30",
+            ">0.30",
+        ]
+        .into_iter()
+        .zip(&mut self.gap_bins)
+        .map(|(bin, scores)| json!({"gap_interval_s":bin,"path_rmse_m":error_summary(scores)}))
+        .collect();
+        json!({
+            "metric_views":self.metric_views,
+            "wrong_track_views":self.wrong_views,
+            "masked_observations":self.missing_observations,
+            "resolved_metric_views":self.supported.path.len(),
+            "unresolved":self.support_failures,
+            "supported_span_fraction":error_summary(&mut self.support_fraction),
+            "depth_absolute_error_m":error_summary(&mut self.depth_error),
+            "clean_acceptance":acceptance(&self.clean_confidence),
+            "wrong_acceptance":acceptance(&self.wrong_confidence),
+            "clean_confidence":error_summary(&mut self.clean_confidence),
+            "wrong_confidence":error_summary(&mut self.wrong_confidence),
+            "supported":self.supported.json(),
+            "observed_interval_diagnostic":self.raw.json(),
+            "matched_baseline":(!self.baseline.path.is_empty()).then(|| self.baseline.json()),
+            "observed_interval_path_rmse_by_largest_reliable_gap_s":by_gap,
+            "wrong_track_paired":{"predicted_confidence":self.wrong_predicted.json(),"oracle_mask":self.wrong_oracle.json()},
+            "stroke_views":self.stroke_views,
+            "stroke_accuracy":(self.stroke_views>0).then(||self.stroke_correct as f32/self.stroke_views as f32),
+            "spin_absolute_error_rad_s":self.spin_error.each_mut().map(|e|error_summary(e)),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Curve, Inference, Settings, output};
+    use crate::{
+        data::{Detection, Example, ScoreFrame, ShotInput},
+        geometry::camera_pair,
+    };
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    #[test]
+    fn output_uses_actual_frame_times_and_marks_inferred_positions() {
+        let (camera, _) = camera_pair(0, true, false, &mut ChaCha8Rng::seed_from_u64(42));
+        let example = Example {
+            id: String::new(),
+            input: ShotInput {
+                duration_s: 2.,
+                camera,
+                detections: [0.5, 1.5]
+                    .map(|time_s| Detection {
+                        time_s,
+                        pixel: [0., 0.],
+                    })
+                    .to_vec(),
+                pre_contact: None,
+                score_frames: [0.0, 0.5, 0.57, 1.5, 2.0]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(frame, time_s)| ScoreFrame { frame, time_s })
+                    .collect(),
+            },
+            path: None,
+            spin: None,
+            stroke: None,
+            region: 0,
+            missing_count: 1,
+            wrong_track: false,
+            ray_truth: None,
+        };
+        let inference = Inference {
+            depth: vec![1., 1.],
+            confidence: vec![0.9, 0.9],
+            supported: Ok(Curve {
+                span: (0.5, 1.5),
+                controls: [0., 1. / 9., 1. / 3., 2. / 3., 8. / 9., 1.].map(|x| [x, 0., 0.]),
+            }),
+            raw: None,
+            oracle: None,
+            spin: [0.; 2],
+            stroke: [0.; crate::data::STROKES.len()],
+        };
+        let result = output(&example, &inference, false, Settings::default());
+        let samples = result["metric_track"]["samples"].as_array().unwrap();
+        assert_eq!(samples.len(), 3);
+        assert_eq!(samples[0]["provenance"], "detection_supported");
+        assert_eq!(samples[1]["provenance"], "inferred");
+        assert_eq!(samples[1]["frame"], 2);
+        assert!((samples[1]["x_m"].as_f64().unwrap() - 0.07).abs() < 1e-6);
+        assert_eq!(result["speed"]["start_s"], 0.5);
+        assert_eq!(result["speed"]["end_s"], 1.5);
+        assert!((result["speed"]["average_speed_kmh"].as_f64().unwrap() - 3.6).abs() < 1e-6);
+    }
+}

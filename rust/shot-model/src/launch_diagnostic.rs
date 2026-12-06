@@ -288,7 +288,7 @@ fn encoder(
     let mut snapshots = Vec::new();
     for step in 0..=ENCODER_STEPS {
         if [0, 40, 320, 800, 1600, ENCODER_STEPS].contains(&step) {
-            let launch = model.valid().forward(&evaluation).flight;
+            let launch = model.valid().forward(&evaluation).flight.unwrap();
             let loss = evaluation
                 .flight_loss(launch.clone(), KIND, norm, FlightObjective::Current)
                 .into_scalar::<f32>();
@@ -303,7 +303,7 @@ fn encoder(
         if step == ENCODER_STEPS {
             break;
         }
-        let launch = model.forward(&training).flight;
+        let launch = model.forward(&training).flight.unwrap();
         let objective = training.flight_loss(launch, KIND, norm, FlightObjective::Current);
         ensure!(
             objective.clone().into_scalar::<f32>().is_finite(),

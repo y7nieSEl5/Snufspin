@@ -14,6 +14,7 @@ const GRAVITY: f32 = -9.80665;
 pub enum FlightKind {
     Drag,
     Spline,
+    RaySpline,
 }
 
 impl FlightKind {
@@ -21,6 +22,7 @@ impl FlightKind {
         match self {
             Self::Drag => 6,
             Self::Spline => 18,
+            Self::RaySpline => unreachable!("the ray spline predicts one depth per detection"),
         }
     }
 }
@@ -70,8 +72,10 @@ fn drag(parameters: Tensor<2>, duration: Tensor<2>) -> (Tensor<3>, Tensor<3>) {
     )
 }
 
-fn spline_basis(u: f32) -> ([f32; 6], [f32; 6]) {
-    let knots = [0., 0., 0., 0., 1. / 3., 2. / 3., 1., 1., 1., 1.];
+pub const SPLINE_KNOTS: [f64; 10] = [0., 0., 0., 0., 1. / 3., 2. / 3., 1., 1., 1., 1.];
+
+pub fn spline_basis(u: f32) -> ([f32; 6], [f32; 6]) {
+    let knots = SPLINE_KNOTS.map(|knot| knot as f32);
     let t = u.min(1.0 - f32::EPSILON / 2.0);
     let mut lower: [f32; 9] = std::array::from_fn(|i| {
         if t >= knots[i] && t < knots[i + 1] {
@@ -153,6 +157,7 @@ pub fn decode(
     match kind {
         FlightKind::Drag => drag(parameters, duration),
         FlightKind::Spline => spline(parameters, duration),
+        FlightKind::RaySpline => unreachable!("the ray spline is fitted from 3D candidates"),
     }
 }
 

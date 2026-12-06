@@ -43,8 +43,6 @@ def export(track, calibration, start, end, context_start=None, preceding_bounce=
             "toss": toss,
         }
     measured = detections(start + 1, end - 1)
-    if not measured:
-        raise ValueError("no measured WASB observations in this shot")
     return {
         "duration_s": times[end] - origin,
         "camera": {

@@ -1,0 +1,421 @@
+use burn::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    data::{Example, ShotInput},
+    geometry::Vec3,
+    motion::{SPLINE_KNOTS, spline_basis, tensor},
+};
+
+pub const CONTROLS: usize = 6;
+const RIDGE: f32 = 1.0e-6;
+const ROBUST_METERS: f32 = 0.6;
+const MIN_ANCHORS: usize = 6;
+pub const MIN_SPAN_S: f32 = 0.12;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct Settings {
+    pub jerk: f32,
+    pub confidence: f32,
+    pub max_gap_s: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            jerk: 1.0e-7,
+            confidence: 0.5,
+            max_gap_s: 0.20,
+        }
+    }
+}
+
+pub type Span = (f32, f32);
+pub type Controls = [Vec3; CONTROLS];
+
+pub struct Evidence {
+    pub span: Span,
+    pub max_gap_s: f32,
+}
+
+pub fn reliable_evidence(
+    input: &ShotInput,
+    confidence: &[f32],
+    threshold: f32,
+) -> Option<Evidence> {
+    let anchors: Vec<_> = input
+        .detections
+        .iter()
+        .zip(confidence)
+        .filter_map(|(d, &w)| (w >= threshold).then_some(d.time_s))
+        .collect();
+    if anchors.len() < MIN_ANCHORS || anchors[anchors.len() - 1] - anchors[0] < MIN_SPAN_S {
+        return None;
+    }
+    let max_gap_s = anchors
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .fold(0., f32::max);
+    Some(Evidence {
+        span: (anchors[0], anchors[anchors.len() - 1]),
+        max_gap_s,
+    })
+}
+
+pub fn support(
+    input: &ShotInput,
+    confidence: &[f32],
+    settings: Settings,
+) -> Result<Span, &'static str> {
+    let evidence = reliable_evidence(input, confidence, settings.confidence)
+        .ok_or("insufficient_reliable_detections")?;
+    if evidence.max_gap_s > settings.max_gap_s {
+        return Err("unsupported_gap");
+    }
+    Ok(evidence.span)
+}
+
+pub fn basis_at(time: f32, (start, end): Span) -> [f32; CONTROLS] {
+    spline_basis(((time - start) / (end - start)).clamp(0., 1.)).0
+}
+
+pub fn sample(control: &Controls, time: f32, (start, end): Span) -> (Vec3, Vec3) {
+    let span = end - start;
+    let (basis, derivative) = spline_basis(((time - start) / span).clamp(0., 1.));
+    let apply = |weights: [f32; CONTROLS]| {
+        std::array::from_fn(|axis| weights.iter().zip(control).map(|(w, p)| w * p[axis]).sum())
+    };
+    (apply(basis), apply(derivative.map(|d| d / span)))
+}
+
+/// A row for each knot interval, where the cubic spline has constant jerk.
+fn jerk_rows() -> [[f32; CONTROLS]; 3] {
+    std::array::from_fn(|span| {
+        let width = SPLINE_KNOTS[span + 4] - SPLINE_KNOTS[span + 3];
+        std::array::from_fn(|i| {
+            let mut p = [0.; CONTROLS];
+            p[i] = 1.;
+            let v: [f64; 5] = std::array::from_fn(|j| {
+                3. * (p[j + 1] - p[j]) / (SPLINE_KNOTS[j + 4] - SPLINE_KNOTS[j + 1])
+            });
+            let a = |j: usize| 2. * (v[j + 1] - v[j]) / (SPLINE_KNOTS[j + 4] - SPLINE_KNOTS[j + 2]);
+            ((a(span + 1) - a(span)) / width.sqrt()) as f32
+        })
+    })
+}
+
+pub struct FitGrid {
+    basis: Tensor<3>,
+    observations: Tensor<2>,
+    span: Tensor<3>,
+}
+
+impl FitGrid {
+    pub fn new(
+        examples: &[Example],
+        spans: &[Option<Span>],
+        tokens: usize,
+        device: &Device,
+    ) -> Self {
+        Self::from_times(
+            examples
+                .iter()
+                .map(|ex| ex.input.detections.iter().map(|d| d.time_s)),
+            spans,
+            tokens,
+            device,
+        )
+    }
+
+    fn from_times<I: Iterator<Item = f32>>(
+        times: impl IntoIterator<Item = I>,
+        spans: &[Option<Span>],
+        tokens: usize,
+        device: &Device,
+    ) -> Self {
+        let count = spans.len();
+        let mut basis = vec![0.; count * tokens * CONTROLS];
+        let mut observations = vec![0.; count * tokens];
+        let mut duration = Vec::with_capacity(count);
+        for (i, (times, span)) in times.into_iter().zip(spans).enumerate() {
+            duration.push(span.map_or(1., |(a, b)| (b - a).max(MIN_SPAN_S)));
+            if let Some((a, b)) = span {
+                for (j, time) in times.enumerate() {
+                    if (*a..=*b).contains(&time) {
+                        let row = i * tokens + j;
+                        observations[row] = 1.;
+                        basis[row * CONTROLS..(row + 1) * CONTROLS]
+                            .copy_from_slice(&basis_at(time, (*a, *b)));
+                    }
+                }
+            }
+        }
+        Self {
+            basis: tensor(basis, [count, tokens, CONTROLS], device),
+            observations: tensor(observations, [count, tokens], device),
+            span: tensor(duration, [count, 1, 1], device),
+        }
+    }
+
+    pub fn solve(&self, targets: Tensor<3>, confidence: Tensor<2>, jerk: f32) -> Tensor<3> {
+        let device = targets.device();
+        let [batch, tokens, _] = targets.dims();
+        // Use relative confidence so lowering every logit cannot increase the
+        // effective strength of the jerk penalty.
+        let weights = confidence * self.observations.clone();
+        let total = weights.clone().sum_dim(1).clamp_min(1.0e-8);
+        let weights = weights / total;
+        // The integrated jerk penalty is proportional to duration⁻⁵.
+        let rows = tensor(
+            jerk_rows().into_iter().flatten().collect(),
+            [1, 3, CONTROLS],
+            &device,
+        ) * jerk.sqrt()
+            / self.span.clone().powf_scalar(2.5);
+        let ridge = (Tensor::<2>::eye(CONTROLS, &device) * RIDGE.sqrt())
+            .unsqueeze_dim::<3>(0)
+            .expand([batch, CONTROLS, CONTROLS]);
+        let penalty = Tensor::cat(vec![rows, ridge], 1);
+        let zero = Tensor::zeros([batch, 3 + CONTROLS, 3], &device);
+        let basis = &self.basis;
+        let fit = |weights: Tensor<2>| {
+            let weight = (weights.reshape([batch, tokens, 1]) + 1.0e-20).sqrt();
+            let matrix = Tensor::cat(vec![basis.clone() * weight.clone(), penalty.clone()], 1);
+            let rhs = Tensor::cat(vec![targets.clone() * weight, zero.clone()], 1);
+            least_squares(matrix, rhs)
+        };
+        let mut controls = fit(weights.clone());
+        for _ in 0..2 {
+            let residual = evaluate_basis(basis, controls) - targets.clone();
+            let relative =
+                residual.square().sum_dim(2).reshape([batch, tokens]) / ROBUST_METERS.powi(2);
+            let robust_weight = (relative + 1.).sqrt().recip();
+            controls = fit(weights.clone() * robust_weight);
+        }
+        controls
+    }
+}
+
+pub fn evaluate_basis(basis: &Tensor<3>, controls: Tensor<3>) -> Tensor<3> {
+    let [batch, times, _] = basis.dims();
+    (basis.clone().reshape([batch, times, CONTROLS, 1]) * controls.reshape([batch, 1, CONTROLS, 3]))
+        .sum_dim(2)
+        .reshape([batch, times, 3])
+}
+
+/// Modified Gram–Schmidt QR avoids squaring the condition number of the
+/// design matrix. The three coordinate solves use the same Q and R.
+fn least_squares(mut matrix: Tensor<3>, mut rhs: Tensor<3>) -> Tensor<3> {
+    let mut factors = Vec::with_capacity(CONTROLS - 1);
+    let unit_column = |column: Tensor<3>| {
+        let norm = column.clone().square().sum_dim(1).sqrt();
+        (column / norm.clone(), norm)
+    };
+    for remaining in (2..=CONTROLS).rev() {
+        let (unit, diagonal) = unit_column(matrix.clone().narrow(2, 0, 1));
+        let rest = matrix.narrow(2, 1, remaining - 1);
+        let projection = (unit.clone() * rest.clone()).sum_dim(1);
+        let target = (unit.clone() * rhs.clone()).sum_dim(1);
+        matrix = rest - unit.clone() * projection.clone();
+        rhs = rhs - unit * target.clone();
+        factors.push((projection / diagonal.clone(), target / diagonal));
+    }
+    let (unit, diagonal) = unit_column(matrix);
+    let mut solution = (unit * rhs).sum_dim(1) / diagonal;
+    for (top, first) in factors.into_iter().rev() {
+        let row = first - (top.swap_dims(1, 2) * solution.clone()).sum_dim(1);
+        solution = Tensor::cat(vec![row, solution], 1);
+    }
+    solution
+}
+
+#[derive(Deserialize)]
+struct ReferenceCase {
+    label: String,
+    jerk: f32,
+    detection_times_s: Vec<f32>,
+    targets_m: Vec<Vec3>,
+    confidence: Vec<f32>,
+    score_times_s: Vec<f32>,
+    fitted_positions_m: Vec<Vec3>,
+}
+
+pub fn verify(path: &std::path::Path, device: &Device) -> anyhow::Result<()> {
+    use crate::motion::values;
+    use anyhow::ensure;
+
+    let cases: Vec<ReferenceCase> = crate::read_json(path)?;
+    ensure!(!cases.is_empty(), "empty ray-spline reference fixture");
+    let train = device.clone().autodiff();
+    for case in cases {
+        let n = case.detection_times_s.len();
+        ensure!(
+            n >= 6
+                && case.targets_m.len() == n
+                && case.confidence.len() == n
+                && case.score_times_s.len() == case.fitted_positions_m.len(),
+            "invalid reference shapes"
+        );
+        let span = (case.detection_times_s[0], case.detection_times_s[n - 1]);
+        let grid = |device| {
+            FitGrid::from_times(
+                [case.detection_times_s.iter().copied()],
+                &[Some(span)],
+                n,
+                device,
+            )
+        };
+        let xyz: Vec<_> = case.targets_m.into_iter().flatten().collect();
+        let controls = values(grid(device).solve(
+            tensor(xyz.clone(), [1, n, 3], device),
+            tensor(case.confidence.clone(), [1, n], device),
+            case.jerk,
+        ));
+        let controls: Controls =
+            std::array::from_fn(|i| controls[i * 3..i * 3 + 3].try_into().unwrap());
+        let scaled = values(grid(device).solve(
+            tensor(xyz.clone(), [1, n, 3], device),
+            tensor(
+                case.confidence.iter().map(|w| w * 0.1).collect(),
+                [1, n],
+                device,
+            ),
+            case.jerk,
+        ));
+        ensure!(
+            scaled
+                .into_iter()
+                .zip(controls.into_iter().flatten())
+                .all(|(a, b)| (a - b).abs() < 0.003),
+            "{}: scaling all confidence changed the fit",
+            case.label
+        );
+        let max_error = case
+            .score_times_s
+            .iter()
+            .zip(&case.fitted_positions_m)
+            .map(|(&time, &expected)| {
+                crate::geometry::norm(crate::geometry::sub(
+                    sample(&controls, time, span).0,
+                    expected,
+                ))
+            })
+            .fold(0.0, f32::max);
+        ensure!(
+            max_error < 0.003,
+            "{}: Python path difference was {max_error:.6} m",
+            case.label
+        );
+
+        let basis = |device| {
+            tensor(
+                basis_at(case.score_times_s[case.score_times_s.len() / 2], span).to_vec(),
+                [1, 1, CONTROLS],
+                device,
+            )
+        };
+        let objective = |grid: &FitGrid, basis: &Tensor<3>, xyz: Tensor<3>, conf: Tensor<2>| {
+            evaluate_basis(basis, grid.solve(xyz, conf, case.jerk))
+                .narrow(2, 0, 1)
+                .sum()
+        };
+        let target = tensor(xyz.clone(), [1, n, 3], &train).require_grad();
+        let weight = tensor(case.confidence.clone(), [1, n], &train).require_grad();
+        let gradients = objective(
+            &grid(&train),
+            &basis(&train),
+            target.clone(),
+            weight.clone(),
+        )
+        .backward();
+        let index = n / 3;
+        let analytic = [
+            values(target.grad(&gradients).unwrap())[index * 3],
+            values(weight.grad(&gradients).unwrap())[index],
+        ];
+        let finite_difference = |vary_weight| {
+            let step = 0.002;
+            let evaluate = |offset| {
+                let mut p = xyz.clone();
+                let mut weights = case.confidence.clone();
+                if vary_weight {
+                    weights[index] += offset;
+                } else {
+                    p[index * 3] += offset;
+                }
+                objective(
+                    &grid(device),
+                    &basis(device),
+                    tensor(p, [1, n, 3], device),
+                    tensor(weights, [1, n], device),
+                )
+                .into_scalar::<f32>()
+            };
+            (evaluate(step) - evaluate(-step)) / (2. * step)
+        };
+        let gradient_errors = [
+            (analytic[0] - finite_difference(false)).abs(),
+            (analytic[1] - finite_difference(true)).abs(),
+        ];
+        let grad_error = gradient_errors.into_iter().fold(0.0, f32::max);
+        ensure!(
+            gradient_errors.into_iter().all(|e| e < 0.01),
+            "{}: finite-difference gradient error {grad_error:.6}",
+            case.label
+        );
+        println!(
+            "{}: Python path difference {max_error:.6} m, gradient difference {grad_error:.6}",
+            case.label
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Settings, support};
+    use crate::{
+        data::{Detection, ShotInput},
+        geometry::camera_pair,
+    };
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    #[test]
+    fn support_trims_untrusted_ends_and_rejects_a_long_internal_gap() {
+        let (camera, _) = camera_pair(0, true, false, &mut ChaCha8Rng::seed_from_u64(42));
+        let input = ShotInput {
+            duration_s: 1.,
+            camera,
+            detections: [0., 0.02, 0.04, 0.19, 0.21, 0.23, 0.25, 0.50]
+                .map(|time_s| Detection {
+                    time_s,
+                    pixel: [0., 0.],
+                })
+                .to_vec(),
+            pre_contact: None,
+            score_frames: Vec::new(),
+        };
+        let weights = [0.1, 0.9, 0.9, 0.8, 0.9, 0.9, 0.9, 0.1];
+        let settings = Settings {
+            max_gap_s: 0.16,
+            ..Settings::default()
+        };
+        assert_eq!(support(&input, &weights, settings), Ok((0.02, 0.25)));
+        assert_eq!(
+            support(
+                &input,
+                &weights,
+                Settings {
+                    max_gap_s: 0.1,
+                    ..settings
+                }
+            ),
+            Err("unsupported_gap")
+        );
+        assert_eq!(
+            support(&input, &[0.1; 8], settings),
+            Err("insufficient_reliable_detections")
+        );
+    }
+}
