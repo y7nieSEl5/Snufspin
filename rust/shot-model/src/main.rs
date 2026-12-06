@@ -1,5 +1,6 @@
 mod data;
 mod geometry;
+mod launch_diagnostic;
 mod model;
 mod motion;
 
@@ -48,6 +49,12 @@ struct Arguments {
 enum Operation {
     VerifyDecoder {
         fixture: PathBuf,
+    },
+    /// Compare independent drag fits and a fixed clean encoder overfit batch.
+    DiagnoseLaunch {
+        data: PathBuf,
+        checkpoint: PathBuf,
+        output: PathBuf,
     },
     Train(TrainArgs),
     Infer {
@@ -775,6 +782,11 @@ fn main() -> Result<()> {
     let device = Device::cuda(args.gpu);
     match args.operation {
         Operation::VerifyDecoder { fixture } => verify_decoder(&fixture, &device),
+        Operation::DiagnoseLaunch {
+            data,
+            checkpoint,
+            output,
+        } => launch_diagnostic::run(&data, &checkpoint, &output, &device),
         Operation::Train(options) => train(options, &device),
         Operation::Infer {
             checkpoint,

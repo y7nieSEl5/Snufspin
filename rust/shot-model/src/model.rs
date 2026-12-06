@@ -318,12 +318,11 @@ impl Batch {
         }
     }
 
-    pub fn loss(
+    pub fn flight_loss(
         &self,
-        prediction: Prediction,
+        flight: Tensor<2>,
         kind: FlightKind,
         normalization: &Normalization,
-        joint: bool,
     ) -> Tensor<1> {
         let device = self.durations.device();
         let n = self.durations.dims()[0];
@@ -331,7 +330,7 @@ impl Batch {
         if self.counts[0] > 0 {
             let (path, velocity) = decode(
                 kind,
-                normalization.flight_parameters(kind, prediction.flight),
+                normalization.flight_parameters(kind, flight),
                 self.durations.clone(),
             );
             let p = tensor(normalization.position_scale.to_vec(), [1, 1, 3], &device);
@@ -354,8 +353,23 @@ impl Batch {
                     );
             }
         }
+        total
+    }
+
+    pub fn loss(
+        &self,
+        prediction: Prediction,
+        kind: FlightKind,
+        normalization: &Normalization,
+        joint: bool,
+    ) -> Tensor<1> {
+        let mut total = self.flight_loss(prediction.flight, kind, normalization);
         if joint && self.counts[2] > 0 {
-            let scale = tensor(normalization.spin_scale.to_vec(), [1, 2], &device);
+            let scale = tensor(
+                normalization.spin_scale.to_vec(),
+                [1, 2],
+                &self.durations.device(),
+            );
             let error = (normalization.spin(prediction.spin) - self.spin.clone()) / scale;
             total = total
                 + masked(
