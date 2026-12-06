@@ -50,7 +50,7 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
     for snapshot in snapshots {
         let examples = &snapshot.examples;
         let [_, tokens] = snapshot.shape;
-        let batch = Batch::with_kind(examples, config.flight, device);
+        let batch = Batch::with_ray_inputs(examples, config.flight, config.ray_inputs, device);
         let confidence = sigmoid(tensor(
             snapshot.confidence_logit.clone(),
             snapshot.shape,

@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     data::{CONTEXT_WIDTH, Example, STROKES, ShotRecord, TIME_WIDTH, time_features},
-    geometry::{Vec3, norm, sub, turn_direction, turn_point},
+    geometry::{Vec3, mirror_direction, mirror_point, norm, sub, turn_direction, turn_point},
     motion::{FlightKind, NODES, STEPS, decode, speed_from_nodes, speed_weights, speeds, tensor},
+    ray_features,
     ray_spline::{CONTROLS, FitGrid, MIN_SPAN_S, Settings, basis_at, evaluate_basis},
 };
 
@@ -36,8 +37,34 @@ pub enum FlightObjective {
     StartDisplacement,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum RayInputs {
+    #[default]
+    Legacy,
+    Geometry,
+}
+
+impl RayInputs {
+    fn camera_width(self) -> usize {
+        match self {
+            Self::Legacy => 4,
+            Self::Geometry => 3,
+        }
+    }
+
+    fn motion_width(self) -> usize {
+        match self {
+            Self::Legacy => 4,
+            Self::Geometry => ray_features::WIDTH,
+        }
+    }
+}
+
 #[derive(Module, Debug)]
 pub struct ShotModel {
+    #[module(skip)]
+    ray_inputs: RayInputs,
     ray: Linear,
     time: Linear,
     camera: Linear,
@@ -73,10 +100,15 @@ pub struct Prediction {
 
 impl ShotModel {
     pub fn new(kind: FlightKind, device: &Device) -> Self {
+        Self::with_ray_inputs(kind, RayInputs::Legacy, device)
+    }
+
+    pub fn with_ray_inputs(kind: FlightKind, ray_inputs: RayInputs, device: &Device) -> Self {
         Self {
+            ray_inputs,
             ray: LinearConfig::new(3, WIDTH).init(device),
             time: LinearConfig::new(TIME_WIDTH, WIDTH).init(device),
-            camera: LinearConfig::new(4, WIDTH).init(device),
+            camera: LinearConfig::new(ray_inputs.camera_width(), WIDTH).init(device),
             shot_token: Initializer::Normal {
                 mean: 0.,
                 std: 0.02,
@@ -91,13 +123,17 @@ impl ShotModel {
             stroke_hidden: LinearConfig::new(WIDTH + CONTEXT_WIDTH, 48).init(device),
             stroke: LinearConfig::new(48, STROKES.len()).init(device),
             ray_heads: (kind == FlightKind::RaySpline).then(|| RayHeads {
-                motion: LinearConfig::new(4, WIDTH).init(device),
+                motion: LinearConfig::new(ray_inputs.motion_width(), WIDTH).init(device),
                 depth_hidden: LinearConfig::new(WIDTH, 32).init(device),
                 depth: LinearConfig::new(32, 1).init(device),
                 confidence_hidden: LinearConfig::new(WIDTH, 32).init(device),
                 confidence: LinearConfig::new(32, 1).init(device),
             }),
         }
+    }
+
+    pub fn ray_inputs(&self) -> RayInputs {
+        self.ray_inputs
     }
 
     pub fn forward(&self, batch: &Batch) -> Prediction {
@@ -194,7 +230,7 @@ pub struct Normalization {
 }
 
 impl Normalization {
-    pub fn fit(records: &[&ShotRecord]) -> Result<Self> {
+    pub fn fit(records: &[&ShotRecord], ray_inputs: RayInputs) -> Result<Self> {
         let (mut position, mut velocity, mut speed, mut spin) = (
             Moments::<3>::new(),
             Moments::<3>::new(),
@@ -202,6 +238,7 @@ impl Normalization {
             Moments::<2>::new(),
         );
         for record in records {
+            let symmetric = ray_inputs == RayInputs::Geometry && record.input.is_none();
             if let Some(flight) = record.flight() {
                 let (path, velocities) = flight.nodes();
                 let opposite = record
@@ -216,13 +253,26 @@ impl Normalization {
                 )]);
                 for p in path {
                     position.add(if opposite { turn_point(p) } else { p });
+                    if symmetric {
+                        position.add(mirror_point(p));
+                        position.add(turn_point(p));
+                        position.add(turn_point(mirror_point(p)));
+                    }
                 }
                 for v in velocities {
                     velocity.add(if opposite { turn_direction(v) } else { v });
+                    if symmetric {
+                        velocity.add(mirror_direction(v));
+                        velocity.add(turn_direction(v));
+                        velocity.add(turn_direction(mirror_direction(v)));
+                    }
                 }
             }
             if let Some(label) = record.spin_rad_s {
                 spin.add(label);
+                if symmetric {
+                    spin.add([label[0], -label[1]]);
+                }
             }
         }
         ensure!(
@@ -297,6 +347,15 @@ impl Batch {
     }
 
     pub fn with_kind(examples: &[Example], kind: FlightKind, device: &Device) -> Self {
+        Self::with_ray_inputs(examples, kind, RayInputs::Legacy, device)
+    }
+
+    pub fn with_ray_inputs(
+        examples: &[Example],
+        kind: FlightKind,
+        ray_inputs: RayInputs,
+        device: &Device,
+    ) -> Self {
         let n = examples.len();
         let tokens = examples
             .iter()
@@ -309,6 +368,9 @@ impl Batch {
         let mut rays = vec![0.; n * tokens * 3];
         let mut times = vec![0.; n * tokens * TIME_WIDTH];
         let mut padding = vec![true; n * (tokens + 1)];
+        let motion_width = ray_inputs.motion_width();
+        let mut motion =
+            (kind == FlightKind::RaySpline).then(|| vec![0.; n * tokens * motion_width]);
         let (mut cameras, mut context, mut durations) = (Vec::new(), Vec::new(), Vec::new());
         let (mut positions, mut velocities) = (Vec::new(), Vec::new());
         let (mut flight_mask, mut speed_target, mut speed_mask, mut weights, mut spans) =
@@ -325,8 +387,14 @@ impl Batch {
             } else {
                 input.camera.clone()
             };
-            let [x, y, z] = camera.position_m;
-            cameras.extend([x / 30., y / 12., z / 4., duration / 2.]);
+            cameras.extend(ray_features::camera_position(&camera));
+            let time_origin = match ray_inputs {
+                RayInputs::Legacy => {
+                    cameras.push(duration / 2.);
+                    0.
+                }
+                RayInputs::Geometry => input.detections.first().map_or(0., |d| d.time_s),
+            };
             context.extend(input.context(&camera));
             durations.push(duration);
             padding[i * (tokens + 1)] = false;
@@ -334,8 +402,34 @@ impl Batch {
                 let row = i * tokens + j;
                 rays[row * 3..row * 3 + 3].copy_from_slice(&camera.ray(detection.pixel));
                 times[row * TIME_WIDTH..(row + 1) * TIME_WIDTH]
-                    .copy_from_slice(&time_features(detection.time_s));
+                    .copy_from_slice(&time_features(detection.time_s - time_origin));
                 padding[i * (tokens + 1) + j + 1] = false;
+            }
+            if let Some(motion) = &mut motion {
+                let row_rays = rays[i * tokens * 3..(i * tokens + input.detections.len()) * 3]
+                    .as_chunks::<3>()
+                    .0;
+                match ray_inputs {
+                    RayInputs::Legacy => {
+                        for (j, pair) in input.detections.windows(2).enumerate() {
+                            let row = (i * tokens + j + 1) * motion_width;
+                            let change = sub(row_rays[j + 1], row_rays[j]);
+                            motion[row..row + 3].copy_from_slice(&change.map(|v| 16. * v));
+                            motion[row + 3] = 60. * (pair[1].time_s - pair[0].time_s);
+                        }
+                    }
+                    RayInputs::Geometry => {
+                        for j in 0..row_rays.len() {
+                            let row = (i * tokens + j) * motion_width;
+                            motion[row..row + motion_width].copy_from_slice(&ray_features::token(
+                                &input.detections,
+                                row_rays,
+                                &camera,
+                                j,
+                            ));
+                        }
+                    }
+                }
             }
             if let Some((p, v)) = &example.path {
                 positions.extend(
@@ -370,12 +464,18 @@ impl Batch {
             stroke_mask.push(if example.stroke.is_some() { 1.0 } else { 0.0 });
             counts[3] += usize::from(example.stroke.is_some());
         }
-        let ray =
-            (kind == FlightKind::RaySpline).then(|| RayBatch::new(examples, tokens, &rays, device));
+        let ray = motion.map(|motion| {
+            RayBatch::new(
+                examples,
+                tokens,
+                tensor(motion, [n, tokens, motion_width], device),
+                device,
+            )
+        });
         Self {
             rays: tensor(rays, [n, tokens, 3], device),
             times: tensor(times, [n, tokens, TIME_WIDTH], device),
-            camera: tensor(cameras, [n, 4], device),
+            camera: tensor(cameras, [n, ray_inputs.camera_width()], device),
             context: tensor(context, [n, CONTEXT_WIDTH], device),
             padding: Tensor::from_data(TensorData::new(padding, [n, tokens + 1]), device),
             durations: tensor(durations, [n, 1], device),
@@ -600,10 +700,9 @@ struct RayBatch {
 }
 
 impl RayBatch {
-    fn new(examples: &[Example], tokens: usize, rays: &[f32], device: &Device) -> Self {
+    fn new(examples: &[Example], tokens: usize, motion: Tensor<3>, device: &Device) -> Self {
         let n = examples.len();
         let spans: Vec<_> = examples.iter().map(|ex| ex.input.span()).collect();
-        let mut motion = vec![0.; n * tokens * 4];
         let mut depths = vec![0.; n * tokens];
         let mut clean = vec![0.; n * tokens];
         let mut wrong = vec![0.; n * tokens];
@@ -627,14 +726,6 @@ impl RayBatch {
             let opposite = example.input.camera.opposite_end();
             let canonical = |p| if opposite { turn_point(p) } else { p };
             origins.extend(canonical(example.input.camera.position_m));
-            for (j, pair) in example.input.detections.windows(2).enumerate() {
-                let row = i * tokens + j + 1;
-                for axis in 0..3 {
-                    motion[row * 4 + axis] =
-                        16. * (rays[row * 3 + axis] - rays[(row - 1) * 3 + axis]);
-                }
-                motion[row * 4 + 3] = 60. * (pair[1].time_s - pair[0].time_s);
-            }
             let Some(truth) = &example.ray_truth else {
                 continue;
             };
@@ -687,7 +778,7 @@ impl RayBatch {
         let wrong_count = wrong.iter().filter(|&&v| v > 0.).count();
         let curves = curve_mask.iter().filter(|&&v| v > 0.).count();
         Self {
-            motion: tensor(motion, [n, tokens, 4], device),
+            motion,
             origins: tensor(origins, [n, 1, 3], device),
             depths: tensor(depths, [n, tokens], device),
             clean: tensor(clean, [n, tokens], device),
@@ -825,6 +916,56 @@ fn centered_depth_loss(error: Tensor<2>, clean: Tensor<2>) -> Tensor<1> {
 mod tests {
     use super::*;
     use crate::motion::values;
+
+    #[test]
+    fn geometry_inputs_ignore_contact_clock_and_shot_duration() {
+        let device = Device::cuda(0);
+        let camera = crate::geometry::Camera {
+            position_m: [30., 5.5, 2.],
+            world_to_camera: [[0., 1., 0.], [0., 0., -1.], [-1., 0., 0.]],
+            focal_px: [1600.; 2],
+            principal_px: [960., 544.],
+            image_size_px: [1920., 1088.],
+        };
+        let make = |origin: f32, duration_s| Example {
+            id: String::new(),
+            input: crate::data::ShotInput {
+                duration_s,
+                camera: camera.clone(),
+                detections: [0.1875, 0.25, 0.375]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, t)| crate::data::Detection {
+                        time_s: t + origin,
+                        pixel: [960. + i as f32 * 4., 544.],
+                    })
+                    .collect(),
+                pre_contact: None,
+                score_frames: vec![],
+            },
+            path: None,
+            spin: None,
+            stroke: None,
+            region: 0,
+            missing_count: 0,
+            wrong_track: false,
+            ray_truth: None,
+        };
+        let encode = |example| {
+            Batch::with_ray_inputs(
+                &[example],
+                FlightKind::RaySpline,
+                RayInputs::Geometry,
+                &device,
+            )
+        };
+        let a = encode(make(0., 0.75));
+        let b = encode(make(0.125, 1.5));
+        assert_eq!(a.camera.dims(), [1, 3]);
+        assert_eq!(values(a.camera), values(b.camera));
+        assert_eq!(values(a.times), values(b.times));
+        assert_eq!(values(a.ray.unwrap().motion), values(b.ray.unwrap().motion));
+    }
 
     #[test]
     fn centered_depth_scores_motion_and_averages_eligible_views_equally() {

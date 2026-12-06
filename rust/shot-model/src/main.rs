@@ -7,6 +7,7 @@ mod model;
 mod motion;
 mod motion_audit;
 mod ray_depth_audit;
+mod ray_features;
 mod ray_inference;
 mod ray_spline;
 
@@ -20,10 +21,10 @@ use burn::{
 use clap::{Parser, Subcommand, ValueEnum};
 use data::{
     Augment, Corruption, Example, PreContact, STROKES, ShotInput, ShotRecord, Split, prepare,
-    read_data,
+    prepare_view, read_data, training_pair,
 };
 use geometry::{Vec3, norm, sub, turn_direction, turn_point};
-use model::{Batch, FlightObjective, Normalization, RayTraining, ShotModel};
+use model::{Batch, FlightObjective, Normalization, RayInputs, RayTraining, ShotModel};
 use motion::{
     FlightKind, NODES, STEPS, decode, sample_node_path, speed_from_nodes, tensor, values,
 };
@@ -99,6 +100,9 @@ enum Operation {
         split: Split,
         #[arg(long, value_enum, default_value = "clean")]
         corruption: Corruption,
+        /// Use the reserved oblique synthetic cameras.
+        #[arg(long)]
+        oblique: bool,
         #[arg(long, default_value_t = 128)]
         batch_size: usize,
         /// Score an existing drag or global-spline checkpoint on the same ray-spline timestamps.
@@ -139,6 +143,9 @@ struct TrainArgs {
     /// Add the centered-depth Huber term during ray-spline curve training.
     #[arg(long)]
     depth_motion_loss: bool,
+    /// Geometry is the default for new ray-spline runs. Use legacy for earlier experiments.
+    #[arg(long, value_enum)]
+    ray_inputs: Option<RayInputs>,
     /// Replay an existing ray-spline warmup and save its verified weights and AdamW state.
     #[arg(long, conflicts_with_all = ["depth_motion_loss", "overfit_shots"])]
     verify_warmup_from: Option<PathBuf>,
@@ -194,6 +201,8 @@ struct Checkpoint {
     ray_spline: Option<ray_spline::Settings>,
     #[serde(default)]
     depth_motion_loss: bool,
+    #[serde(default)]
+    ray_inputs: RayInputs,
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -217,7 +226,11 @@ fn load(root: &Path, device: &Device) -> Result<(ShotModel, Checkpoint)> {
         (config.flight == FlightKind::RaySpline) == config.ray_spline.is_some(),
         "checkpoint flight head and ray-spline settings disagree"
     );
-    let model = ShotModel::new(config.flight, device)
+    ensure!(
+        config.flight == FlightKind::RaySpline || config.ray_inputs == RayInputs::Legacy,
+        "geometry ray inputs require the ray-spline head"
+    );
+    let model = ShotModel::with_ray_inputs(config.flight, config.ray_inputs, device)
         .try_load_file(root.join("weights.bpk"))
         .map_err(|error| anyhow::anyhow!("load checkpoint: {error:?}"))?
         .valid();
@@ -462,7 +475,7 @@ fn loss_value(
     device: &Device,
     spline: Option<RayTraining>,
 ) -> f32 {
-    let input = Batch::with_kind(batch, args.flight, device);
+    let input = Batch::with_ray_inputs(batch, args.flight, model.ray_inputs(), device);
     input
         .loss_with_spline(
             model.forward(&input),
@@ -524,28 +537,28 @@ fn training_epoch(
     epoch: usize,
     clean: bool,
     augment: &Augment,
+    ray_inputs: RayInputs,
 ) -> Vec<Example> {
     let corruption = if clean {
         Corruption::Clean
     } else {
         Corruption::Mixed
     };
-    let mut batch: Vec<_> = selected
-        .iter()
-        .enumerate()
-        .filter_map(|(i, row)| {
-            prepare(
-                row,
-                (i + epoch) % 3,
-                false,
-                seed,
-                epoch,
-                corruption,
-                !clean,
-                augment,
-            )
-        })
-        .collect();
+    let mut batch = Vec::new();
+    for (i, row) in selected.iter().enumerate() {
+        let region = (i + epoch) % 3;
+        if !clean && ray_inputs == RayInputs::Geometry && row.input.is_none() {
+            batch.extend(
+                training_pair(row, region, seed, epoch, augment)
+                    .into_iter()
+                    .flatten(),
+            );
+        } else {
+            batch.extend(prepare(
+                row, region, false, seed, epoch, corruption, !clean, augment,
+            ));
+        }
+    }
     batch.sort_by_key(|ex| ex.input.detections.len());
     batch
 }
@@ -587,6 +600,19 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     let records = read_data(&args.data)?;
     let joint = args.mode == Mode::Joint;
     let ray = args.flight == FlightKind::RaySpline;
+    let ray_inputs = if let Some(ray_inputs) = args.ray_inputs {
+        ray_inputs
+    } else if let Some(reference) = &args.verify_warmup_from {
+        read_json::<Checkpoint>(&reference.join("model.json"))?.ray_inputs
+    } else if ray {
+        RayInputs::Geometry
+    } else {
+        RayInputs::Legacy
+    };
+    ensure!(
+        ray || ray_inputs == RayInputs::Legacy,
+        "geometry ray inputs require the ray-spline head"
+    );
     ensure!(
         ray || !args.depth_motion_loss,
         "depth motion loss requires a ray spline"
@@ -617,7 +643,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         "ray-spline overfit requires at least two steps"
     );
     let mut selected = training_examples(&records);
-    let norm = Normalization::fit(&selected)?;
+    let norm = Normalization::fit(&selected, ray_inputs)?;
     let mut overfit = false;
     if let Some(n) = args.overfit_shots {
         ensure!(
@@ -635,7 +661,8 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         overfit = true;
     }
     let augment = Augment::load()?;
-    let make_epoch = |epoch, clean| training_epoch(&selected, args.seed, epoch, clean, &augment);
+    let make_epoch =
+        |epoch, clean| training_epoch(&selected, args.seed, epoch, clean, &augment, ray_inputs);
     let fixed = make_epoch(0, true);
     ensure!(!fixed.is_empty(), "no usable training observations");
     if overfit {
@@ -655,7 +682,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     );
     let train_device = device.clone().autodiff();
     train_device.seed(args.seed);
-    let mut model = ShotModel::new(args.flight, &train_device).train();
+    let mut model = ShotModel::with_ray_inputs(args.flight, ray_inputs, &train_device).train();
     let stage = |warmup| {
         ray.then_some(RayTraining {
             settings,
@@ -670,7 +697,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     let mut steps = 0;
     let mut warmup_steps = 0;
     let mut update = |model: ShotModel, examples: &[Example], warmup: bool| -> Result<ShotModel> {
-        let input = Batch::with_kind(examples, args.flight, &train_device);
+        let input = Batch::with_ray_inputs(examples, args.flight, ray_inputs, &train_device);
         if input.counts[0] == 0 && (!joint || input.counts[2] + input.counts[3] == 0) {
             return Ok(model);
         }
@@ -747,6 +774,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         },
         ray_spline: ray.then_some(settings),
         depth_motion_loss: args.depth_motion_loss,
+        ray_inputs,
     };
     if let Some(reference) = &args.verify_warmup_from {
         return depth_motion_experiment::save_verified_warmup(
@@ -827,12 +855,13 @@ fn verify_context(
         wrong_track: false,
         ray_truth: None,
     };
-    let alone = model.forward(&Batch::with_kind(
+    let alone = model.forward(&Batch::with_ray_inputs(
         &[make(original.input.clone())],
         kind,
+        model.ray_inputs(),
         device,
     ));
-    let together = model.forward(&Batch::with_kind(
+    let together = model.forward(&Batch::with_ray_inputs(
         &[
             make(original.input.clone()),
             make(context),
@@ -840,6 +869,7 @@ fn verify_context(
             make(mirrored),
         ],
         kind,
+        model.ray_inputs(),
         device,
     ));
     let change = |a: Vec<f32>, b: &[f32]| {
@@ -1011,6 +1041,16 @@ fn evaluation_examples(
     corruption: Corruption,
     augment: &Augment,
 ) -> (Vec<Example>, [usize; 3]) {
+    evaluation_in_views(selected, seed, corruption, augment, false)
+}
+
+fn evaluation_in_views(
+    selected: &[&ShotRecord],
+    seed: u64,
+    corruption: Corruption,
+    augment: &Augment,
+    oblique: bool,
+) -> (Vec<Example>, [usize; 3]) {
     let mut attempted = [0; 3];
     let mut examples = Vec::new();
     for record in selected {
@@ -1019,8 +1059,9 @@ fn evaluation_examples(
         let regions = if record.input.is_some() { 1 } else { 3 };
         for (region, count) in attempted.iter_mut().enumerate().take(regions) {
             *count += 1;
-            if let Some(example) = prepare(record, region, true, seed, 0, corruption, true, augment)
-            {
+            if let Some(example) = prepare_view(
+                record, region, true, seed, 0, corruption, true, augment, oblique,
+            ) {
                 examples.push(example);
             }
         }
@@ -1034,6 +1075,7 @@ fn evaluate(
     data: &Path,
     split: Split,
     corruption: Corruption,
+    oblique: bool,
     batch_size: usize,
     device: &Device,
     spline: SplineOptions,
@@ -1044,8 +1086,13 @@ fn evaluate(
     let records = read_data(data)?;
     let selected: Vec<_> = records.iter().filter(|r| r.split == split).collect();
     ensure!(!selected.is_empty(), "empty evaluation split");
-    let (examples, attempted) =
-        evaluation_examples(&selected, config.seed, corruption, &Augment::load()?);
+    let (examples, attempted) = evaluation_in_views(
+        &selected,
+        config.seed,
+        corruption,
+        &Augment::load()?,
+        oblique,
+    );
     if let Some(settings) = config.ray_spline {
         let settings = spline.apply(settings)?;
         let baseline = baseline.map(|path| load(path, device)).transpose()?;
@@ -1076,7 +1123,7 @@ fn evaluate(
             }
         }
         return Ok(
-            json!({"flight":config.flight,"mode":config.mode,"split":split,
+            json!({"flight":config.flight,"mode":config.mode,"split":split,"oblique":oblique,"ray_inputs":config.ray_inputs,
             "corruption":corruption,"settings":settings,"underlying_shots":selected.len(),
             "attempted_views":attempted.into_iter().sum::<usize>(),
             "aggregate":aggregate.json(settings)}),
@@ -1118,7 +1165,7 @@ fn evaluate(
     }
     Ok(
         json!({"flight":config.flight,"mode":config.mode,"flight_objective":config.flight_objective,
-              "split":split,"corruption":corruption,
+              "split":split,"corruption":corruption,"oblique":oblique,
               "underlying_shots":selected.len(),"aggregate":aggregate.json(),
               "left_corner":groups[0].json(),"midpoint":groups[1].json(),"right_corner":groups[2].json()}),
     )
@@ -1183,6 +1230,7 @@ fn main() -> Result<()> {
             output,
             split,
             corruption,
+            oblique,
             batch_size,
             spline,
             baseline,
@@ -1193,6 +1241,7 @@ fn main() -> Result<()> {
                 &data,
                 split,
                 corruption,
+                oblique,
                 batch_size,
                 &device,
                 spline,

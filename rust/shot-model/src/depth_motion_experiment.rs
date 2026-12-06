@@ -195,7 +195,7 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
     );
 
     let train_device = device.clone().autodiff();
-    let mut model = ShotModel::new(config.flight, &train_device)
+    let mut model = ShotModel::with_ray_inputs(config.flight, config.ray_inputs, &train_device)
         .try_load_file(args.warmup.join("weights.bpk"))?
         .train();
     let optimizer = OptimizerRecord::load(args.warmup.join("adamw.bpk"))?;
@@ -215,9 +215,17 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
     let mut step = 0;
     let mut batch_fingerprints = Vec::new();
     for epoch in args.warmup_epochs..args.epochs {
-        let data = training_epoch(&selected, config.seed, epoch, false, &augment);
+        let data = training_epoch(
+            &selected,
+            config.seed,
+            epoch,
+            false,
+            &augment,
+            config.ray_inputs,
+        );
         for examples in epoch_batches(&data, config.batch_size, config.seed, epoch) {
-            let input = Batch::with_kind(examples, config.flight, &train_device);
+            let input =
+                Batch::with_ray_inputs(examples, config.flight, config.ray_inputs, &train_device);
             if input.counts[0] + input.counts[2] + input.counts[3] == 0 {
                 continue;
             }

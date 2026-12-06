@@ -1,6 +1,6 @@
 # Per-detection depth and confidence pilot
 
-The runs below used the fusion-enabled Burn build, the earlier spline ridge, and AdamW without gradient clipping. Commit `c573387` preserves that configuration for the recorded comparisons. The current verifier and training configuration are in the [crate README](../../rust/shot-model/README.md#per-detection-depth-and-confidence).
+The original model, depth audit, joint continuation, and depth-scale probes used the fusion-enabled Burn 0.22.1 build, the earlier spline ridge, and AdamW without gradient clipping. Commit `c573387` preserves that configuration. The current verifier and training configuration are in the [crate README](../../rust/shot-model/README.md#per-detection-depth-and-confidence).
 
 On an A100, Burn 0.22.1 with fusion disabled reproduced the loss and gradients across three evaluations with 90 eligible and 38 masked views. The masked rows and padding had zero curve gradient. The largest finite-difference discrepancies were 0.000209 for depth and 0.000090 for confidence. The 0.22.1 build with fusion enabled failed on the first repeated batched evaluation. The 1.5 s quadratic path recovered across a 1.18 s gap within 0.000014 m, including after translating the candidates. A 10-update smoke run completed and reproduced its inference output after checkpoint reload. The largest pre-clipping parameter gradient norm was 3.47 during joint training.
 
@@ -132,3 +132,33 @@ The three stereo shots are a development check. AD provides the training, valida
 The checked checkpoint and JSON reports are on sc4 under `~/Projects/snufspin-ray-spline.qv10HB/runs/supervised-confidence-192/`. The reference fixtures and penalty sweep are in the same experiment's `runs/` directory. The matched joint-drag checkpoint is `~/Projects/snufspin-burn/runs/ad-pilot-start-displacement-64e/drag-joint/`.
 
 Follow the [crate commands](../../rust/shot-model/README.md#per-detection-depth-and-confidence) with `--epochs 192 --depth-warmup-epochs 48`. The AD test used `--split test` and `--baseline` for each of the three corruption conditions. Fresh-process checkpoint reloads reproduced the saved predictions byte for byte. Six Rust tests passed on sc4 and 31 Python tests passed locally.
+
+## Paired camera augmentation and geometry inputs
+
+Two 64-epoch runs used Burn 0.23.0-pre.3, seed 731 and the current joint objective. Both completed 80 warmup and 240 joint updates. The legacy run used one view per flight and a batch limit of 128. The geometry run used two paired views per flight and a batch limit of 256 to match the update count. This compares the full input and augmentation change together. Both checkpoints reproduced predictions after a fresh-process reload. The previously saved legacy checkpoint also reproduced its earlier inference output byte for byte.
+
+On the first two augmented training epochs, 540 and 541 synthetic flights produced pairs. Of those, 263 and 266 pairs used a camera beyond a sideline. All pairs shared the observed interval and speed target. Nonzero court-X direction was exactly balanced by the coordinate transform. Physical range to the camera decreased/increased on 460/460 metric views in the first epoch and 461/459 in the second. The latter includes a flight whose range moved the same way from both ends.
+
+Each validation condition scores 303 metric views using the same estimated cameras, corruption and timestamps for both arms. Error pairs are median path RMSE in meters and median absolute speed error in km/h over the observed interval, before applying the output gate.
+
+| Validation split | Legacy | Geometry | Resolved views, legacy / geometry |
+| --- | ---: | ---: | ---: |
+| Behind baseline, clean | 3.82 / 5.15 | 2.09 / 6.28 | 254 / 253 |
+| Oblique, clean | 5.79 / 5.66 | 1.81 / 5.30 | 265 / 264 |
+| Oblique, gaps and replacement tracks | 5.97 / 7.10 | 2.23 / 5.89 | 224 / 222 |
+
+On Mar 9 stereo, each arm resolved shot 04 over the same seven reference frames. Geometry reduced absolute speed error from 5.50 to 1.14 km/h and increased path RMSE from 1.21 to 1.90 m. Shots 02 and 03 each have a 0.284 s gap in the measured WASB track, above the 0.20 s support limit. Geometry kept 26 detections above the confidence threshold for shot 02, compared with one for legacy. The missing interval still limited coverage.
+
+The checkpoints, training logs, and raw metrics are on sc4 in `~/Projects/snufspin-geometry.15WoSm/runs/geometry-comparison-64/`. The 128-view CUDA spline regression and all 13 Rust tests passed.
+
+```sh
+bin=rust/shot-model/target/release/snufspin-shot
+"$bin" train data/shots.jsonl runs/legacy --flight ray-spline --ray-inputs legacy \
+  --batch-size 128 --epochs 64 --depth-warmup-epochs 16
+"$bin" train data/shots.jsonl runs/geometry --flight ray-spline --ray-inputs geometry \
+  --batch-size 256 --epochs 64 --depth-warmup-epochs 16
+for arm in legacy geometry; do
+  "$bin" evaluate "runs/$arm" data/shots.jsonl "runs/$arm/validation-oblique.json" \
+    --split validation --oblique
+done
+```

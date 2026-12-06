@@ -48,7 +48,7 @@ pub fn predict(
     device: &Device,
     diagnose: bool,
 ) -> Vec<Inference> {
-    let batch = Batch::with_kind(examples, FlightKind::RaySpline, device);
+    let batch = Batch::with_ray_inputs(examples, FlightKind::RaySpline, model.ray_inputs(), device);
     let prediction = model.forward(&batch);
     let ray = prediction.ray.unwrap();
     let confidence = sigmoid(ray.confidence_logit);

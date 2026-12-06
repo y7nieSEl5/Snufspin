@@ -16,6 +16,14 @@ pub fn turn_direction(v: Vec3) -> Vec3 {
     [-v[0], -v[1], v[2]]
 }
 
+pub fn mirror_point(p: Vec3) -> Vec3 {
+    [p[0], COURT_WIDTH - p[1], p[2]]
+}
+
+pub fn mirror_direction(v: Vec3) -> Vec3 {
+    [v[0], -v[1], v[2]]
+}
+
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
     std::array::from_fn(|i| a[i] + b[i])
 }
@@ -58,6 +66,14 @@ pub struct Camera {
 }
 
 impl Camera {
+    pub fn ground_distance(&self, ray: Vec3) -> Option<f32> {
+        if ray[2] >= -1.0e-5 {
+            return None;
+        }
+        let distance = -self.position_m[2] / ray[2];
+        (distance.is_finite() && distance > 0.).then_some(distance)
+    }
+
     pub fn opposite_end(&self) -> bool {
         self.position_m[0] < COURT_LENGTH / 2.0
     }
@@ -161,6 +177,49 @@ pub fn camera_pair(
             rng.random_range(1480.0..1810.0),
         )
     };
+    calibrated_pair(position, aim, focal, perturb, rng)
+}
+
+/// Oblique placements beyond either sideline at the positive X end.
+pub fn oblique_camera_pair(
+    region: usize,
+    held_out: bool,
+    perturb: bool,
+    rng: &mut impl Rng,
+) -> (Camera, Camera) {
+    let (position, aim, focal) = if held_out {
+        (
+            [[30.4, -4.6, 1.55], [31.8, 15.5, 2.35], [29.0, 18.0, 3.05]][region],
+            [11.7, 5.0, 1.0],
+            [1720., 1510., 1860.][region],
+        )
+    } else {
+        let offset = rng.random_range(1.25..9.5);
+        let left = region == 0 || (region == 1 && rng.random_bool(0.5));
+        (
+            [
+                COURT_LENGTH + rng.random_range(3.5..10.3),
+                if left { -offset } else { COURT_WIDTH + offset },
+                rng.random_range(1.35..3.8),
+            ],
+            [
+                rng.random_range(10.0..14.0),
+                rng.random_range(4.0..7.0),
+                rng.random_range(0.55..1.6),
+            ],
+            rng.random_range(1350.0..2100.0),
+        )
+    };
+    calibrated_pair(position, aim, focal, perturb, rng)
+}
+
+fn calibrated_pair(
+    position: Vec3,
+    aim: Vec3,
+    focal: f32,
+    perturb: bool,
+    rng: &mut impl Rng,
+) -> (Camera, Camera) {
     let reference = look_at(position, aim, focal);
     let estimate = if perturb {
         look_at(

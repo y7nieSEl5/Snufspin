@@ -12,7 +12,10 @@ use std::{
 };
 
 use crate::{
-    geometry::{Camera, Vec3, add, camera_pair, dot, scale, sub},
+    geometry::{
+        Camera, Vec3, add, camera_pair, dot, mirror_direction, mirror_point, oblique_camera_pair,
+        scale, sub,
+    },
     motion::{NODES, STEPS, speed_from_nodes},
 };
 
@@ -501,6 +504,22 @@ pub fn prepare(
     perturb: bool,
     augment: &Augment,
 ) -> Option<Example> {
+    prepare_view(
+        record, region, held_out, seed, epoch, corruption, perturb, augment, false,
+    )
+}
+
+pub fn prepare_view(
+    record: &ShotRecord,
+    region: usize,
+    held_out: bool,
+    seed: u64,
+    epoch: usize,
+    corruption: Corruption,
+    perturb: bool,
+    augment: &Augment,
+    oblique: bool,
+) -> Option<Example> {
     let mut hash = DefaultHasher::new();
     (seed, epoch, &record.id, region).hash(&mut hash);
     let mut rng = ChaCha8Rng::seed_from_u64(hash.finish());
@@ -515,7 +534,11 @@ pub fn prepare(
         let flight = record.trajectory.as_ref().unwrap();
         let duration = flight.duration();
         let perturb = perturb && rng.random_bool(0.5);
-        let (reference, estimate) = camera_pair(region, held_out, perturb, &mut rng);
+        let (reference, estimate) = if oblique {
+            oblique_camera_pair(region, held_out, perturb, &mut rng)
+        } else {
+            camera_pair(region, held_out, perturb, &mut rng)
+        };
         let mut pixels: Vec<_> = (0..=(duration * FPS).floor() as usize)
             .map(|frame| {
                 let time_s = frame as f32 / FPS;
@@ -598,4 +621,246 @@ pub fn prepare(
             }
         }),
     })
+}
+
+fn sample_window(duration: f32, rng: &mut impl Rng) -> (f32, f32) {
+    let (mut start, end) = if rng.random_bool(0.25) {
+        let trim = (duration * 0.18).min(0.22);
+        (
+            rng.random_range(0.0..trim),
+            duration - rng.random_range(0.0..trim),
+        )
+    } else {
+        (0., duration)
+    };
+    if rng.random_bool(0.5) {
+        start += rng.random_range(0.0..(1. / FPS).min((end - start) * 0.1));
+    }
+    (start, end)
+}
+
+fn noisy_pixel(camera: &Camera, position: Vec3, rng: &mut impl Rng) -> Option<[f32; 2]> {
+    let pixel = camera.project(position)?;
+    let magnitude = rng.random_range(1.0..=4.0);
+    let (dy, dx) = rng.random_range(0.0..std::f32::consts::TAU).sin_cos();
+    let noisy = [pixel[0] + magnitude * dx, pixel[1] + magnitude * dy];
+    camera.contains(noisy).then_some(noisy)
+}
+
+/// Render the same physical flight from opposite ends with identical observation times.
+pub fn training_pair(
+    record: &ShotRecord,
+    region: usize,
+    seed: u64,
+    epoch: usize,
+    augment: &Augment,
+) -> Option<[Example; 2]> {
+    let flight = record.trajectory.as_ref()?;
+    let mut hash = DefaultHasher::new();
+    (seed, epoch, &record.id, region).hash(&mut hash);
+    let mut rng = ChaCha8Rng::seed_from_u64(hash.finish());
+    let mirrored = rng.random_bool(0.5);
+    let (start, end) = sample_window(flight.duration(), &mut rng);
+    let duration = end - start;
+    let sample = |t: f32| {
+        let (p, v) = flight.sample((start + t).min(end));
+        if mirrored {
+            (mirror_point(p), mirror_direction(v))
+        } else {
+            (p, v)
+        }
+    };
+    let frames: Vec<_> = (0..=(duration * FPS).floor() as usize)
+        .map(|frame| ScoreFrame {
+            frame,
+            time_s: frame as f32 / FPS,
+        })
+        .filter(|f| f.time_s <= duration)
+        .collect();
+    let (positions, velocities): (Vec<_>, Vec<_>) = frames.iter().map(|f| sample(f.time_s)).unzip();
+
+    let perturb = rng.random_bool(0.5);
+    let oblique = rng.random_bool(0.5);
+    let mut accepted = None;
+    for attempt in 0..3 {
+        let (reference, estimate) = if oblique && attempt < 2 {
+            oblique_camera_pair(region, false, perturb, &mut rng)
+        } else {
+            camera_pair(
+                if attempt < 2 { region } else { 1 },
+                false,
+                perturb,
+                &mut rng,
+            )
+        };
+        let references = [reference.half_turn(), reference];
+        let estimates = [estimate.half_turn(), estimate];
+        let mut pixels = [
+            Vec::with_capacity(frames.len()),
+            Vec::with_capacity(frames.len()),
+        ];
+        for (frame, &p) in frames.iter().zip(&positions) {
+            let pair = references.each_ref().map(|c| noisy_pixel(c, p, &mut rng));
+            let shared = pair.iter().all(Option::is_some);
+            for (view, pixel) in pixels.iter_mut().zip(pair) {
+                view.push(pixel.filter(|_| shared).map(|pixel| Detection {
+                    time_s: frame.time_s,
+                    pixel,
+                }));
+            }
+        }
+        if pixels[0].iter().flatten().count() >= 2 {
+            accepted = Some((pixels, references, estimates));
+            break;
+        }
+    }
+    let (mut pixels, references, estimates) = accepted?;
+    let initial = pixels[0].iter().flatten().count();
+    let gaps = rng.random_bool(0.5);
+    let wrong = rng.random_bool(0.3);
+    if gaps && frames.len() >= 3 {
+        augment.gaps(&mut pixels[0], &mut rng);
+        let [first, second] = &mut pixels;
+        for (a, b) in first.iter().zip(second) {
+            if a.is_none() {
+                *b = None;
+            }
+        }
+    }
+    let surviving = pixels[0].iter().flatten().count();
+    if surviving < 2 {
+        return None;
+    }
+    let path = record.flight().map(|_| {
+        (0..NODES)
+            .map(|i| sample(duration * i as f32 / STEPS as f32))
+            .unzip()
+    });
+    let spin = record
+        .spin_rad_s
+        .map(|[top, side]| [top, if mirrored { -side } else { side }]);
+    let mut paired =
+        pixels
+            .into_iter()
+            .zip(references)
+            .zip(estimates)
+            .map(|((mut view, reference), camera)| {
+                let replaced = wrong
+                    .then(|| augment.wrong(&mut view, &reference, &mut rng))
+                    .flatten();
+                let (detections, clean): (Vec<_>, Vec<_>) = view
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(i, d)| {
+                        d.map(|d| {
+                            (
+                                d,
+                                !replaced.as_ref().is_some_and(|range| range.contains(&i)),
+                            )
+                        })
+                    })
+                    .unzip();
+                Example {
+                    id: record.id.clone(),
+                    input: ShotInput {
+                        duration_s: duration,
+                        camera,
+                        detections,
+                        pre_contact: None,
+                        score_frames: vec![],
+                    },
+                    path: path.clone(),
+                    spin,
+                    stroke: record.stroke_index(),
+                    region,
+                    missing_count: initial - surviving,
+                    wrong_track: replaced.is_some(),
+                    ray_truth: path.as_ref().map(|_| RayTruth {
+                        clean: Some(clean),
+                        frames: frames.clone(),
+                        positions: positions.clone(),
+                        velocities: velocities.clone(),
+                    }),
+                }
+            });
+    let mut pair = [paired.next().unwrap(), paired.next().unwrap()];
+    if rng.random_bool(0.5) {
+        pair.swap(0, 1);
+    }
+    Some(pair)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paired_training_views_share_times_and_reverse_canonical_direction() {
+        let record = ShotRecord {
+            id: "court-augmentation-fixture".into(),
+            split: Split::Train,
+            trajectory: Some(Trajectory {
+                times_s: vec![0., 0.75, 1.5],
+                positions_m: vec![[4., 4., 1.], [12., 5., 2.], [20., 6., 1.]],
+                velocity_m_s: vec![[10.6667, 1.3333, 0.]; 3],
+            }),
+            flight_supervision: Some(true),
+            spin_rad_s: Some([48., 14.]),
+            stroke: Some("groundstroke".into()),
+            input: None,
+        };
+        let augment = Augment::load().unwrap();
+        let mut mirrored_count = 0;
+        let mut cropped_count = 0;
+        for epoch in 0..24 {
+            let [a, b] = training_pair(&record, epoch % 3, 731, epoch, &augment).unwrap();
+            a.input.validate().unwrap();
+            b.input.validate().unwrap();
+            assert_ne!(a.input.camera.opposite_end(), b.input.camera.opposite_end());
+            assert_eq!(a.input.duration_s, b.input.duration_s);
+            assert_eq!(a.stroke, b.stroke);
+            assert_eq!(a.speed(), b.speed());
+            assert!(
+                a.input.detections.iter().map(|d| d.time_s).eq(b
+                    .input
+                    .detections
+                    .iter()
+                    .map(|d| d.time_s))
+            );
+            let v = a.ray_truth.as_ref().unwrap().velocities[0];
+            assert_eq!(a.spin, b.spin);
+            assert_eq!(a.spin.unwrap()[1].signum(), v[1].signum());
+            mirrored_count += usize::from(v[1] < 0.);
+            cropped_count += usize::from(a.input.duration_s < 1.40);
+            let canonical_dx = |view: &Example| {
+                let (p, _) = view.path.as_ref().unwrap();
+                let dx = p[p.len() - 1][0] - p[0][0];
+                if view.input.camera.opposite_end() {
+                    -dx
+                } else {
+                    dx
+                }
+            };
+            assert_eq!(canonical_dx(&a), -canonical_dx(&b));
+            for example in [&a, &b] {
+                let truth = example.ray_truth.as_ref().unwrap();
+                assert!(truth.depth(&example.input, 0).is_none_or(|d| d > 0.));
+            }
+        }
+        assert!((0..24).contains(&mirrored_count) && mirrored_count > 0);
+        assert!(cropped_count > 0);
+    }
+
+    #[test]
+    fn clean_pixel_jitter_uses_the_requested_magnitude() {
+        let mut rng = ChaCha8Rng::seed_from_u64(4);
+        let camera = oblique_camera_pair(0, true, false, &mut rng).0;
+        let p = [12., 5., 1.];
+        let pixel = camera.project(p).unwrap();
+        for _ in 0..20 {
+            let noisy = noisy_pixel(&camera, p, &mut rng).unwrap();
+            let displacement = (noisy[0] - pixel[0]).hypot(noisy[1] - pixel[1]);
+            assert!((0.9999..=4.0001).contains(&displacement));
+        }
+    }
 }

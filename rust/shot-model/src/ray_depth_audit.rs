@@ -51,7 +51,7 @@ fn audit_batch(
     settings: Settings,
     device: &Device,
 ) -> Result<Vec<Value>> {
-    let batch = Batch::with_kind(examples, FlightKind::RaySpline, device);
+    let batch = Batch::with_ray_inputs(examples, FlightKind::RaySpline, model.ray_inputs(), device);
     let prediction = model
         .forward(&batch)
         .ray
