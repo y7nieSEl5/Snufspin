@@ -53,6 +53,8 @@ The velocity loss averages normalized errors over three axes, while speed has a 
 
 The [independent launch fit and encoder overfit](burn-launch-diagnostic.md) checks the same drag decoder and objective on a balanced batch of clean training shots.
 
+The [matched start and displacement loss run](burn-start-displacement.md) compares flight direction, path, speed, stroke recall and spin on the validation split.
+
 ## Frozen checkpoint and camera comparison
 
 The read-only joint drag snapshot on sc4 is `runs/frozen/drag-joint-balanced-64e-step320/`. Its `weights.bpk` SHA-256 is `e589700cc93f3f3e22e1d690869e643695b8dbe29db0ced470fd48f886d5da01`. The copy matched the original weights and model configuration byte for byte and reproduced the saved prediction in a fresh inference process.
