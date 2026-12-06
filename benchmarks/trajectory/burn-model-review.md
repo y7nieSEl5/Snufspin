@@ -51,6 +51,8 @@ Joint drag remains the stronger learned flight candidate by median AD path and v
 
 The velocity loss averages normalized errors over three axes, while speed has a separate loss at full weight. A wrong-direction path can earn a low speed loss. The timestamp projection also permits solutions with weak use of ray order. The direction failure survived the batching correction. The current results leave the objective and input representation as design questions.
 
+The [independent launch fit and encoder overfit](burn-launch-diagnostic.md) checks the same drag decoder and objective on a balanced batch of clean training shots.
+
 ## Frozen checkpoint and camera comparison
 
 The read-only joint drag snapshot on sc4 is `runs/frozen/drag-joint-balanced-64e-step320/`. Its `weights.bpk` SHA-256 is `e589700cc93f3f3e22e1d690869e643695b8dbe29db0ced470fd48f886d5da01`. The copy matched the original weights and model configuration byte for byte and reproduced the saved prediction in a fresh inference process.
