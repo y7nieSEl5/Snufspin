@@ -80,6 +80,7 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
                 confidence.clone(),
                 &config.normalization,
                 settings,
+                config.position,
             );
             cases.push((
                 factor,
@@ -132,9 +133,12 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
             }));
         }
     }
-    Ok(
-        json!({"checkpoint_steps":config.steps,"depth_motion_loss":config.depth_motion_loss,"views":rows}),
-    )
+    Ok(json!({
+        "checkpoint_steps":config.steps,
+        "depth_motion_loss":config.depth_motion_loss,
+        "position_objective":config.position,
+        "views":rows,
+    }))
 }
 
 #[cfg(test)]

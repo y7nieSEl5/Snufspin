@@ -24,7 +24,10 @@ use data::{
     prepare_view, read_data, training_pair,
 };
 use geometry::{Vec3, norm, sub, turn_direction, turn_point};
-use model::{Batch, FlightObjective, Normalization, RayInputs, RayTraining, ShotModel};
+use model::{
+    Batch, FlightObjective, Normalization, PositionLoss, PositionObjective, RayInputs, RayTraining,
+    ShotModel,
+};
 use motion::{
     FlightKind, NODES, STEPS, decode, sample_node_path, speed_from_nodes, tensor, values,
 };
@@ -84,6 +87,8 @@ enum Operation {
     },
     /// Continue joint training from verified warmup weights and AdamW moments.
     ContinueDepthMotion(depth_motion_experiment::ContinueArgs),
+    /// Match the meter-Huber depth gradient norm to scaled Huber on the first joint training epoch.
+    CalibratePositionLoss(depth_motion_experiment::CalibrationArgs),
     Train(TrainArgs),
     Infer {
         checkpoint: PathBuf,
@@ -143,14 +148,39 @@ struct TrainArgs {
     /// Add the centered-depth Huber term during ray-spline curve training.
     #[arg(long)]
     depth_motion_loss: bool,
+    #[command(flatten)]
+    position: PositionOptions,
     /// Geometry is the default for new ray-spline runs. Use legacy for earlier experiments.
     #[arg(long, value_enum)]
     ray_inputs: Option<RayInputs>,
     /// Replay an existing ray-spline warmup and save its verified weights and AdamW state.
     #[arg(long, conflicts_with_all = ["depth_motion_loss", "overfit_shots"])]
     verify_warmup_from: Option<PathBuf>,
+    /// Save a depth-and-confidence-only checkpoint with AdamW moments for joint continuations.
+    #[arg(long, conflicts_with_all = ["verify_warmup_from", "overfit_shots", "depth_motion_loss"])]
+    save_warmup_only: bool,
     #[command(flatten)]
     spline: SplineOptions,
+}
+
+#[derive(Default, clap::Args)]
+struct PositionOptions {
+    #[arg(long, value_enum)]
+    position_loss: Option<PositionLoss>,
+    #[arg(long)]
+    position_loss_weight: Option<f32>,
+}
+
+impl PositionOptions {
+    fn apply(&self, base: PositionObjective) -> Result<PositionObjective> {
+        PositionObjective {
+            position_loss: self.position_loss.unwrap_or(base.position_loss),
+            position_loss_weight: self
+                .position_loss_weight
+                .unwrap_or(base.position_loss_weight),
+        }
+        .validate()
+    }
 }
 
 #[derive(Default, clap::Args)]
@@ -203,6 +233,10 @@ struct Checkpoint {
     depth_motion_loss: bool,
     #[serde(default)]
     ray_inputs: RayInputs,
+    #[serde(flatten)]
+    position: PositionObjective,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    warmup_epochs: Option<usize>,
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -222,6 +256,7 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
 fn load(root: &Path, device: &Device) -> Result<(ShotModel, Checkpoint)> {
     let config: Checkpoint = read_json(&root.join("model.json"))?;
     ensure!(config.schema_version == 1, "unsupported checkpoint schema");
+    config.position.validate()?;
     ensure!(
         (config.flight == FlightKind::RaySpline) == config.ray_spline.is_some(),
         "checkpoint flight head and ray-spline settings disagree"
@@ -474,6 +509,7 @@ fn loss_value(
     norm: &Normalization,
     device: &Device,
     spline: Option<RayTraining>,
+    position: PositionObjective,
 ) -> f32 {
     let input = Batch::with_ray_inputs(batch, args.flight, model.ray_inputs(), device);
     input
@@ -483,7 +519,9 @@ fn loss_value(
             norm,
             args.mode == Mode::Joint,
             args.flight_objective,
+            position,
             spline,
+            None,
         )
         .into_scalar::<f32>()
 }
@@ -570,12 +608,24 @@ fn optimize(
     learning_rate: f64,
     steps: usize,
 ) -> Result<(ShotModel, f32)> {
+    optimize_with_gradients(model, optimizer, loss, learning_rate, steps, |_, _| Ok(()))
+}
+
+fn optimize_with_gradients(
+    model: ShotModel,
+    optimizer: &mut ModuleOptimizer,
+    loss: Tensor<1>,
+    learning_rate: f64,
+    steps: usize,
+    observe: impl FnOnce(&ShotModel, &GradientsParams) -> Result<()>,
+) -> Result<(ShotModel, f32)> {
     let value = loss.clone().into_scalar::<f32>();
     ensure!(
         value.is_finite(),
         "training loss is nonfinite at update {steps}"
     );
     let gradients = GradientsParams::from_grads(loss.backward(), &model);
+    observe(&model, &gradients)?;
     Ok((optimizer.step(learning_rate, model, gradients), value))
 }
 
@@ -618,19 +668,20 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         "depth motion loss requires a ray spline"
     );
     ensure!(
-        args.verify_warmup_from.is_none() || (ray && joint),
-        "warmup verification requires ray-spline joint mode"
+        (!args.save_warmup_only && args.verify_warmup_from.is_none()) || (ray && joint),
+        "saving or verifying a warmup requires ray-spline joint mode"
     );
     let settings = args.spline.apply(ray_spline::Settings::default())?;
+    let position = args.position.apply(PositionObjective::default())?;
     let warmup_epochs = if ray {
         args.depth_warmup_epochs.unwrap_or((args.epochs / 4).max(1))
     } else {
         0
     };
-    if args.verify_warmup_from.is_some() {
+    if args.save_warmup_only || args.verify_warmup_from.is_some() {
         ensure!(
             warmup_epochs == args.epochs,
-            "warmup verification requires matching epoch counts"
+            "saving or verifying a warmup requires matching epoch counts"
         );
     } else {
         ensure!(
@@ -690,7 +741,15 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             depth_motion_loss: args.depth_motion_loss,
         })
     };
-    let initial = loss_value(&model.valid(), &probe, &args, &norm, device, stage(false));
+    let initial = loss_value(
+        &model.valid(),
+        &probe,
+        &args,
+        &norm,
+        device,
+        stage(false),
+        position,
+    );
     ensure!(initial.is_finite(), "initial loss is nonfinite");
     println!("initial clean-probe loss {initial:.6}");
     let mut optimizer = adamw();
@@ -710,7 +769,9 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             &norm,
             joint,
             args.flight_objective,
+            position,
             stage(warmup),
+            None,
         );
         let (model, loss_value) = optimize(model, &mut optimizer, loss, args.learning_rate, steps)?;
         steps += 1;
@@ -775,6 +836,8 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         ray_spline: ray.then_some(settings),
         depth_motion_loss: args.depth_motion_loss,
         ray_inputs,
+        position,
+        warmup_epochs: args.save_warmup_only.then_some(warmup_epochs),
     };
     if let Some(reference) = &args.verify_warmup_from {
         return depth_motion_experiment::save_verified_warmup(
@@ -786,8 +849,20 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             device,
         );
     }
+    if args.save_warmup_only {
+        ensure!(steps > 0, "no warmup updates");
+        return depth_motion_experiment::save_state(&args.checkpoint, &model, &optimizer, &config);
+    }
     let snapshot = model.valid();
-    let final_loss = loss_value(&snapshot, &probe, &args, &norm, device, stage(false));
+    let final_loss = loss_value(
+        &snapshot,
+        &probe,
+        &args,
+        &norm,
+        device,
+        stage(false),
+        position,
+    );
     ensure!(final_loss.is_finite(), "final loss is nonfinite");
     println!("final clean-probe loss {final_loss:.6}");
     if overfit {
@@ -1194,6 +1269,7 @@ fn main() -> Result<()> {
             output,
         } => ray_depth_audit::run(&data, &checkpoint, &output, &device),
         Operation::ContinueDepthMotion(args) => depth_motion_experiment::run(args, &device),
+        Operation::CalibratePositionLoss(args) => depth_motion_experiment::calibrate(args, &device),
         Operation::Train(options) => train(options, &device),
         Operation::Infer {
             checkpoint,
@@ -1253,7 +1329,31 @@ fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::balanced_batches;
+    use super::{Checkpoint, PositionLoss, balanced_batches};
+    use serde_json::json;
+
+    #[test]
+    fn position_settings_round_trip_and_legacy_checkpoints_default_to_scaled() {
+        let mut old = json!({
+            "schema_version":1, "flight":"drag", "mode":"joint",
+            "normalization":{
+                "position_mean":[0.,0.,0.], "position_scale":[5.26,2.10,2.29],
+                "velocity_mean":[0.,0.,0.], "velocity_scale":[1.,1.,1.],
+                "speed_scale":1., "spin_mean":[0.,0.], "spin_scale":[1.,1.]
+            },
+            "seed":731, "steps":80, "learning_rate":0.0003, "batch_size":128,
+            "training_shots":542, "spin_labels":423, "stroke_labels":542
+        });
+        let config: Checkpoint = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(config.position.position_loss, PositionLoss::ScaledHuber);
+        assert_eq!(config.position.position_loss_weight, 1.);
+        old["position_loss"] = json!("meter_huber");
+        old["position_loss_weight"] = json!(0.25);
+        let config: Checkpoint = serde_json::from_value(old).unwrap();
+        let stored = serde_json::to_value(config).unwrap();
+        assert_eq!(stored["position_loss"], "meter_huber");
+        assert_eq!(stored["position_loss_weight"], 0.25);
+    }
 
     #[test]
     fn balances_sorted_examples_without_changing_update_count() {

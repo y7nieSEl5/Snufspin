@@ -81,3 +81,29 @@ Use `--depth-motion-loss` to add the centered-depth Huber loss at weight 1.0 dur
 If the saved warmup lacks an AdamW record, use `train --verify-warmup-from WARMUP_CHECKPOINT` to replay and verify it with the original settings. Set `--epochs` and `--depth-warmup-epochs` to the completed warmup epoch count. The trainer writes the verified weights and AdamW record together.
 
 Run two `continue-depth-motion` processes from that state with the same total and warmup epoch counts. Enable `--depth-motion-loss` on the second arm and use `--match-first-batch` with the first arm's `first-batch.json` to compare their training-mode predictions before either update. Compare their `batch-fingerprints.json` files to verify the augmented inputs and dropout seeds for every update. Each arm writes `joint-metrics.json` for the clean training and validation splits.
+
+### Position loss comparison
+
+`train` and `continue-depth-motion` save the position objective in checkpoint metadata. `--position-loss scaled-huber` divides each coordinate residual by its training scale and is the default for older checkpoints. `--position-loss meter-huber` applies coordinate-wise Huber to residuals in meters with a 1 m transition. For ray splines the reduction gives each eligible view equal weight after averaging its valid scored frames. `--position-loss-weight` sets the global coefficient and defaults to 1. Both settings apply only once a ray-spline run starts joint curve training.
+
+Create one warmup and calibrate the matched coefficient with the warmup frozen. The calibration uses the first joint epoch's training batches and reports the ratio of the median scaled-Huber and meter-Huber position-gradient norms into predicted depths.
+
+~~~sh
+bin=rust/shot-model/target/release/snufspin-shot
+data=data/shots.jsonl
+"$bin" train "$data" runs/warmup --flight ray-spline --ray-inputs geometry \
+  --batch-size 256 --epochs 16 --depth-warmup-epochs 16 --save-warmup-only
+"$bin" calibrate-position-loss "$data" runs/warmup runs/position-calibration.json \
+  --warmup-epochs 16
+weight=$(python -c 'import json; print(json.load(open("runs/position-calibration.json"))["position_loss_weight"])')
+"$bin" continue-depth-motion "$data" runs/warmup runs/scaled \
+  --warmup-epochs 16 --epochs 64 --position-loss scaled-huber --log-loss-gradients
+"$bin" continue-depth-motion "$data" runs/warmup runs/meter \
+  --warmup-epochs 16 --epochs 64 --position-loss meter-huber --log-loss-gradients \
+  --match-first-batch runs/scaled/first-batch.json
+"$bin" continue-depth-motion "$data" runs/warmup runs/matched \
+  --warmup-epochs 16 --epochs 64 --position-loss meter-huber --position-loss-weight "$weight" \
+  --log-loss-gradients --match-first-batch runs/scaled/first-batch.json
+~~~
+
+`joint-loss-terms.json` records the weighted loss terms each update. At updates 1–5 and the scheduled metric updates it also records the norm of each depth-dependent term's gradient into the predicted depths, plus the optimizer gradients before clipping. The optimizer clips each parameter tensor at L2 norm 1. Evaluation includes per-axis path RMSE.

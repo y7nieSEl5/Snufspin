@@ -181,7 +181,8 @@ struct Launch {
     parameters: Param<Tensor<2>>,
 }
 
-fn direct(example: &Example, normalization: &Normalization, device: &Device) -> Result<Value> {
+fn direct(example: &Example, config: &Checkpoint, device: &Device) -> Result<Value> {
+    let normalization = &config.normalization;
     let examples = std::slice::from_ref(example);
     let train = device.clone().autodiff();
     let training = Batch::new(examples, &train);
@@ -224,6 +225,7 @@ fn direct(example: &Example, normalization: &Normalization, device: &Device) -> 
                 KIND,
                 normalization,
                 FlightObjective::Current,
+                config.position,
             );
             let loss = objective.clone().into_scalar::<f32>();
             ensure!(loss.is_finite(), "nonfinite direct objective");
@@ -290,7 +292,13 @@ fn encoder(
         if [0, 40, 320, 800, 1600, ENCODER_STEPS].contains(&step) {
             let launch = model.valid().forward(&evaluation).flight.unwrap();
             let loss = evaluation
-                .flight_loss(launch.clone(), KIND, norm, FlightObjective::Current)
+                .flight_loss(
+                    launch.clone(),
+                    KIND,
+                    norm,
+                    FlightObjective::Current,
+                    config.position,
+                )
                 .into_scalar::<f32>();
             let shots = measure(examples, &evaluation, launch, norm)?;
             let correct = shots.iter().filter(|shot| shot.direction_correct).count();
@@ -304,7 +312,13 @@ fn encoder(
             break;
         }
         let launch = model.forward(&training).flight.unwrap();
-        let objective = training.flight_loss(launch, KIND, norm, FlightObjective::Current);
+        let objective = training.flight_loss(
+            launch,
+            KIND,
+            norm,
+            FlightObjective::Current,
+            config.position,
+        );
         ensure!(
             objective.clone().into_scalar::<f32>().is_finite(),
             "nonfinite encoder loss"
@@ -335,7 +349,7 @@ pub fn run(data: &Path, checkpoint: &Path, output: &Path, device: &Device) -> Re
     println!("selected shots: {}", serde_json::to_string(&shots)?);
     let direct = examples
         .iter()
-        .map(|example| direct(example, &config.normalization, device))
+        .map(|example| direct(example, &config, device))
         .collect::<Result<Vec<_>>>()?;
     let scratch = encoder(&examples, checkpoint, &config, device, false)?;
     let frozen = encoder(&examples, checkpoint, &config, device, true)?;
@@ -345,6 +359,7 @@ pub fn run(data: &Path, checkpoint: &Path, output: &Path, device: &Device) -> Re
             "training_shots": shots,
             "camera": examples[0].input.camera,
             "normalization": config.normalization,
+            "position_objective": config.position,
             "seed": config.seed,
             "direct_steps_per_start": DIRECT_STEPS,
             "encoder_learning_rate": ENCODER_LR,

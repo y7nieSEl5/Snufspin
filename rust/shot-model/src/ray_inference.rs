@@ -211,6 +211,7 @@ pub fn output(example: &Example, decoded: &Inference, joint: bool, settings: Set
 #[derive(Default)]
 struct CurveScores {
     path: Vec<f32>,
+    axis: [Vec<f32>; 3],
     gap: Vec<f32>,
     velocity: Vec<f32>,
     speed: Vec<f32>,
@@ -235,6 +236,7 @@ impl CurveScores {
             return false;
         };
         let mut error = 0.;
+        let mut axis_error = [0.; 3];
         let mut velocity = 0.;
         let mut gap_error = 0.;
         let mut gap_frames = 0;
@@ -251,8 +253,12 @@ impl CurveScores {
                 continue;
             }
             let (estimate, estimate_v) = sample(frame.time_s);
-            let distance = norm(sub(estimate, p)).powi(2);
+            let delta = sub(estimate, p);
+            let distance = norm(delta).powi(2);
             error += distance;
+            for (sum, delta) in axis_error.iter_mut().zip(delta) {
+                *sum += delta * delta;
+            }
             velocity += norm(sub(estimate_v, v)).powi(2);
             if example
                 .input
@@ -280,6 +286,9 @@ impl CurveScores {
         }
         let rmse = (error / times.len() as f32).sqrt();
         self.path.push(rmse);
+        for (scores, error) in self.axis.iter_mut().zip(axis_error) {
+            scores.push((error / times.len() as f32).sqrt());
+        }
         if example.stroke.is_some_and(|i| STROKES[i] == "lob") {
             self.lob.push(rmse);
         }
@@ -297,8 +306,10 @@ impl CurveScores {
     }
 
     fn json(&mut self) -> Value {
+        let [x, y, z] = self.axis.each_mut().map(|scores| error_summary(scores));
         json!({
             "path_rmse_m":error_summary(&mut self.path),
+            "axis_rmse_m":{"x":x,"y":y,"z":z},
             "gap_path_rmse_m":error_summary(&mut self.gap),
             "velocity_rmse_m_s":error_summary(&mut self.velocity),
             "average_speed_absolute_error_kmh":error_summary(&mut self.speed),

@@ -162,3 +162,28 @@ for arm in legacy geometry; do
     --split validation --oblique
 done
 ```
+
+## Coordinate-wise position loss
+
+This comparison used the existing 542 training shots and seed 731. The three arms started from the same 80-update geometry warmup and its saved AdamW state, then ran 240 joint updates each. First training-mode predictions and all 240 batch fingerprints matched. The fingerprints cover the ordered paired views and dropout seeds.
+
+The position scales were 5.261 m for X, 2.104 m for Y and 2.290 m for Z. On the five batches of the first joint epoch at the frozen warmup, the median position-gradient L2 norm into predicted depths was 0.008385 for scaled Huber and 0.033880 for unweighted meter Huber. Their ratio fixed C's coefficient at 0.24749234 before any joint update.
+
+The table reports medians over the 303 clean validation views in each camera condition, using the common observed interval. Axis and path RMSE are in meters. Speed columns are in km/h, with signed errors defined as predicted minus true.
+
+| Cameras | Arm | X RMSE | Y RMSE | Z RMSE | Path RMSE | Absolute speed error | Signed speed error |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Behind baseline | Warmup | 4.34 | 0.75 | 0.25 | 4.46 | 23.90 | −23.83 |
+| Behind baseline | A · Scaled Huber | 1.96 | 0.30 | 0.14 | 1.99 | 6.64 | +3.87 |
+| Behind baseline | B · Meter Huber × 1 | 1.98 | 0.34 | 0.15 | 2.00 | 6.89 | +3.38 |
+| Behind baseline | C · Meter Huber × 0.24749 | 1.94 | 0.31 | 0.14 | 1.97 | 6.80 | +3.75 |
+| Oblique | Warmup | 3.10 | 1.68 | 0.20 | 3.60 | 14.58 | −14.27 |
+| Oblique | A · Scaled Huber | 1.54 | 0.82 | 0.11 | 1.81 | 5.31 | +3.35 |
+| Oblique | B · Meter Huber × 1 | 1.43 | 0.79 | 0.10 | 1.76 | 5.98 | +2.48 |
+| Oblique | C · Meter Huber × 0.24749 | 1.50 | 0.85 | 0.11 | 1.72 | 5.28 | +2.71 |
+
+B improved median X error on oblique views by 0.10 m and increased median speed error by 0.66 km/h. C had the lowest median oblique path RMSE and similar median speed error to A. Behind the baseline the median path RMSE ranged from 1.97 to 2.00 m, and A had the lowest median and p90 speed errors. Oblique p90 absolute speed errors were 16.88, 15.84 and 15.76 km/h for A, B and C. The gate resolved 254, 253 and 253 behind-baseline views and 264 oblique views in each arm. This is a single-seed comparison on synthetic AD validation.
+
+On the first joint update, the position-gradient L2 norms into predicted depths were 0.01941, 0.07304 and 0.01808 for A, B and C. The corresponding counts of parameter gradient tensors above AdamW's unit clipping threshold were 9, 14 and 9. The counts varied later in training. The trace records all per-update losses and the sampled pre-clip and per-term depth gradient norms.
+
+Checkpoints, calibration, fingerprints and metric traces are on sc4 in `~/Projects/snufspin-position.lAv2uS/runs/current/`. The [crate commands](../../rust/shot-model/README.md#position-loss-comparison) reproduce the comparison.

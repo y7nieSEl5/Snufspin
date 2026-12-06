@@ -31,6 +31,67 @@ pub struct RayTraining {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
+pub enum PositionLoss {
+    #[default]
+    ScaledHuber,
+    MeterHuber,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct PositionObjective {
+    #[serde(default)]
+    pub position_loss: PositionLoss,
+    #[serde(default = "unit_weight")]
+    pub position_loss_weight: f32,
+}
+
+fn unit_weight() -> f32 {
+    1.
+}
+
+impl Default for PositionObjective {
+    fn default() -> Self {
+        Self {
+            position_loss: PositionLoss::default(),
+            position_loss_weight: unit_weight(),
+        }
+    }
+}
+
+impl PositionObjective {
+    pub fn validate(self) -> Result<Self> {
+        ensure!(
+            self.position_loss_weight.is_finite() && self.position_loss_weight > 0.,
+            "position loss weight must be finite and positive"
+        );
+        Ok(self)
+    }
+
+    fn frame_loss(self, error: Tensor<3>, scale: Vec3) -> Tensor<3> {
+        let error = match self.position_loss {
+            PositionLoss::ScaledHuber => {
+                let scale = tensor(scale.to_vec(), [1, 1, 3], &error.device());
+                error / scale
+            }
+            PositionLoss::MeterHuber => error,
+        };
+        let loss = huber(error).mean_dim(2);
+        if self.position_loss_weight == 1. {
+            loss
+        } else {
+            loss * self.position_loss_weight
+        }
+    }
+
+    fn per_view(self, error: Tensor<3>, scale: Vec3, frame_mask: Tensor<2>) -> Tensor<2> {
+        let position = self.frame_loss(error, scale).reshape(frame_mask.dims());
+        let count = frame_mask.clone().sum_dim(1).clamp_min(1.);
+        (position * frame_mask).sum_dim(1) / count
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
 pub enum FlightObjective {
     #[default]
     Current,
@@ -515,6 +576,7 @@ impl Batch {
         kind: FlightKind,
         normalization: &Normalization,
         objective: FlightObjective,
+        position: PositionObjective,
     ) -> Tensor<1> {
         let device = self.durations.device();
         let n = self.durations.dims()[0];
@@ -525,13 +587,14 @@ impl Batch {
                 normalization.flight_parameters(kind, flight),
                 self.durations.clone(),
             );
-            let p = tensor(normalization.position_scale.to_vec(), [1, 1, 3], &device);
             let v = tensor(normalization.velocity_scale.to_vec(), [1, 1, 3], &device);
-            let robust = |error: Tensor<3>| huber(error).mean_dim(2).mean_dim(1).reshape([n, 1]);
+            let reduce = |loss: Tensor<3>| loss.mean_dim(1).reshape([n, 1]);
             total = total
                 + masked(
-                    robust((path.clone() - self.positions.clone()) / p)
-                        + robust((velocity - self.velocities.clone()) / v),
+                    reduce(position.frame_loss(
+                        path.clone() - self.positions.clone(),
+                        normalization.position_scale,
+                    )) + reduce(huber((velocity - self.velocities.clone()) / v).mean_dim(2)),
                     self.flight_mask.clone(),
                     self.counts[0],
                 );
@@ -568,7 +631,9 @@ impl Batch {
         normalization: &Normalization,
         joint: bool,
         objective: FlightObjective,
+        position: PositionObjective,
         spline: Option<RayTraining>,
+        mut terms: Option<&mut LossTerms>,
     ) -> Tensor<1> {
         let mut total = if let Some(ray) = prediction.ray {
             let RayTraining {
@@ -577,16 +642,17 @@ impl Batch {
                 depth_motion_loss,
             } = spline.expect("ray-spline training settings");
             let data = self.ray.as_ref().unwrap();
-            let mut local = data.detection_loss(&ray);
+            let (depth, confidence) = data.detection_terms(&ray);
+            record(&mut terms, "absolute_depth", &depth);
+            record(&mut terms, "confidence", &confidence);
+            let mut local = depth + confidence;
             if warmup {
                 return local;
             }
             if depth_motion_loss {
-                local = local
-                    + centered_depth_loss(
-                        ray.depth_m.clone() - data.depths.clone(),
-                        data.clean.clone(),
-                    );
+                let motion = data.depth_motion_term(ray.depth_m.clone());
+                record(&mut terms, "depth_motion", &motion);
+                local = local + motion;
             }
             if data.curves == 0 {
                 local
@@ -600,10 +666,18 @@ impl Batch {
                         sigmoid(ray.confidence_logit).detach(),
                         normalization,
                         settings,
+                        position,
+                        terms.as_deref_mut(),
                     )
             }
         } else {
-            self.flight_loss(prediction.flight.unwrap(), kind, normalization, objective)
+            self.flight_loss(
+                prediction.flight.unwrap(),
+                kind,
+                normalization,
+                objective,
+                position,
+            )
         };
         if joint && self.counts[2] > 0 {
             let scale = tensor(
@@ -612,20 +686,22 @@ impl Batch {
                 &self.durations.device(),
             );
             let error = (normalization.spin(prediction.spin) - self.spin.clone()) / scale;
-            total = total
-                + masked(
-                    huber(error).mean_dim(1),
-                    self.spin_mask.clone(),
-                    self.counts[2],
-                );
+            let spin = masked(
+                huber(error).mean_dim(1),
+                self.spin_mask.clone(),
+                self.counts[2],
+            );
+            record(&mut terms, "spin", &spin);
+            total = total + spin;
         }
         if joint && self.counts[3] > 0 {
-            total = total
-                + masked(
-                    -log_softmax(prediction.stroke_logits, 1).gather(1, self.stroke.clone()),
-                    self.stroke_mask.clone(),
-                    self.counts[3],
-                );
+            let stroke = masked(
+                -log_softmax(prediction.stroke_logits, 1).gather(1, self.stroke.clone()),
+                self.stroke_mask.clone(),
+                self.counts[3],
+            );
+            record(&mut terms, "stroke", &stroke);
+            total = total + stroke;
         }
         total
     }
@@ -636,13 +712,14 @@ impl Batch {
         confidence: Tensor<2>,
         normalization: &Normalization,
         settings: Settings,
+        position: PositionObjective,
     ) -> CurveTerms {
         let data = self.ray.as_ref().unwrap();
         let controls = data
             .fit
             .solve(self.ray_candidates(depth), confidence, settings.jerk);
         let (position_loss, displacement_error, speed_error, displacement) =
-            data.curve_inputs(controls, normalization, true);
+            data.curve_inputs(controls, normalization, position, true);
         CurveTerms {
             position_loss,
             displacement_loss: displacement_error * 0.1,
@@ -657,17 +734,87 @@ impl Batch {
         confidence: Tensor<2>,
         normalization: &Normalization,
         settings: Settings,
+        position: PositionObjective,
+        terms: Option<&mut LossTerms>,
     ) -> Tensor<1> {
         let data = self.ray.as_ref().unwrap();
         let controls = data
             .fit
             .solve(self.ray_candidates(depth), confidence, settings.jerk);
-        data.curve_loss(controls, normalization)
+        data.curve_loss(controls, normalization, position, terms)
+    }
+
+    pub fn depth_gradient_term(
+        &self,
+        depth: Tensor<2>,
+        confidence: &Tensor<2>,
+        normalization: &Normalization,
+        settings: Settings,
+        position: PositionObjective,
+        term: DepthTerm,
+    ) -> Option<Tensor<1>> {
+        let data = self.ray.as_ref().unwrap();
+        Some(match term {
+            DepthTerm::Absolute => data.absolute_depth_term(depth),
+            DepthTerm::Motion => data.depth_motion_term(depth),
+            _ if data.curves == 0 => return None,
+            DepthTerm::Position => {
+                let controls = data.fit.solve(
+                    self.ray_candidates(depth),
+                    confidence.clone(),
+                    settings.jerk,
+                );
+                let path = evaluate_basis(&data.frame_basis, controls) + data.origins.clone();
+                data.mean_curve_term(data.position_term(path, normalization, position))
+            }
+            DepthTerm::Displacement | DepthTerm::Speed => {
+                let terms = self.probe_curve_terms(
+                    depth,
+                    confidence.clone(),
+                    normalization,
+                    settings,
+                    position,
+                );
+                data.mean_curve_term(match term {
+                    DepthTerm::Displacement => terms.displacement_loss,
+                    _ => terms.speed_loss,
+                })
+            }
+        })
     }
 
     pub fn curve_targets(&self) -> (Tensor<2>, Tensor<2>) {
         let data = self.ray.as_ref().unwrap();
         (data.curve_mask.clone(), data.displacement.clone())
+    }
+}
+
+pub type LossTerms = Vec<(&'static str, Tensor<1>)>;
+
+fn record(terms: &mut Option<&mut LossTerms>, name: &'static str, loss: &Tensor<1>) {
+    if let Some(terms) = terms {
+        terms.push((name, loss.clone().detach()));
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum DepthTerm {
+    Absolute,
+    Motion,
+    Position,
+    Displacement,
+    Speed,
+}
+
+impl DepthTerm {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Absolute => "absolute_depth",
+            Self::Motion => "depth_motion",
+            Self::Position => "position",
+            Self::Displacement => "displacement",
+            Self::Speed => "speed",
+        }
     }
 }
 
@@ -799,12 +946,19 @@ impl RayBatch {
         }
     }
 
-    fn detection_loss(&self, ray: &RayPrediction) -> Tensor<1> {
-        let depth = masked(
-            huber((ray.depth_m.clone() - self.depths.clone()) / DEPTH_SCALE_M),
+    fn absolute_depth_term(&self, depth: Tensor<2>) -> Tensor<1> {
+        masked(
+            huber((depth - self.depths.clone()) / DEPTH_SCALE_M),
             self.clean.clone(),
             self.clean_count.max(1),
-        );
+        )
+    }
+
+    fn depth_motion_term(&self, depth: Tensor<2>) -> Tensor<1> {
+        centered_depth_loss(depth - self.depths.clone(), self.clean.clone())
+    }
+
+    fn detection_terms(&self, ray: &RayPrediction) -> (Tensor<1>, Tensor<1>) {
         let good = masked(
             softplus(-ray.confidence_logit.clone(), 1.),
             self.clean.clone(),
@@ -816,16 +970,49 @@ impl RayBatch {
             self.wrong_count.max(1),
         );
         let classes = usize::from(self.clean_count > 0) + usize::from(self.wrong_count > 0);
-        depth + (good + bad) / classes.max(1) as f32
+        (
+            self.absolute_depth_term(ray.depth_m.clone()),
+            (good + bad) / classes.max(1) as f32,
+        )
     }
 
-    fn curve_loss(&self, controls: Tensor<3>, normalization: &Normalization) -> Tensor<1> {
+    fn mean_curve_term(&self, loss: Tensor<2>) -> Tensor<1> {
+        masked(loss, self.curve_mask.clone(), self.curves)
+    }
+
+    fn curve_loss(
+        &self,
+        controls: Tensor<3>,
+        normalization: &Normalization,
+        position: PositionObjective,
+        mut terms: Option<&mut LossTerms>,
+    ) -> Tensor<1> {
         let (position_loss, displacement_error, speed_error, _) =
-            self.curve_inputs(controls, normalization, false);
-        masked(
-            position_loss + displacement_error * 0.1 + huber(speed_error),
-            self.curve_mask.clone(),
-            self.curves,
+            self.curve_inputs(controls, normalization, position, false);
+        let displacement_loss = displacement_error * 0.1;
+        let speed_loss = huber(speed_error);
+        if let Some(terms) = &mut terms {
+            for (term, loss) in [
+                (DepthTerm::Position, &position_loss),
+                (DepthTerm::Displacement, &displacement_loss),
+                (DepthTerm::Speed, &speed_loss),
+            ] {
+                terms.push((term.name(), self.mean_curve_term(loss.clone().detach())));
+            }
+        }
+        self.mean_curve_term(position_loss + displacement_loss + speed_loss)
+    }
+
+    fn position_term(
+        &self,
+        path: Tensor<3>,
+        normalization: &Normalization,
+        position: PositionObjective,
+    ) -> Tensor<2> {
+        position.per_view(
+            path - self.positions.clone(),
+            normalization.position_scale,
+            self.frame_mask.clone(),
         )
     }
 
@@ -833,17 +1020,12 @@ impl RayBatch {
         &self,
         controls: Tensor<3>,
         normalization: &Normalization,
+        position: PositionObjective,
         keep_displacement: bool,
     ) -> (Tensor<2>, Tensor<2>, Tensor<2>, Option<Tensor<2>>) {
         let [n, frames, _] = self.positions.dims();
-        let device = controls.device();
         let path = evaluate_basis(&self.frame_basis, controls.clone()) + self.origins.clone();
-        let scale = tensor(normalization.position_scale.to_vec(), [1, 1, 3], &device);
-        let position = huber((path.clone() - self.positions.clone()) / scale)
-            .mean_dim(2)
-            .reshape([n, frames]);
-        let mean_position = (position * self.frame_mask.clone()).sum_dim(1)
-            / self.frame_mask.clone().sum_dim(1).clamp_min(1.);
+        let mean_position = self.position_term(path.clone(), normalization, position);
         let displacement = evaluate_basis(&self.last_basis, controls.clone())
             - evaluate_basis(&self.first_basis, controls);
         let predicted_displacement =
@@ -916,6 +1098,89 @@ fn centered_depth_loss(error: Tensor<2>, clean: Tensor<2>) -> Tensor<1> {
 mod tests {
     use super::*;
     use crate::motion::values;
+
+    #[test]
+    fn meter_position_huber_is_axis_symmetric_and_has_unit_tail_slope() {
+        let device = Device::cuda(0).autodiff();
+        let objective = PositionObjective {
+            position_loss: PositionLoss::MeterHuber,
+            ..PositionObjective::default()
+        };
+        for (miss, loss, slope) in [(0.5, 0.125, 0.5), (1., 0.5, 1.), (-2., 1.5, -1.)] {
+            let error = tensor(
+                vec![miss, 0., 0., 0., miss, 0., 0., 0., miss],
+                [3, 1, 3],
+                &device,
+            )
+            .require_grad();
+            let per_view = objective.per_view(
+                error.clone(),
+                [5.26, 2.10, 2.29],
+                Tensor::ones([3, 1], &device),
+            );
+            let losses = values(per_view.clone());
+            assert_eq!(losses, vec![losses[0]; 3]);
+            assert!((losses[0] - loss / 3.).abs() <= 1e-7);
+            let gradient = values(error.grad(&per_view.sum().backward()).unwrap());
+            assert_eq!(
+                gradient,
+                vec![
+                    gradient[0],
+                    0.,
+                    0.,
+                    0.,
+                    gradient[0],
+                    0.,
+                    0.,
+                    0.,
+                    gradient[0]
+                ]
+            );
+            assert!((gradient[0] - slope / 3.).abs() <= 1e-7);
+        }
+    }
+
+    #[test]
+    fn meter_position_huber_ignores_padding_and_weights_views_equally() {
+        let device = Device::cuda(0).autodiff();
+        let objective = PositionObjective {
+            position_loss: PositionLoss::MeterHuber,
+            ..PositionObjective::default()
+        };
+        let error = tensor(
+            vec![
+                1., 0., 0., 10., 20., 30., // one real frame and arbitrary padding
+                1., 0., 0., 1., 0., 0., // two real frames
+                0., 0., 0., -10., -20., -30., // perfect prediction at the target
+                12., 13., 14., 25., 26., 27., // ineligible view
+            ],
+            [4, 2, 3],
+            &device,
+        )
+        .require_grad();
+        let per_view = objective.per_view(
+            error.clone(),
+            [5.26, 2.10, 2.29],
+            tensor(vec![1., 0., 1., 1., 1., 0., 0., 0.], [4, 2], &device),
+        );
+        let losses = values(per_view.clone());
+        assert_eq!(losses, vec![losses[0], losses[0], 0., 0.]);
+        assert!((losses[0] - 1. / 6.).abs() <= 1e-7);
+        let loss = masked(per_view, tensor(vec![1., 1., 1., 0.], [4, 1], &device), 3);
+        assert!((loss.clone().into_scalar::<f32>() - 1. / 9.).abs() <= 1e-7);
+        let gradient = values(error.grad(&loss.backward()).unwrap());
+        for (index, gradient) in gradient.into_iter().enumerate() {
+            let expected = match index {
+                0 => 1. / 9.,
+                6 | 9 => 1. / 18.,
+                _ => 0.,
+            };
+            assert!(
+                (gradient - expected).abs() <= 1e-7,
+                "position gradient {index}"
+            );
+        }
+    }
 
     #[test]
     fn geometry_inputs_ignore_contact_clock_and_shot_duration() {

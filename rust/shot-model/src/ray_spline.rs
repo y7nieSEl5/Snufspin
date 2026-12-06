@@ -563,7 +563,14 @@ fn verify_batched_gradients(device: &Device) -> Result<()> {
         let batch = Batch::with_kind(&examples, FlightKind::RaySpline, &train);
         let d = tensor(depths.clone(), shape, &train).require_grad();
         let w = tensor(confidence.clone(), shape, &train).require_grad();
-        let loss = batch.ray_curve_loss(d.clone(), w.clone(), &normalization, settings);
+        let loss = batch.ray_curve_loss(
+            d.clone(),
+            w.clone(),
+            &normalization,
+            settings,
+            Default::default(),
+            None,
+        );
         let value = loss.clone().into_scalar::<f32>();
         let grad = loss.backward();
         (
@@ -607,6 +614,7 @@ fn verify_batched_gradients(device: &Device) -> Result<()> {
             tensor(w, shape, device),
             &normalization,
             settings,
+            Default::default(),
         );
         values(terms.position_loss + terms.displacement_loss + terms.speed_loss)
     };
