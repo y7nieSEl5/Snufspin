@@ -3,6 +3,7 @@ mod geometry;
 mod launch_diagnostic;
 mod model;
 mod motion;
+mod motion_audit;
 
 use anyhow::{Context, Result, ensure};
 use burn::{
@@ -12,7 +13,8 @@ use burn::{
 };
 use clap::{Parser, Subcommand, ValueEnum};
 use data::{
-    Augment, Corruption, Example, PreContact, STROKES, ShotInput, Split, prepare, read_data,
+    Augment, Corruption, Example, PreContact, STROKES, ShotInput, ShotRecord, Split, prepare,
+    read_data,
 };
 use geometry::{Vec3, norm, sub, turn_direction, turn_point};
 use model::{Batch, FlightObjective, Normalization, ShotModel};
@@ -53,6 +55,13 @@ enum Operation {
     /// Compare independent drag fits and a fixed clean encoder overfit batch.
     DiagnoseLaunch {
         data: PathBuf,
+        checkpoint: PathBuf,
+        output: PathBuf,
+    },
+    /// Score matched validation views and remove motion from the new checkpoint's inputs.
+    AuditMotion {
+        data: PathBuf,
+        baseline: PathBuf,
         checkpoint: PathBuf,
         output: PathBuf,
     },
@@ -242,6 +251,16 @@ fn predict(
     device: &Device,
 ) -> Vec<Decoded> {
     let batch = Batch::new(examples, device);
+    predict_batch(model, examples, kind, norm, batch)
+}
+
+fn predict_batch(
+    model: &ShotModel,
+    examples: &[Example],
+    kind: FlightKind,
+    norm: &Normalization,
+    batch: Batch,
+) -> Vec<Decoded> {
     let output = model.forward(&batch);
     let spin = values(norm.spin(output.spin));
     let probabilities = values(softmax(output.stroke_logits, 1));
@@ -681,19 +700,11 @@ struct Metrics {
 
 impl Metrics {
     fn update(&mut self, rows: &[(&Example, &Decoded)], joint: bool) {
-        let rmse = |a: &[Vec3], b: &[Vec3]| {
-            (a.iter()
-                .zip(b)
-                .map(|(a, b)| norm(sub(*a, *b)).powi(2))
-                .sum::<f32>()
-                / NODES as f32)
-                .sqrt()
-        };
         for (example, predicted) in rows {
             self.wrong += usize::from(example.wrong_track);
             self.masked += example.missing_count;
             if let Some((p, v)) = &example.path {
-                let path_error = rmse(&predicted.positions, p);
+                let path_error = vector_rmse(&predicted.positions, p);
                 self.paths.push(path_error);
                 let truth_dx = p[NODES - 1][0] - p[0][0];
                 if truth_dx != 0.0 {
@@ -703,7 +714,7 @@ impl Metrics {
                     direction.paths.push(path_error);
                     direction.correct += usize::from(truth_dx * fitted_dx > 0.0);
                 }
-                self.velocities.push(rmse(&predicted.velocities, v));
+                self.velocities.push(vector_rmse(&predicted.velocities, v));
                 if let Some((a, b)) = example.input.span() {
                     self.speeds.push(
                         (speed_from_nodes(&predicted.positions, example.input.duration_s, a, b)
@@ -749,6 +760,39 @@ impl Metrics {
     }
 }
 
+fn vector_rmse(a: &[Vec3], b: &[Vec3]) -> f32 {
+    (a.iter()
+        .zip(b)
+        .map(|(a, b)| norm(sub(*a, *b)).powi(2))
+        .sum::<f32>()
+        / NODES as f32)
+        .sqrt()
+}
+
+fn evaluation_examples(
+    selected: &[&ShotRecord],
+    seed: u64,
+    corruption: Corruption,
+    augment: &Augment,
+) -> (Vec<Example>, [usize; 3]) {
+    let mut attempted = [0; 3];
+    let mut examples = Vec::new();
+    for record in selected {
+        // Real inputs already carry their actual camera. AD trajectories are
+        // rendered once per reserved camera region, outside the training draws.
+        let regions = if record.input.is_some() { 1 } else { 3 };
+        for (region, count) in attempted.iter_mut().enumerate().take(regions) {
+            *count += 1;
+            if let Some(example) = prepare(record, region, true, seed, 0, corruption, true, augment)
+            {
+                examples.push(example);
+            }
+        }
+    }
+    examples.sort_by_key(|ex| ex.input.detections.len());
+    (examples, attempted)
+}
+
 fn evaluate(
     root: &Path,
     data: &Path,
@@ -762,32 +806,16 @@ fn evaluate(
     let records = read_data(data)?;
     let selected: Vec<_> = records.iter().filter(|r| r.split == split).collect();
     ensure!(!selected.is_empty(), "empty evaluation split");
-    let augment = Augment::load()?;
-    let mut groups: [Metrics; 3] = std::array::from_fn(|_| Metrics::default());
-    let mut aggregate = Metrics::default();
-    let mut examples = Vec::new();
-    for record in &selected {
-        // Real inputs already carry their actual camera. AD trajectories are
-        // rendered once per reserved camera region, outside the training draws.
-        let regions = if record.input.is_some() { 1 } else { 3 };
-        for (region, group) in groups.iter_mut().enumerate().take(regions) {
-            group.attempted += 1;
-            aggregate.attempted += 1;
-            if let Some(example) = prepare(
-                record,
-                region,
-                true,
-                config.seed,
-                0,
-                corruption,
-                true,
-                &augment,
-            ) {
-                examples.push(example);
-            }
-        }
-    }
-    examples.sort_by_key(|ex| ex.input.detections.len());
+    let (examples, attempted) =
+        evaluation_examples(&selected, config.seed, corruption, &Augment::load()?);
+    let mut groups = attempted.map(|attempted| Metrics {
+        attempted,
+        ..Metrics::default()
+    });
+    let mut aggregate = Metrics {
+        attempted: attempted.into_iter().sum(),
+        ..Metrics::default()
+    };
     for chunk in examples.chunks(batch_size) {
         let decoded = predict(&model, chunk, config.flight, &config.normalization, device);
         let rows: Vec<_> = chunk.iter().zip(&decoded).collect();
@@ -828,6 +856,12 @@ fn main() -> Result<()> {
             checkpoint,
             output,
         } => launch_diagnostic::run(&data, &checkpoint, &output, &device),
+        Operation::AuditMotion {
+            data,
+            baseline,
+            checkpoint,
+            output,
+        } => motion_audit::run(&data, &baseline, &checkpoint, &output, &device),
         Operation::Train(options) => train(options, &device),
         Operation::Infer {
             checkpoint,

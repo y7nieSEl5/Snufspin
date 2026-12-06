@@ -232,6 +232,13 @@ pub struct Batch {
 }
 
 impl Batch {
+    pub fn set_encoded_duration(&mut self, duration_s: f32) {
+        let [count, _] = self.camera.dims();
+        let device = self.camera.device();
+        let feature = Tensor::full([count, 1], duration_s / 2.0, &device);
+        self.camera = self.camera.clone().slice_assign([0..count, 3..4], feature);
+    }
+
     pub fn new(examples: &[Example], device: &Device) -> Self {
         let n = examples.len();
         let tokens = examples

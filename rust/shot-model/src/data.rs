@@ -425,6 +425,7 @@ impl Augment {
     }
 }
 
+#[derive(Clone)]
 pub struct Example {
     pub id: String,
     pub input: ShotInput,
