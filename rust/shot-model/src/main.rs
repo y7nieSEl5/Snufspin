@@ -15,7 +15,7 @@ use data::{
     Augment, Corruption, Example, PreContact, STROKES, ShotInput, Split, prepare, read_data,
 };
 use geometry::{Vec3, norm, sub, turn_direction, turn_point};
-use model::{Batch, Normalization, ShotModel};
+use model::{Batch, FlightObjective, Normalization, ShotModel};
 use motion::{
     FlightKind, NODES, STEPS, decode, sample_node_path, speed_from_nodes, tensor, values,
 };
@@ -83,6 +83,8 @@ struct TrainArgs {
     flight: FlightKind,
     #[arg(long, value_enum, default_value = "joint")]
     mode: Mode,
+    #[arg(long, value_enum, default_value = "current")]
+    flight_objective: FlightObjective,
     #[arg(long, default_value_t = 128)]
     batch_size: usize,
     #[arg(long, default_value_t = 8)]
@@ -104,6 +106,8 @@ struct Checkpoint {
     schema_version: u32,
     flight: FlightKind,
     mode: Mode,
+    #[serde(default)]
+    flight_objective: FlightObjective,
     normalization: Normalization,
     seed: u64,
     steps: usize,
@@ -341,6 +345,7 @@ fn loss_value(
             args.flight,
             norm,
             args.mode == Mode::Joint,
+            args.flight_objective,
         )
         .into_scalar::<f32>()
 }
@@ -457,7 +462,13 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         if input.counts[0] == 0 && (!joint || input.counts[2] + input.counts[3] == 0) {
             return Ok(model);
         }
-        let loss = input.loss(model.forward(&input), args.flight, &norm, joint);
+        let loss = input.loss(
+            model.forward(&input),
+            args.flight,
+            &norm,
+            joint,
+            args.flight_objective,
+        );
         let loss_value = loss.clone().into_scalar::<f32>();
         ensure!(
             loss_value.is_finite(),
@@ -513,6 +524,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         schema_version: 1,
         flight: args.flight,
         mode: args.mode,
+        flight_objective: args.flight_objective,
         normalization: norm,
         seed: args.seed,
         steps,
@@ -625,12 +637,42 @@ fn verify_context(model: &ShotModel, original: &Example, device: &Device) -> Res
     Ok(())
 }
 
+fn error_summary(errors: &mut [f32]) -> Value {
+    errors.sort_by(f32::total_cmp);
+    if errors.is_empty() {
+        return Value::Null;
+    }
+    let q = |p: f64| {
+        let k = p * (errors.len() - 1) as f64;
+        errors[k.floor() as usize] * (1.0 - k.fract() as f32)
+            + errors[k.ceil() as usize] * k.fract() as f32
+    };
+    json!({"count":errors.len(),"p50":q(0.5),"p90":q(0.9)})
+}
+
+#[derive(Default)]
+struct DirectionMetrics {
+    shots: HashSet<String>,
+    paths: Vec<f32>,
+    correct: usize,
+}
+
+impl DirectionMetrics {
+    fn json(&mut self) -> Value {
+        let views = self.paths.len();
+        json!({"shots":self.shots.len(),"views":views,"direction_correct":self.correct,
+            "direction_accuracy":(views>0).then(||self.correct as f32 / views as f32),
+            "path_rmse_m":error_summary(&mut self.paths)})
+    }
+}
+
 #[derive(Default)]
 struct Metrics {
     attempted: usize,
     wrong: usize,
     masked: usize,
     paths: Vec<f32>,
+    directions: [DirectionMetrics; 2],
     speeds: Vec<f32>,
     velocities: Vec<f32>,
     spins: Vec<[f32; 2]>,
@@ -651,7 +693,16 @@ impl Metrics {
             self.wrong += usize::from(example.wrong_track);
             self.masked += example.missing_count;
             if let Some((p, v)) = &example.path {
-                self.paths.push(rmse(&predicted.positions, p));
+                let path_error = rmse(&predicted.positions, p);
+                self.paths.push(path_error);
+                let truth_dx = p[NODES - 1][0] - p[0][0];
+                if truth_dx != 0.0 {
+                    let fitted_dx = predicted.positions[NODES - 1][0] - predicted.positions[0][0];
+                    let direction = &mut self.directions[usize::from(truth_dx < 0.0)];
+                    direction.shots.insert(example.id.clone());
+                    direction.paths.push(path_error);
+                    direction.correct += usize::from(truth_dx * fitted_dx > 0.0);
+                }
                 self.velocities.push(rmse(&predicted.velocities, v));
                 if let Some((a, b)) = example.input.span() {
                     self.speeds.push(
@@ -675,19 +726,6 @@ impl Metrics {
     }
 
     fn json(&mut self) -> Value {
-        let summary = |arr: &mut [f32]| {
-            arr.sort_by(f32::total_cmp);
-            if arr.is_empty() {
-                Value::Null
-            } else {
-                let q = |p: f64| {
-                    let k = p * (arr.len() - 1) as f64;
-                    arr[k.floor() as usize] * (1.0 - k.fract() as f32)
-                        + arr[k.ceil() as usize] * k.fract() as f32
-                };
-                json!({"count":arr.len(),"p50":q(0.5),"p90":q(0.9)})
-            }
-        };
         let recall: Vec<_> = self
             .confusion
             .iter()
@@ -700,8 +738,10 @@ impl Metrics {
         let total: usize = self.confusion.iter().flatten().sum();
         let accurate: usize = self.confusion.iter().enumerate().map(|(i, r)| r[i]).sum();
         json!({"attempted":self.attempted,"wrong_track_examples":self.wrong,"masked_observations":self.masked,
-            "path_rmse_m":summary(&mut self.paths),"average_speed_absolute_error_kmh":summary(&mut self.speeds),
-            "velocity_rmse_m_s":summary(&mut self.velocities),
+            "path_rmse_m":error_summary(&mut self.paths),"average_speed_absolute_error_kmh":error_summary(&mut self.speeds),
+            "velocity_rmse_m_s":error_summary(&mut self.velocities),
+            "direction":{"increasing_x":self.directions[0].json(),"decreasing_x":self.directions[1].json()},
+            "spin_label_views":self.spins.len(),"stroke_label_views":total,
             "spin_mae_rad_s":(!self.spins.is_empty()).then(|| std::array::from_fn::<_,2,_>(|i|
                 self.spins.iter().map(|s| s[i]).sum::<f32>()/self.spins.len() as f32)),
             "stroke_categories":STROKES,"stroke_recall":recall,"stroke_confusion":self.confusion,
@@ -771,7 +811,8 @@ fn evaluate(
         }
     }
     Ok(
-        json!({"flight":config.flight,"mode":config.mode,"split":split,"corruption":corruption,
+        json!({"flight":config.flight,"mode":config.mode,"flight_objective":config.flight_objective,
+              "split":split,"corruption":corruption,
               "underlying_shots":selected.len(),"aggregate":aggregate.json(),
               "left_corner":groups[0].json(),"midpoint":groups[1].json(),"right_corner":groups[2].json()}),
     )

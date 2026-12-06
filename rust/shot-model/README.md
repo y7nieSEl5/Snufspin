@@ -31,6 +31,8 @@ The Python exporter inspects the cached AD labels and makes the split by underly
 
 The loss uses Huber on normalized 3D position, velocity, interval-average speed and signed spin, plus stroke cross-entropy. Each group averages over cases carrying that label. AD tosses supervise stroke only because their release and end events differ from hit-to-bounce flights. Real stroke-only examples can be supplied in the same JSONL through the `input` and `stroke` fields, with no trajectory or spin label. The `input` object carries `duration_s`, pinhole camera parameters, outgoing `detections`, optional `pre_contact` cues and optional `score_frames`. Use the saved `verification-input.json` as the schema example.
 
+Train with `--flight-objective start-displacement` to add 0.1 times the launch-position distance and 0.1 times the signed displacement-vector error, both in meters. These terms use the first and last target timestamps and only apply to labeled flights. The `current` objective reproduces older training runs. Validation reports path RMSE and direction accuracy for increasing and decreasing court X alongside the joint head metrics.
+
 For existing WASB caches, the Python adapter verifies the sidecars match and exports measured points strictly between the contact and bounce frames. It undistorts pixels when the calibration includes distortion. The encoder rotates views from the opposite court end into its training convention, then restores the input court coordinates on output. The Rust inference output contains `metric_track.method` and frame-indexed `metric_track.samples` with court-space XYZ, as used by the existing stereo scorer.
 
 ~~~sh

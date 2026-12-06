@@ -8,6 +8,7 @@ use burn::{
     prelude::*,
     tensor::activation::{gelu, log_softmax},
 };
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -17,6 +18,14 @@ use crate::{
 };
 
 const WIDTH: usize = 96;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum FlightObjective {
+    #[default]
+    Current,
+    StartDisplacement,
+}
 
 #[derive(Module, Debug)]
 pub struct ShotModel {
@@ -323,6 +332,7 @@ impl Batch {
         flight: Tensor<2>,
         kind: FlightKind,
         normalization: &Normalization,
+        objective: FlightObjective,
     ) -> Tensor<1> {
         let device = self.durations.device();
         let n = self.durations.dims()[0];
@@ -344,12 +354,25 @@ impl Batch {
                     self.counts[0],
                 );
             if self.counts[1] > 0 {
-                let speed = speeds(path, self.speed_weights.clone(), self.speed_span.clone());
+                let speed = speeds(
+                    path.clone(),
+                    self.speed_weights.clone(),
+                    self.speed_span.clone(),
+                );
                 total = total
                     + masked(
                         huber((speed - self.speed_target.clone()) / normalization.speed_scale),
                         self.speed_mask.clone(),
                         self.counts[1],
+                    );
+            }
+            if objective == FlightObjective::StartDisplacement {
+                let (start, displacement) = endpoint_errors(&path, &self.positions);
+                total = total
+                    + masked(
+                        start * 0.1 + displacement * 0.1,
+                        self.flight_mask.clone(),
+                        self.counts[0],
                     );
             }
         }
@@ -362,8 +385,9 @@ impl Batch {
         kind: FlightKind,
         normalization: &Normalization,
         joint: bool,
+        objective: FlightObjective,
     ) -> Tensor<1> {
-        let mut total = self.flight_loss(prediction.flight, kind, normalization);
+        let mut total = self.flight_loss(prediction.flight, kind, normalization, objective);
         if joint && self.counts[2] > 0 {
             let scale = tensor(
                 normalization.spin_scale.to_vec(),
@@ -390,6 +414,27 @@ impl Batch {
     }
 }
 
+fn endpoint_errors(path: &Tensor<3>, target: &Tensor<3>) -> (Tensor<2>, Tensor<2>) {
+    let last = path.dims()[1] - 1;
+    let start = path.clone().narrow(1, 0, 1);
+    let truth_start = target.clone().narrow(1, 0, 1);
+    let displacement = path.clone().narrow(1, last, 1) - start.clone();
+    let truth_displacement = target.clone().narrow(1, last, 1) - truth_start.clone();
+    let distance = |error: Tensor<3>| {
+        let squared = error.square().sum_dim(2).squeeze_dim::<2>(2);
+        // The Euclidean norm is exact, with a zero subgradient at coincident endpoints.
+        let zero = squared.clone().equal_elem(0.0);
+        squared
+            .mask_fill(zero.clone(), 1.0)
+            .sqrt()
+            .mask_fill(zero, 0.0)
+    };
+    (
+        distance(start - truth_start),
+        distance(displacement - truth_displacement),
+    )
+}
+
 fn huber<const D: usize>(error: Tensor<D>) -> Tensor<D> {
     let magnitude = error.abs();
     let quadratic = magnitude.clone().clamp_max(1.0);
@@ -398,4 +443,33 @@ fn huber<const D: usize>(error: Tensor<D>) -> Tensor<D> {
 
 fn masked(loss: Tensor<2>, mask: Tensor<2>, count: usize) -> Tensor<1> {
     (loss * mask).sum() / count as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::motion::values;
+
+    #[test]
+    fn endpoint_errors_keep_direction_and_backpropagate_at_zero() {
+        let device = Device::cuda(0).autodiff();
+        let target = tensor(
+            vec![0., 0., 0., 3., 4., 0., 0., 0., 0., 3., 4., 0.],
+            [2, 2, 3],
+            &device,
+        );
+        let path = tensor(
+            vec![0., 0., 2., -3., -4., 2., 0., 0., 0., 3., 4., 0.],
+            [2, 2, 3],
+            &device,
+        )
+        .require_grad();
+        let (start, displacement) = endpoint_errors(&path, &target);
+        assert_eq!(values(start.clone()), vec![2., 0.]);
+        assert_eq!(values(displacement.clone()), vec![10., 0.]);
+        let backward = (start.sum() + displacement.sum()).backward();
+        let gradient = values(path.grad(&backward).unwrap());
+        assert!(gradient.iter().all(|value| value.is_finite()));
+        assert_eq!(gradient[6..], [0.; 6]);
+    }
 }

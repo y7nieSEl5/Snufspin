@@ -13,7 +13,7 @@ use crate::{
     Checkpoint,
     data::{Augment, Corruption, Example, ShotRecord, Split, prepare, read_data},
     geometry::{Vec3, dot, norm, sub},
-    model::{Batch, Normalization, ShotModel},
+    model::{Batch, FlightObjective, Normalization, ShotModel},
     motion::{FlightKind, NODES, decode, sample_node_path, tensor, values},
     read_json, write_json,
 };
@@ -219,7 +219,12 @@ fn direct(example: &Example, normalization: &Normalization, device: &Device) -> 
         let mut best = (f32::INFINITY, 0, Vec::new());
         let mut initial_loss = 0.0;
         for step in 0..=DIRECT_STEPS {
-            let objective = training.flight_loss(model.parameters.val(), KIND, normalization);
+            let objective = training.flight_loss(
+                model.parameters.val(),
+                KIND,
+                normalization,
+                FlightObjective::Current,
+            );
             let loss = objective.clone().into_scalar::<f32>();
             ensure!(loss.is_finite(), "nonfinite direct objective");
             if step == 0 {
@@ -285,7 +290,7 @@ fn encoder(
         if [0, 40, 320, 800, 1600, ENCODER_STEPS].contains(&step) {
             let launch = model.valid().forward(&evaluation).flight;
             let loss = evaluation
-                .flight_loss(launch.clone(), KIND, norm)
+                .flight_loss(launch.clone(), KIND, norm, FlightObjective::Current)
                 .into_scalar::<f32>();
             let shots = measure(examples, &evaluation, launch, norm)?;
             let correct = shots.iter().filter(|shot| shot.direction_correct).count();
@@ -299,7 +304,7 @@ fn encoder(
             break;
         }
         let launch = model.forward(&training).flight;
-        let objective = training.flight_loss(launch, KIND, norm);
+        let objective = training.flight_loss(launch, KIND, norm, FlightObjective::Current);
         ensure!(
             objective.clone().into_scalar::<f32>().is_finite(),
             "nonfinite encoder loss"
