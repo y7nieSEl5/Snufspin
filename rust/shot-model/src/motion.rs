@@ -7,7 +7,7 @@ use crate::geometry::{Vec3, add, norm, scale, sub};
 pub const STEPS: usize = 48;
 pub const NODES: usize = STEPS + 1;
 pub const DRAG: f32 = 0.044_888_824;
-const GRAVITY: f32 = -9.80665;
+pub const GRAVITY: f32 = -9.80665;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]

@@ -187,3 +187,36 @@ B improved median X error on oblique views by 0.10 m and increased median speed 
 On the first joint update, the position-gradient L2 norms into predicted depths were 0.01941, 0.07304 and 0.01808 for A, B and C. The corresponding counts of parameter gradient tensors above AdamW's unit clipping threshold were 9, 14 and 9. The counts varied later in training. The trace records all per-update losses and the sampled pre-clip and per-term depth gradient norms.
 
 Checkpoints, calibration, fingerprints and metric traces are on sc4 in `~/Projects/snufspin-position.lAv2uS/runs/current/`. The [crate commands](../../rust/shot-model/README.md#position-loss-comparison) reproduce the comparison.
+
+## Larger AD export and vertical acceleration
+
+The larger export sampled 960 block-aligned one-MiB ranges from pinned AD-Trajectories revision `6a37683d67e812cf50803c13e210a21a7bd024c5` on sc4. Its proxy fetched 640 new ranges and the remaining 320 came from the verified cache. The sampler recovered 5,550 complete trajectories. The exporter preserved the original 780 records and their splits byte for byte, then added 5,539 unique records and split the additions by stroke. The resulting 6,319 records include 4,419 train, 950 validation and 950 test shots. Of those, 3,575 train and 769 shots in each holdout have metric flight supervision. [AD-Trajectories dataset card](https://huggingface.co/datasets/XSpaceCoderX/AD-Trajectories)
+
+Both continuations used meter Huber, the same 280-update geometry warmup and saved AdamW moments, and seed 731. The first joint epoch's 35 training batches fixed the meter-Huber coefficient at 0.26971683. Their first training-mode predictions and all 560 joint batch fingerprints matched. The physical arm adds a Huber penalty on the fitted spline's vertical acceleration minus its gravity-and-drag prediction. It samples two interior times in each of the three knot intervals, normalizes by gravity, and weights the result by 0.05. The prior sends gradients through the depth predictions and shared encoder alongside the labeled stroke and spin objectives.
+
+The clean oblique test had 2,307 metric views and 2,742 stroke-labeled views. Both larger-data arms resolved 2,235 metric tracks under the support gate. Path, depth and speed errors are medians over the common observed interval before the gate. Depth change is the error in the change between the first and last known-clean detections. Spin errors are median absolute errors on spin-labeled views.
+
+| Clean oblique test | Depth error, m | Depth change error, m | Path RMSE, m | Speed error, km/h | Topspin / sidespin error, rad/s | Stroke accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original C | 1.634 | 2.67 | 1.77 | 5.66 | 108.3 / 28.0 | 75.13% |
+| Larger C | 1.051 | 2.07 | 1.20 | 3.35 | 79.1 / 28.1 | 82.02% |
+| Larger C with acceleration | 1.045 | 1.95 | 1.17 | 3.46 | 72.8 / 28.2 | 81.66% |
+
+Relative to the matched larger C, the acceleration term improved median depth change by 0.12 m and reduced topspin error by 6.4 rad/s on the clean oblique test. Sidespin and stroke scores stayed close. Signed speed error moved from −0.98 to −0.15 km/h while absolute speed error rose from 3.35 to 3.46 km/h. Median vertical acceleration residual RMSE was 3.22 m/s² for larger C and 3.23 m/s² with the prior. The median weighted acceleration loss during training was 0.00667. Its first-batch gradient L2 norm into predicted depths was 0.000109, compared with 0.00125 for position and 0.00357 for speed.
+
+| Test cameras | Original C path / speed | Larger C path / speed | With acceleration path / speed |
+| --- | ---: | ---: | ---: |
+| Clean behind baseline | 1.90 m / 6.79 km/h | 1.27 m / 3.71 km/h | 1.17 m / 4.22 km/h |
+| Oblique with wrong tracks | 1.80 m / 5.67 km/h | 1.36 m / 3.82 km/h | 1.34 m / 3.91 km/h |
+
+The original C ran 80 warmup and 240 joint updates, so its comparison to the larger runs combines more data and more updates. The two larger arms isolate the acceleration term for one seed on synthetic held-out shots.
+
+The export and checkpoints are on sc4 in `~/Projects/snufspin-physical.k31SCi/`. The sample manifest SHA-256 is `67679b6658a12681a0a802e96924aaffaf23821923fc9aa788d0f3af558a7764`. The JSONL SHA-256 is `b12d48efcdbcea4467f173aef09231e26e3f59430729550acb9c37de72484db3`.
+
+```sh
+python -m benchmarks.trajectory.sample_ad data/ad-range-960 --chunks 960 --workers 8
+python -m benchmarks.trajectory.export_shot_model data/shots.jsonl data/decoder-fixture.json \
+  data/ad-range-960/sample.txt --base-export PATH_TO_PILOT_SHOTS
+```
+
+Use the [position comparison commands](../../rust/shot-model/README.md#position-loss-comparison) with 8 warmup epochs, 24 total epochs, and the recalibrated meter-Huber coefficient in both continuations. Enable `--acceleration-loss-weight 0.05` on the physical arm.

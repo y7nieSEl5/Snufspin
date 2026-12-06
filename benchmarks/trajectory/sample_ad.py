@@ -52,7 +52,8 @@ def read_range(cache, start):
         payload = Path(temporary) / "payload"
         headers = Path(temporary) / "headers"
         subprocess.run([
-            "curl", "--fail", "--silent", "--show-error", "--location", "--retry", "2",
+            "curl", "--fail", "--silent", "--show-error", "--location",
+            "--retry", "4", "--retry-all-errors",
             "--max-time", "60", "--range", f"{start}-{last}", "--max-filesize", str(CHUNK),
             "--dump-header", str(headers), "--output", str(payload), f"{URL}?sample_range={start}",
         ], check=True)

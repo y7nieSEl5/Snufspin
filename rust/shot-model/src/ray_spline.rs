@@ -6,7 +6,7 @@ use crate::{
     data::{Detection, Example, RayTruth, ScoreFrame, ShotInput},
     geometry::{Camera, Vec3, norm, sub},
     model::{Batch, Normalization},
-    motion::{FlightKind, SPLINE_KNOTS, spline_basis, tensor, values},
+    motion::{DRAG, FlightKind, GRAVITY, SPLINE_KNOTS, spline_basis, tensor, values},
 };
 
 pub const CONTROLS: usize = 6;
@@ -36,6 +36,8 @@ impl Default for Settings {
 
 pub type Span = (f32, f32);
 pub type Controls = [Vec3; CONTROLS];
+type BasisRow = [f32; CONTROLS];
+const PHYSICS_SAMPLES: usize = 6;
 
 pub struct Evidence {
     pub span: Span,
@@ -92,6 +94,13 @@ pub fn sample(control: &Controls, time: f32, (start, end): Span) -> (Vec3, Vec3)
     (apply(basis), apply(derivative.map(|d| d / span)))
 }
 
+fn acceleration_controls(p: [f64; CONTROLS]) -> [f64; 4] {
+    let v: [f64; 5] = std::array::from_fn(|j| {
+        3. * (p[j + 1] - p[j]) / (SPLINE_KNOTS[j + 4] - SPLINE_KNOTS[j + 1])
+    });
+    std::array::from_fn(|j| 2. * (v[j + 1] - v[j]) / (SPLINE_KNOTS[j + 4] - SPLINE_KNOTS[j + 2]))
+}
+
 /// A row for each knot interval, where the cubic spline has constant jerk.
 fn jerk_rows() -> [[f32; CONTROLS]; 3] {
     std::array::from_fn(|span| {
@@ -99,13 +108,48 @@ fn jerk_rows() -> [[f32; CONTROLS]; 3] {
         std::array::from_fn(|i| {
             let mut p = [0.; CONTROLS];
             p[i] = 1.;
-            let v: [f64; 5] = std::array::from_fn(|j| {
-                3. * (p[j + 1] - p[j]) / (SPLINE_KNOTS[j + 4] - SPLINE_KNOTS[j + 1])
-            });
-            let a = |j: usize| 2. * (v[j + 1] - v[j]) / (SPLINE_KNOTS[j + 4] - SPLINE_KNOTS[j + 2]);
-            ((a(span + 1) - a(span)) / width.sqrt()) as f32
+            let a = acceleration_controls(p);
+            ((a[span + 1] - a[span]) / width.sqrt()) as f32
         })
     })
+}
+
+/// First and second derivative rows in normalized time at two interior points per knot interval.
+fn physics_rows() -> [(BasisRow, BasisRow); PHYSICS_SAMPLES] {
+    let acceleration: [[f64; 4]; CONTROLS] = std::array::from_fn(|control| {
+        let mut p = [0.; CONTROLS];
+        p[control] = 1.;
+        acceleration_controls(p)
+    });
+    std::array::from_fn(|row| {
+        let interval = row / 2;
+        let fraction = [0.211_324_865_4, 0.788_675_134_6][row % 2];
+        let start = SPLINE_KNOTS[interval + 3];
+        let width = SPLINE_KNOTS[interval + 4] - start;
+        let (_, velocity) = spline_basis((start + fraction * width) as f32);
+        let acceleration = acceleration
+            .map(|a| ((1. - fraction) * a[interval] + fraction * a[interval + 1]) as f32);
+        (velocity, acceleration)
+    })
+}
+
+pub fn vertical_acceleration_rmse(control: &Controls, (start, end): Span) -> f32 {
+    let duration = end - start;
+    let errors = physics_rows().map(|(velocity, acceleration)| {
+        let centered = |i: usize, axis: usize| control[i][axis] - control[0][axis];
+        let v = std::array::from_fn(|axis| {
+            (0..CONTROLS)
+                .map(|i| velocity[i] * centered(i, axis))
+                .sum::<f32>()
+                / duration
+        });
+        let a_z = (0..CONTROLS)
+            .map(|i| acceleration[i] * centered(i, 2))
+            .sum::<f32>()
+            / duration.powi(2);
+        (a_z - GRAVITY + DRAG * norm(v) * v[2]).powi(2)
+    });
+    (errors.iter().sum::<f32>() / PHYSICS_SAMPLES as f32).sqrt()
 }
 
 pub struct FitGrid {
@@ -202,6 +246,29 @@ impl FitGrid {
             controls = fit(weights.clone() * robust_weight);
         }
         controls + origin
+    }
+
+    pub fn vertical_acceleration_residual(&self, controls: Tensor<3>) -> Tensor<2> {
+        let device = controls.device();
+        let batch = controls.dims()[0];
+        let rows = physics_rows();
+        let basis = |rows: [BasisRow; PHYSICS_SAMPLES]| {
+            tensor(
+                rows.into_iter().flatten().collect(),
+                [1, PHYSICS_SAMPLES, CONTROLS],
+                &device,
+            )
+        };
+        // Both derivatives annihilate constant translations.
+        let centered = controls.clone() - controls.narrow(1, 0, 1);
+        let velocity =
+            basis(rows.map(|(velocity, _)| velocity)).matmul(centered.clone()) / self.span.clone();
+        let a_z = basis(rows.map(|(_, acceleration)| acceleration))
+            .matmul(centered.narrow(2, 2, 1))
+            / self.span.clone().square();
+        let v_z = velocity.clone().narrow(2, 2, 1);
+        let speed = (velocity.square().sum_dim(2) + 1.0e-12).sqrt();
+        (a_z - GRAVITY + v_z * speed * DRAG).reshape([batch, PHYSICS_SAMPLES])
     }
 }
 
@@ -375,7 +442,8 @@ pub fn verify(path: &std::path::Path, device: &Device) -> Result<()> {
         );
     }
     verify_large_gap(device)?;
-    verify_batched_gradients(device)
+    verify_batched_gradients(device, 0.)?;
+    verify_batched_gradients(device, 0.05)
 }
 
 fn verify_large_gap(device: &Device) -> Result<()> {
@@ -517,7 +585,7 @@ fn batched_examples() -> Vec<Example> {
         .collect()
 }
 
-fn verify_batched_gradients(device: &Device) -> Result<()> {
+fn verify_batched_gradients(device: &Device, acceleration_loss_weight: f32) -> Result<()> {
     let examples = batched_examples();
     let count = examples.len();
     let tokens = examples
@@ -569,6 +637,7 @@ fn verify_batched_gradients(device: &Device) -> Result<()> {
             &normalization,
             settings,
             Default::default(),
+            acceleration_loss_weight,
             None,
         );
         let value = loss.clone().into_scalar::<f32>();
@@ -615,8 +684,13 @@ fn verify_batched_gradients(device: &Device) -> Result<()> {
             &normalization,
             settings,
             Default::default(),
+            acceleration_loss_weight,
         );
-        values(terms.position_loss + terms.displacement_loss + terms.speed_loss)
+        let total = terms.position_loss + terms.displacement_loss + terms.speed_loss;
+        values(match terms.acceleration_loss {
+            Some(acceleration) => total + acceleration,
+            None => total,
+        })
     };
     let sums = row_losses(depths.clone(), confidence.clone());
     let mean = sums.iter().zip(&mask).map(|(l, m)| l * m).sum::<f32>() / eligible as f32;
@@ -666,7 +740,7 @@ fn verify_batched_gradients(device: &Device) -> Result<()> {
         }
     }
     println!(
-        "Batch {count}: {eligible} curve rows, {} masked rows, deterministic loss and gradients",
+        "Batch {count}: {eligible} curve rows, {} masked rows, deterministic loss and gradients at acceleration weight {acceleration_loss_weight}",
         count - eligible
     );
     println!(
@@ -678,13 +752,62 @@ fn verify_batched_gradients(device: &Device) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Settings, support};
+    use super::*;
     use crate::{
         data::{Detection, ShotInput},
         geometry::camera_pair,
     };
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
+
+    #[test]
+    fn physical_residual_uses_metric_time_and_quadratic_drag() {
+        let device = Device::cuda(0);
+        let spans = [(0., 0.75), (2., 3.5)];
+        let controls: [Controls; 2] = spans.map(|(start, end)| {
+            let duration = f64::from(end - start);
+            std::array::from_fn(|i| {
+                let [a, b, c] = [
+                    SPLINE_KNOTS[i + 1],
+                    SPLINE_KNOTS[i + 2],
+                    SPLINE_KNOTS[i + 3],
+                ];
+                let time = duration * (a + b + c) / 3.;
+                let time_square = duration.powi(2) * (a * b + a * c + b * c) / 3.;
+                [
+                    8. + (3. * time) as f32,
+                    -12. + (4. * time) as f32,
+                    2. + (2. * time + 0.5 * f64::from(GRAVITY) * time_square) as f32,
+                ]
+            })
+        });
+        let fit = FitGrid::from_times(
+            spans.map(|_| std::iter::empty()),
+            &spans.map(Some),
+            1,
+            &device,
+        );
+        let residual = values(fit.vertical_acceleration_residual(tensor(
+            controls.into_iter().flatten().flatten().collect(),
+            [2, CONTROLS, 3],
+            &device,
+        )));
+        for ((start, end), (control, row)) in spans
+            .into_iter()
+            .zip(controls.iter().zip(residual.chunks_exact(PHYSICS_SAMPLES)))
+        {
+            for (i, &error) in row.iter().enumerate() {
+                let sign = if i % 2 == 0 { -1. } else { 1. };
+                let fraction = (1. + sign / 3_f32.sqrt()) / 2.;
+                let t = (end - start) * ((i / 2) as f32 + fraction) / 3.;
+                let vz = 2. + GRAVITY * t;
+                let expected = DRAG * (25. + vz * vz).sqrt() * vz;
+                assert!((error - expected).abs() < 3e-4, "{error} versus {expected}");
+            }
+            let rmse = (row.iter().map(|x| x * x).sum::<f32>() / PHYSICS_SAMPLES as f32).sqrt();
+            assert!((vertical_acceleration_rmse(control, (start, end)) - rmse).abs() < 3e-4);
+        }
+    }
 
     #[test]
     fn support_trims_untrusted_ends_and_rejects_a_long_internal_gap() {

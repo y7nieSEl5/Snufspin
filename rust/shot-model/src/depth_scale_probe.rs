@@ -81,6 +81,7 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
                 &config.normalization,
                 settings,
                 config.position,
+                config.acceleration_loss_weight,
             );
             cases.push((
                 factor,
@@ -88,6 +89,7 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
                 values(terms.displacement_loss),
                 values(terms.speed_loss),
                 values(terms.displacement),
+                terms.acceleration_loss.map(values),
             ));
         }
         for (i, example) in examples.iter().enumerate().filter(|(i, _)| valid[*i] > 0.) {
@@ -107,7 +109,7 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
             });
             let losses = cases
                 .iter()
-                .map(|(factor, position, displacement, speed, _)| {
+                .map(|(factor, position, displacement, speed, _, acceleration)| {
                     ensure!(
                         position[i].is_finite()
                             && displacement[i].is_finite()
@@ -115,12 +117,17 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
                         "nonfinite flight loss on {}",
                         example.id
                     );
-                    Ok(json!({
+                    let mut row = json!({
                         "depth_change_scale":factor,
                         "position":position[i],
                         "displacement":displacement[i],
                         "speed":speed[i],
-                    }))
+                    });
+                    if let Some(acceleration) = acceleration {
+                        ensure!(acceleration[i].is_finite(), "nonfinite acceleration loss");
+                        row["vertical_acceleration"] = json!(acceleration[i]);
+                    }
+                    Ok(row)
                 })
                 .collect::<Result<Vec<_>>>()?;
             rows.push(json!({
@@ -137,6 +144,7 @@ pub fn evaluate(snapshots: &[Snapshot], config: &Checkpoint, device: &Device) ->
         "checkpoint_steps":config.steps,
         "depth_motion_loss":config.depth_motion_loss,
         "position_objective":config.position,
+        "acceleration_loss_weight":config.acceleration_loss_weight,
         "views":rows,
     }))
 }

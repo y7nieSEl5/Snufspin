@@ -24,7 +24,7 @@ use crate::{
     },
     motion::{FlightKind, values},
     optimize_with_gradients, ray_inference, read_json, training_epoch, training_examples,
-    write_json,
+    validate_acceleration_weight, write_json,
 };
 
 const MEASURE_AT: &[usize] = &[1, 2, 5, 10, 25, 50, 100, 240, 480, 720];
@@ -40,6 +40,9 @@ pub struct ContinueArgs {
     epochs: usize,
     #[arg(long)]
     depth_motion_loss: bool,
+    /// Override the joint-training weight for the vertical gravity and drag residual.
+    #[arg(long)]
+    acceleration_loss_weight: Option<f32>,
     #[command(flatten)]
     position: PositionOptions,
     /// Require identical first training-mode predictions to a completed control arm.
@@ -185,6 +188,7 @@ fn warmup_config(root: &Path, epochs: usize) -> Result<Checkpoint> {
         "warmup epoch count differs from the checkpoint"
     );
     config.position.validate()?;
+    validate_acceleration_weight(config.acceleration_loss_weight, config.flight)?;
     Ok(config)
 }
 
@@ -215,6 +219,7 @@ fn depth_norm(
         &config.normalization,
         config.ray_spline.unwrap(),
         position,
+        config.acceleration_loss_weight,
         term,
     ) else {
         return Ok(None);
@@ -363,6 +368,10 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
     let mut config = warmup_config(&args.warmup, args.warmup_epochs)?;
     config.position = args.position.apply(config.position)?;
     config.depth_motion_loss = args.depth_motion_loss;
+    if let Some(weight) = args.acceleration_loss_weight {
+        validate_acceleration_weight(weight, config.flight)?;
+        config.acceleration_loss_weight = weight;
+    }
     let settings = config
         .ray_spline
         .ok_or_else(|| anyhow::anyhow!("warmup has no spline settings"))?;
@@ -462,6 +471,7 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
                     settings,
                     warmup: false,
                     depth_motion_loss: args.depth_motion_loss,
+                    acceleration_loss_weight: config.acceleration_loss_weight,
                 }),
                 args.log_loss_gradients.then_some(&mut loss_terms),
             );
@@ -514,8 +524,14 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
                         DepthTerm::Position,
                         DepthTerm::Displacement,
                         DepthTerm::Speed,
+                        DepthTerm::Acceleration,
                     ] {
                         if matches!(term, DepthTerm::Motion) && !config.depth_motion_loss {
+                            continue;
+                        }
+                        if matches!(term, DepthTerm::Acceleration)
+                            && config.acceleration_loss_weight == 0.
+                        {
                             continue;
                         }
                         if let Some(norm) = depth_norm(
@@ -545,6 +561,7 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
                 &loss_trace_path,
                 &json!({
                     "position_objective":config.position,
+                    "acceleration_loss_weight":config.acceleration_loss_weight,
                     "updates":loss_trace,
                 }),
             )?;

@@ -14,7 +14,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     data::{CONTEXT_WIDTH, Example, STROKES, ShotRecord, TIME_WIDTH, time_features},
     geometry::{Vec3, mirror_direction, mirror_point, norm, sub, turn_direction, turn_point},
-    motion::{FlightKind, NODES, STEPS, decode, speed_from_nodes, speed_weights, speeds, tensor},
+    motion::{
+        FlightKind, GRAVITY, NODES, STEPS, decode, speed_from_nodes, speed_weights, speeds, tensor,
+    },
     ray_features,
     ray_spline::{CONTROLS, FitGrid, MIN_SPAN_S, Settings, basis_at, evaluate_basis},
 };
@@ -27,6 +29,7 @@ pub struct RayTraining {
     pub settings: Settings,
     pub warmup: bool,
     pub depth_motion_loss: bool,
+    pub acceleration_loss_weight: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
@@ -640,6 +643,7 @@ impl Batch {
                 settings,
                 warmup,
                 depth_motion_loss,
+                acceleration_loss_weight,
             } = spline.expect("ray-spline training settings");
             let data = self.ray.as_ref().unwrap();
             let (depth, confidence) = data.detection_terms(&ray);
@@ -667,6 +671,7 @@ impl Batch {
                         normalization,
                         settings,
                         position,
+                        acceleration_loss_weight,
                         terms.as_deref_mut(),
                     )
             }
@@ -713,17 +718,21 @@ impl Batch {
         normalization: &Normalization,
         settings: Settings,
         position: PositionObjective,
+        acceleration_loss_weight: f32,
     ) -> CurveTerms {
         let data = self.ray.as_ref().unwrap();
         let controls = data
             .fit
             .solve(self.ray_candidates(depth), confidence, settings.jerk);
+        let acceleration_loss = (acceleration_loss_weight > 0.)
+            .then(|| data.acceleration_term(controls.clone(), acceleration_loss_weight));
         let (position_loss, displacement_error, speed_error, displacement) =
             data.curve_inputs(controls, normalization, position, true);
         CurveTerms {
             position_loss,
             displacement_loss: displacement_error * 0.1,
             speed_loss: huber(speed_error),
+            acceleration_loss,
             displacement: displacement.unwrap(),
         }
     }
@@ -735,13 +744,20 @@ impl Batch {
         normalization: &Normalization,
         settings: Settings,
         position: PositionObjective,
+        acceleration_loss_weight: f32,
         terms: Option<&mut LossTerms>,
     ) -> Tensor<1> {
         let data = self.ray.as_ref().unwrap();
         let controls = data
             .fit
             .solve(self.ray_candidates(depth), confidence, settings.jerk);
-        data.curve_loss(controls, normalization, position, terms)
+        data.curve_loss(
+            controls,
+            normalization,
+            position,
+            acceleration_loss_weight,
+            terms,
+        )
     }
 
     pub fn depth_gradient_term(
@@ -751,6 +767,7 @@ impl Batch {
         normalization: &Normalization,
         settings: Settings,
         position: PositionObjective,
+        acceleration_loss_weight: f32,
         term: DepthTerm,
     ) -> Option<Tensor<1>> {
         let data = self.ray.as_ref().unwrap();
@@ -767,6 +784,14 @@ impl Batch {
                 let path = evaluate_basis(&data.frame_basis, controls) + data.origins.clone();
                 data.mean_curve_term(data.position_term(path, normalization, position))
             }
+            DepthTerm::Acceleration => {
+                let controls = data.fit.solve(
+                    self.ray_candidates(depth),
+                    confidence.clone(),
+                    settings.jerk,
+                );
+                data.mean_curve_term(data.acceleration_term(controls, acceleration_loss_weight))
+            }
             DepthTerm::Displacement | DepthTerm::Speed => {
                 let terms = self.probe_curve_terms(
                     depth,
@@ -774,6 +799,7 @@ impl Batch {
                     normalization,
                     settings,
                     position,
+                    0.,
                 );
                 data.mean_curve_term(match term {
                     DepthTerm::Displacement => terms.displacement_loss,
@@ -804,6 +830,7 @@ pub enum DepthTerm {
     Position,
     Displacement,
     Speed,
+    Acceleration,
 }
 
 impl DepthTerm {
@@ -814,6 +841,7 @@ impl DepthTerm {
             Self::Position => "position",
             Self::Displacement => "displacement",
             Self::Speed => "speed",
+            Self::Acceleration => "vertical_acceleration",
         }
     }
 }
@@ -822,6 +850,7 @@ pub struct CurveTerms {
     pub position_loss: Tensor<2>,
     pub displacement_loss: Tensor<2>,
     pub speed_loss: Tensor<2>,
+    pub acceleration_loss: Option<Tensor<2>>,
     pub displacement: Tensor<2>,
 }
 
@@ -985,8 +1014,11 @@ impl RayBatch {
         controls: Tensor<3>,
         normalization: &Normalization,
         position: PositionObjective,
+        acceleration_loss_weight: f32,
         mut terms: Option<&mut LossTerms>,
     ) -> Tensor<1> {
+        let acceleration = (acceleration_loss_weight > 0.)
+            .then(|| self.acceleration_term(controls.clone(), acceleration_loss_weight));
         let (position_loss, displacement_error, speed_error, _) =
             self.curve_inputs(controls, normalization, position, false);
         let displacement_loss = displacement_error * 0.1;
@@ -1000,7 +1032,19 @@ impl RayBatch {
                 terms.push((term.name(), self.mean_curve_term(loss.clone().detach())));
             }
         }
-        self.mean_curve_term(position_loss + displacement_loss + speed_loss)
+        let flight = self.mean_curve_term(position_loss + displacement_loss + speed_loss);
+        if let Some(acceleration) = acceleration {
+            let acceleration = self.mean_curve_term(acceleration);
+            record(&mut terms, DepthTerm::Acceleration.name(), &acceleration);
+            flight + acceleration
+        } else {
+            flight
+        }
+    }
+
+    fn acceleration_term(&self, controls: Tensor<3>, weight: f32) -> Tensor<2> {
+        let residual = self.fit.vertical_acceleration_residual(controls);
+        huber(residual / GRAVITY.abs()).mean_dim(1) * weight
     }
 
     fn position_term(

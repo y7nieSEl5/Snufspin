@@ -11,7 +11,10 @@ use crate::{
     geometry::{Vec3, norm, sub, turn_point},
     model::{Batch, Normalization, ShotModel},
     motion::{FlightKind, sample_node_path, tensor, values},
-    ray_spline::{CONTROLS, Controls, FitGrid, Settings, Span, reliable_evidence, sample, support},
+    ray_spline::{
+        CONTROLS, Controls, FitGrid, Settings, Span, reliable_evidence, sample, support,
+        vertical_acceleration_rmse,
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -216,6 +219,7 @@ struct CurveScores {
     velocity: Vec<f32>,
     speed: Vec<f32>,
     signed_speed: Vec<f32>,
+    vertical_acceleration: Vec<f32>,
     lob: Vec<f32>,
     serve: Vec<f32>,
     direction: [[usize; 2]; 2],
@@ -223,7 +227,12 @@ struct CurveScores {
 
 impl CurveScores {
     fn add(&mut self, example: &Example, curve: Curve) -> bool {
-        self.add_samples(example, curve.span, |time| curve.at(time))
+        if !self.add_samples(example, curve.span, |time| curve.at(time)) {
+            return false;
+        }
+        self.vertical_acceleration
+            .push(vertical_acceleration_rmse(&curve.controls, curve.span));
+        true
     }
 
     fn add_samples(
@@ -314,6 +323,7 @@ impl CurveScores {
             "velocity_rmse_m_s":error_summary(&mut self.velocity),
             "average_speed_absolute_error_kmh":error_summary(&mut self.speed),
             "average_speed_signed_error_kmh":error_summary(&mut self.signed_speed),
+            "vertical_acceleration_residual_rmse_m_s2":error_summary(&mut self.vertical_acceleration),
             "lob_path_rmse_m":error_summary(&mut self.lob),
             "serve_path_rmse_m":error_summary(&mut self.serve),
             "direction":{"increasing_x":{"views":self.direction[0][0],"correct":self.direction[0][1]},

@@ -107,3 +107,9 @@ weight=$(python -c 'import json; print(json.load(open("runs/position-calibration
 ~~~
 
 `joint-loss-terms.json` records the weighted loss terms each update. At updates 1–5 and the scheduled metric updates it also records the norm of each depth-dependent term's gradient into the predicted depths, plus the optimizer gradients before clipping. The optimizer clips each parameter tensor at L2 norm 1. Evaluation includes per-axis path RMSE.
+
+### Vertical acceleration loss
+
+`--acceleration-loss-weight` is available on `train` and `continue-depth-motion`. It is saved in the checkpoint and defaults to zero, including when reading older checkpoints. Start a joint comparison from the same warmup and add `--acceleration-loss-weight 0.05` to one arm.
+
+The term uses the fitted spline's analytic derivatives in seconds. At two interior points per knot interval it penalizes `(a_z + 9.80665 + 0.044888824 * |v| * v_z) / 9.80665` with Huber loss. The six samples have equal weight within a view, and each eligible curve has equal weight in a batch. The term applies during joint curve training and sends gradients through the fitted curve into the depth predictions. It models vertical gravity and drag as a soft prior for flights that can also have spin-induced lift. Evaluation reports the unnormalized residual RMSE in m/s².

@@ -148,6 +148,9 @@ struct TrainArgs {
     /// Add the centered-depth Huber term during ray-spline curve training.
     #[arg(long)]
     depth_motion_loss: bool,
+    /// Joint-training weight for the ray-spline vertical gravity and drag residual.
+    #[arg(long, default_value_t = 0.)]
+    acceleration_loss_weight: f32,
     #[command(flatten)]
     position: PositionOptions,
     /// Geometry is the default for new ray-spline runs. Use legacy for earlier experiments.
@@ -233,6 +236,8 @@ struct Checkpoint {
     depth_motion_loss: bool,
     #[serde(default)]
     ray_inputs: RayInputs,
+    #[serde(default)]
+    acceleration_loss_weight: f32,
     #[serde(flatten)]
     position: PositionObjective,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -257,6 +262,7 @@ fn load(root: &Path, device: &Device) -> Result<(ShotModel, Checkpoint)> {
     let config: Checkpoint = read_json(&root.join("model.json"))?;
     ensure!(config.schema_version == 1, "unsupported checkpoint schema");
     config.position.validate()?;
+    validate_acceleration_weight(config.acceleration_loss_weight, config.flight)?;
     ensure!(
         (config.flight == FlightKind::RaySpline) == config.ray_spline.is_some(),
         "checkpoint flight head and ray-spline settings disagree"
@@ -270,6 +276,18 @@ fn load(root: &Path, device: &Device) -> Result<(ShotModel, Checkpoint)> {
         .map_err(|error| anyhow::anyhow!("load checkpoint: {error:?}"))?
         .valid();
     Ok((model, config))
+}
+
+fn validate_acceleration_weight(weight: f32, flight: FlightKind) -> Result<()> {
+    ensure!(
+        weight.is_finite() && weight >= 0.,
+        "acceleration loss weight must be finite and nonnegative"
+    );
+    ensure!(
+        weight == 0. || flight == FlightKind::RaySpline,
+        "acceleration loss requires a ray spline"
+    );
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -673,6 +691,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     );
     let settings = args.spline.apply(ray_spline::Settings::default())?;
     let position = args.position.apply(PositionObjective::default())?;
+    validate_acceleration_weight(args.acceleration_loss_weight, args.flight)?;
     let warmup_epochs = if ray {
         args.depth_warmup_epochs.unwrap_or((args.epochs / 4).max(1))
     } else {
@@ -739,6 +758,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
             settings,
             warmup,
             depth_motion_loss: args.depth_motion_loss,
+            acceleration_loss_weight: args.acceleration_loss_weight,
         })
     };
     let initial = loss_value(
@@ -835,6 +855,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         },
         ray_spline: ray.then_some(settings),
         depth_motion_loss: args.depth_motion_loss,
+        acceleration_loss_weight: args.acceleration_loss_weight,
         ray_inputs,
         position,
         warmup_epochs: args.save_warmup_only.then_some(warmup_epochs),
