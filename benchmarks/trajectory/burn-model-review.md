@@ -51,6 +51,12 @@ Joint drag remains the stronger learned flight candidate by median AD path and v
 
 The velocity loss averages normalized errors over three axes, while speed has a separate loss at full weight. A wrong-direction path can earn a low speed loss. The timestamp projection also permits solutions with weak use of ray order. The direction failure survived the batching correction. The current results leave the objective and input representation as design questions.
 
+## Frozen checkpoint and camera comparison
+
+The read-only joint drag snapshot on sc4 is `runs/frozen/drag-joint-balanced-64e-step320/`. Its `weights.bpk` SHA-256 is `e589700cc93f3f3e22e1d690869e643695b8dbe29db0ced470fd48f886d5da01`. The copy matched the original weights and model configuration byte for byte and reproduced the saved prediction in a fresh inference process.
+
+`runs/direction-render-drag-step320/` contains the six clean left, midpoint and right views as a contact sheet and synchronized video, with per-view metrics and the inference inputs. Two comparable held-out groundstrokes were selected by their true duration, speed, along-court displacement and apex. For `trajectory_5925`, truth travels from court X 6.29 to 14.04 m, toward the cameras. For `trajectory_6376`, truth travels from 13.17 to 7.11 m, away from them. All six predictions launch between X 21.81 and 22.86 m and finish between 6.14 and 6.83 m. Through the camera estimates supplied to the model, median reprojection errors were 70–180 px for the predictions and 0–7.4 px for the true paths. The predicted along-court motion is nearly identical for these opposite flights, and the projected curves visibly depart from the detections.
+
 ## Artifacts on sc4
 
 The correction is commit `b464f23`. Under `~/Projects/snufspin-burn`, the four checkpoints and consolidated metrics are in `runs/ad-pilot-balanced-64e/`. Scored stereo predictions are in `runs/mar9-balanced-64/` with results in `runs/mar9-balanced-64.json`. Detection ablations are in `runs/signal-review/` and `runs/signal-review-balanced/`. Only aggregate JSON summaries were copied to the Mac.
