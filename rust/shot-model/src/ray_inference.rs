@@ -15,13 +15,13 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-struct Curve {
+pub(super) struct Curve {
     span: Span,
     controls: Controls,
 }
 
 impl Curve {
-    fn at(&self, t: f32) -> (Vec3, Vec3) {
+    pub(super) fn at(&self, t: f32) -> (Vec3, Vec3) {
         sample(&self.controls, t, self.span)
     }
 
@@ -66,28 +66,11 @@ pub fn predict(
         .collect();
     let fit = |spans: &[Option<Span>], confidence: Tensor<2>| -> Vec<Option<Curve>> {
         let grid = FitGrid::new(examples, spans, tokens, device);
-        let controls =
-            values(grid.solve(candidates.clone(), confidence, settings.jerk) + origins.clone());
-        spans
-            .iter()
-            .enumerate()
-            .map(|(i, span)| {
-                let span = (*span)?;
-                let points = &controls[i * CONTROLS * 3..(i + 1) * CONTROLS * 3];
-                if !points.iter().all(|x| x.is_finite()) {
-                    return None;
-                }
-                let controls = std::array::from_fn(|j| {
-                    let point = points[j * 3..(j + 1) * 3].try_into().unwrap();
-                    if examples[i].input.camera.opposite_end() {
-                        turn_point(point)
-                    } else {
-                        point
-                    }
-                });
-                Some(Curve { span, controls })
-            })
-            .collect()
+        court_curves(
+            examples,
+            spans,
+            grid.solve(candidates.clone(), confidence, settings.jerk) + origins.clone(),
+        )
     };
     let supported_curves = if supported.iter().any(Result::is_ok) {
         fit(
@@ -136,7 +119,35 @@ pub fn predict(
         .collect()
 }
 
-fn speed(positions: &[Vec3], elapsed: f32) -> f32 {
+pub(super) fn court_curves(
+    examples: &[Example],
+    spans: &[Option<Span>],
+    controls: Tensor<3>,
+) -> Vec<Option<Curve>> {
+    let controls = values(controls);
+    spans
+        .iter()
+        .enumerate()
+        .map(|(i, span)| {
+            let span = (*span)?;
+            let points = &controls[i * CONTROLS * 3..(i + 1) * CONTROLS * 3];
+            if !points.iter().all(|x| x.is_finite()) {
+                return None;
+            }
+            let controls = std::array::from_fn(|j| {
+                let point = points[j * 3..(j + 1) * 3].try_into().unwrap();
+                if examples[i].input.camera.opposite_end() {
+                    turn_point(point)
+                } else {
+                    point
+                }
+            });
+            Some(Curve { span, controls })
+        })
+        .collect()
+}
+
+pub(super) fn speed(positions: &[Vec3], elapsed: f32) -> f32 {
     positions
         .windows(2)
         .map(|w| norm(sub(w[1], w[0])))

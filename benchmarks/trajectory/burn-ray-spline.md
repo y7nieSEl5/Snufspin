@@ -24,6 +24,27 @@ Clean per-detection absolute depth error was 3.94 m median and 9.22 m p90. Insid
 
 On the 301 views with an actual replacement track, predicted confidence and the known corruption mask gave 5.07 m and 5.05 m median path RMSE on the same candidate depths and scoring frames. At the confidence threshold, 77.3% of clean tokens and 15.3% of replaced tokens in the wrong-track condition passed. The oracle comparison and clean depth errors point to inaccurate depth as the main current limiter.
 
+## Depth mean and depth change on AD validation
+
+The frozen 960-update checkpoint supplied one set of depth predictions and confidence weights for 303 clean camera views of 101 validation flights. Each substitution used the same estimated rays, confidence weights, spline settings and AD frame timestamps over the first-to-last observed interval. The gate was bypassed for all four cases. For each view, the mean was taken over its detection timestamps. True ray depth is the projection of the vector from the estimated camera center to the AD ball position onto the estimated unit ray. Every substituted depth stayed positive.
+
+| Depth supplied to the spline | Path RMSE p50 / p90 (m) | Signed speed error p10 / p50 / p90 (km/h) | Absolute speed error p50 (km/h) |
+| --- | ---: | ---: | ---: |
+| Predicted depth | 5.23 / 6.74 | −56.96 / −28.97 / −8.30 | 28.97 |
+| True mean, predicted changes | 3.88 / 4.99 | −54.39 / −26.40 / −5.44 | 26.40 |
+| Predicted mean, true changes | 3.05 / 5.62 | −3.71 / −1.14 / +1.68 | 1.40 |
+| True depth at every detection | 0.044 / 0.126 | −0.274 / −0.040 / +0.076 | 0.071 |
+
+Signed speed error is predicted minus reference. The original estimates were slow on 298/303 views. Their median magnitude of first-to-last depth change was 0.14 m against 13.12 m in AD. The predicted change had the correct sign on 180/183 approaching views and 36/120 receding views. Recovering the within-flight depth change is the priority for speed. Recovering the absolute depth offset still matters for placing the trajectory in court coordinates. Supplying the true changes alone leaves 3.05 m median path error, and supplying true depth at each detection reduces that to about 4 cm.
+
+```sh
+bin=rust/shot-model/target/release/snufspin-shot
+run=runs/supervised-confidence-192
+"$bin" audit-ray-depth data/shots.jsonl "$run" "$run/validation-depth-audit.json"
+```
+
+The JSON stores the predicted and true ray depths, confidence, detection and score timestamps, and paired errors for every view. The unmodified path and absolute-speed quantiles reproduced the saved clean validation report within 1e-5. The checkpoint file hashes matched before and after the audit.
+
 ## Mar 9 stereo development flights
 
 The ray spline returned insufficient reliable detections for shot 02 and an unsupported gap for shot 03. On shot 04, all methods used the same seven stereo timestamps.

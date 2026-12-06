@@ -4,6 +4,7 @@ mod launch_diagnostic;
 mod model;
 mod motion;
 mod motion_audit;
+mod ray_depth_audit;
 mod ray_inference;
 mod ray_spline;
 
@@ -68,6 +69,12 @@ enum Operation {
     AuditMotion {
         data: PathBuf,
         baseline: PathBuf,
+        checkpoint: PathBuf,
+        output: PathBuf,
+    },
+    /// Decompose depth error on clean AD validation views using a saved ray-spline checkpoint.
+    AuditRayDepth {
+        data: PathBuf,
         checkpoint: PathBuf,
         output: PathBuf,
     },
@@ -1051,6 +1058,11 @@ fn main() -> Result<()> {
             checkpoint,
             output,
         } => motion_audit::run(&data, &baseline, &checkpoint, &output, &device),
+        Operation::AuditRayDepth {
+            data,
+            checkpoint,
+            output,
+        } => ray_depth_audit::run(&data, &checkpoint, &output, &device),
         Operation::Train(options) => train(options, &device),
         Operation::Infer {
             checkpoint,
