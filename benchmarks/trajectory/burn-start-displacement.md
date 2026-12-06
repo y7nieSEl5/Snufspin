@@ -2,6 +2,8 @@
 
 The new objective broke the one-direction collapse on clean AD validation views. The joint model recovered 92 of 183 increasing-X views, up from zero. It recovered 110 of 120 decreasing-X views, down from 120. Median path RMSE improved by 3.24 m overall, while median average-speed error rose by 2.82 km/h.
 
+The [motion and signed-speed audit](burn-motion-speed-audit.md) replays these checkpoints with static pixels and groups the speed changes by direction outcome.
+
 ## Matched training and evaluation
 
 The baseline is the frozen balanced joint-drag checkpoint, `runs/frozen/drag-joint-balanced-64e-step320/`. The new run started from seed 731 on the same 542 training shots, using 64 epochs, the balanced batch cap of 128, AdamW at 0.0003 and 320 updates. The epoch-by-epoch visibility and corruption counts and logged label counts matched. The checkpoint configurations matched apart from the objective. All four Rust tests passed, and the new checkpoint reproduced the pre-save prediction byte for byte in a fresh inference process.
