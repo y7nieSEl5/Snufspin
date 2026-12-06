@@ -12,6 +12,7 @@ mod ray_spline;
 
 use anyhow::{Context, Result, ensure};
 use burn::{
+    grad_clipping::GradientClippingConfig,
     optim::{AdamWConfig, GradientsParams, ModuleOptimizer},
     prelude::*,
     tensor::activation::softmax,
@@ -565,6 +566,12 @@ fn optimize(
     Ok((optimizer.step(learning_rate, model, gradients), value))
 }
 
+fn adamw() -> ModuleOptimizer {
+    AdamWConfig::new()
+        .with_grad_clipping(Some(GradientClippingConfig::Norm(1.0)))
+        .init()
+}
+
 fn train(args: TrainArgs, device: &Device) -> Result<()> {
     ensure!(
         args.batch_size > 0
@@ -659,7 +666,7 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
     let initial = loss_value(&model.valid(), &probe, &args, &norm, device, stage(false));
     ensure!(initial.is_finite(), "initial loss is nonfinite");
     println!("initial clean-probe loss {initial:.6}");
-    let mut optimizer = AdamWConfig::new().init();
+    let mut optimizer = adamw();
     let mut steps = 0;
     let mut warmup_steps = 0;
     let mut update = |model: ShotModel, examples: &[Example], warmup: bool| -> Result<ShotModel> {

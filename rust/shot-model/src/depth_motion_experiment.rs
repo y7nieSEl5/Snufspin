@@ -7,14 +7,14 @@ use std::{
 use anyhow::{Result, ensure};
 use burn::{
     module::{ModuleVisitor, Param},
-    optim::{AdamWConfig, ModuleOptimizer, OptimizerRecord},
+    optim::{ModuleOptimizer, OptimizerRecord},
     prelude::*,
 };
 use clap::Args;
 use serde_json::{Value, json};
 
 use crate::{
-    Checkpoint, Mode,
+    Checkpoint, Mode, adamw,
     data::{Augment, Corruption, Example, Split, read_data},
     depth_scale_probe, epoch_batches, evaluation_examples, load,
     model::{Batch, Prediction, RayPrediction, RayTraining, ShotModel},
@@ -200,7 +200,7 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
         .train();
     let optimizer = OptimizerRecord::load(args.warmup.join("adamw.bpk"))?;
     ensure!(!optimizer.is_empty(), "warmup AdamW state is empty");
-    let mut optimizer = AdamWConfig::new().init().load_record(optimizer);
+    let mut optimizer = adamw().load_record(optimizer);
     let measure_both_splits = |model: &ShotModel| {
         json!({
             "validation":measure(model, &config, &validation, device),

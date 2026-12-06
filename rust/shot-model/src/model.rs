@@ -491,15 +491,16 @@ impl Batch {
             if data.curves == 0 {
                 local
             } else {
-                let controls = data.fit.solve(
-                    self.ray_candidates(ray.depth_m),
-                    // The curve sees the same weights as inference. Only the reliability
-                    // labels train the confidence head, since a trajectory error can also
-                    // be reduced by downweighting a clean point with inaccurate depth.
-                    sigmoid(ray.confidence_logit).detach(),
-                    settings.jerk,
-                );
-                local + data.curve_loss(controls, normalization)
+                local
+                    + self.ray_curve_loss(
+                        ray.depth_m,
+                        // The curve sees the same weights as inference. Only the reliability
+                        // labels train the confidence head, since a trajectory error can also
+                        // be reduced by downweighting a clean point with inaccurate depth.
+                        sigmoid(ray.confidence_logit).detach(),
+                        normalization,
+                        settings,
+                    )
             }
         } else {
             self.flight_loss(prediction.flight.unwrap(), kind, normalization, objective)
@@ -548,6 +549,20 @@ impl Batch {
             speed_loss: huber(speed_error),
             displacement: displacement.unwrap(),
         }
+    }
+
+    pub fn ray_curve_loss(
+        &self,
+        depth: Tensor<2>,
+        confidence: Tensor<2>,
+        normalization: &Normalization,
+        settings: Settings,
+    ) -> Tensor<1> {
+        let data = self.ray.as_ref().unwrap();
+        let controls = data
+            .fit
+            .solve(self.ray_candidates(depth), confidence, settings.jerk);
+        data.curve_loss(controls, normalization)
     }
 
     pub fn curve_targets(&self) -> (Tensor<2>, Tensor<2>) {

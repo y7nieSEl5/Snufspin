@@ -1,5 +1,9 @@
 # Per-detection depth and confidence pilot
 
+The runs below used the fusion-enabled Burn build, the earlier spline ridge, and AdamW without gradient clipping. Commit `c573387` preserves that configuration for the recorded comparisons. The current verifier and training configuration are in the [crate README](../../rust/shot-model/README.md#per-detection-depth-and-confidence).
+
+On an A100, the current 128-view regression reproduced the loss and gradients across three evaluations with 90 eligible and 38 masked views. The masked rows and padding had zero curve gradient. The largest finite-difference discrepancies were 0.000209 for depth and 0.000090 for confidence. An isolated build with fusion enabled failed on the first repeated batched evaluation. The 1.5 s quadratic path recovered across a 1.18 s gap within 0.000014 m, including after translating the candidates. A 10-update smoke run completed and reproduced its inference output after checkpoint reload. The largest pre-clipping parameter gradient norm was 3.47 during joint training.
+
 The ray spline improved increasing-X direction accuracy on synthetic AD test views from 58/132 to 123/132. The existing joint drag checkpoint had lower median position and speed error. The ray spline resolved one of the three Mar 9 stereo flights.
 
 ## Smoother on true 3D

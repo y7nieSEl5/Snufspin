@@ -2,6 +2,8 @@
 
 This crate trains and runs Snufspin’s learned shot model with Burn 0.22.1 on CUDA. Each token represents one pixel detection converted to a unit ray in court coordinates. A learned time projection receives seconds since contact and sinusoidal features of those seconds. One learned shot token receives camera position and flight duration. The shared encoder has three layers, width 96, four heads, feed-forward width 192 and dropout 0.1. The attention mask covers batch padding.
 
+Burn fusion is disabled. AdamW clips the L2 norm of each parameter gradient at 1.0 before updating its moments.
+
 The drag head emits six launch values. It integrates gravity and fixed quadratic drag with 48 differentiable RK4 steps in FP32. The alternate head emits eighteen coordinates for a clamped six-control cubic spline. Both use the same scored time grid during training. Average speed is chord length along the decoded path between the first and last observed timestamps, divided by that elapsed time. The output also provides positions and velocities at optionally requested score-frame timestamps.
 
 The auxiliary spin head emits two signed launch components in rad/s. Positive topspin implies downward Magnus acceleration, and positive sidespin implies leftward acceleration relative to launch. Spin is not an input to the drag integrator. The stroke head combines the shot token with a separate optional summary of incoming rays, prior bounce and toss cues. Individual availability flags distinguish an absent cue from an observed negative cue. The AD category **short** retains its dataset meaning.
@@ -45,6 +47,8 @@ CUDA_VISIBLE_DEVICES=0 rust/shot-model/target/release/snufspin-shot \
 ## Per-detection depth and confidence
 
 Select `--flight ray-spline` to use the three-layer encoder with per-detection depth and confidence heads. Each token includes the ray change and elapsed time since the previous detection. Each candidate is placed at its positive predicted depth on the viewing ray. The six-control cubic spline fits those candidates with relative confidence weights, two robust reweighting steps, and a penalty on the integral of squared jerk in seconds. The stroke and spin heads still use the whole-shot token.
+
+The solver fits around the confidence-weighted centroid of the candidates. Its numerical ridge is 1% of the time-scaled jerk coefficient, bounded between 1e-10 and 1e-6. Regenerate the SciPy fixture before running `verify-ray-spline`. The verifier checks large-gap interpolation, repeats the forward and backward passes of a 128-row batch with mixed curve masks, and checks per-view depth and confidence gradients against finite differences.
 
 Warmup supervises the depth of clean AD detections and the clean versus replaced label for every retained synthetic detection. Curve training retains both losses and adds position, signed displacement and interval-average speed between the first and last input detections, including frames that were removed from the input. Curve gradients train the depth head and shared encoder. The reliability labels train the confidence head, while the fitter uses its predicted scores during both training and inference. Joint mode also supervises stroke and spin during curve training. The warmup defaults to a quarter of the epochs. The options `--spline-jerk`, `--spline-confidence`, and `--spline-max-gap-s` are saved in the checkpoint and can be overridden when evaluating or running inference.
 

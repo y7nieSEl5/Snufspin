@@ -3,14 +3,14 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use burn::{
     module::Param,
-    optim::{AdamConfig, AdamWConfig, GradientsParams},
+    optim::{AdamConfig, GradientsParams},
     prelude::*,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{
-    Checkpoint,
+    Checkpoint, adamw,
     data::{Augment, Corruption, Example, ShotRecord, Split, prepare, read_data},
     geometry::{Vec3, dot, norm, sub},
     model::{Batch, FlightObjective, Normalization, ShotModel},
@@ -284,7 +284,7 @@ fn encoder(
     let mut model = model.train();
     let training = Batch::new(examples, &train);
     let evaluation = Batch::new(examples, device);
-    let mut optimizer = AdamWConfig::new().init();
+    let mut optimizer = adamw();
     let mut snapshots = Vec::new();
     for step in 0..=ENCODER_STEPS {
         if [0, 40, 320, 800, 1600, ENCODER_STEPS].contains(&step) {

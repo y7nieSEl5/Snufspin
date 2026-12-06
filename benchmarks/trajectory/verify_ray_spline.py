@@ -20,16 +20,21 @@ def fit(times, targets, weights, samples, jerk):
     basis = spline((times - bounds[0]) / span)
     query = spline((samples - bounds[0]) / span)
     acceleration_change = spline.derivative(3)((np.arange(3) + 0.5) / 3)
-    penalty = jerk * (acceleration_change.T @ acceleration_change) / (3 * span**5)
-    penalty += np.eye(6) * 1e-6
+    jerk_strength = jerk / span**5
+    ridge = np.clip(0.01 * jerk_strength, 1e-10, 1e-6)
+    penalty = jerk_strength * (acceleration_change.T @ acceleration_change) / 3
+    penalty += np.eye(6) * ridge
+    weights = weights / weights.sum()
+    center = weights @ targets
+    targets = targets - center
     robust = np.ones(len(times))
     for _ in range(3):
-        effective = weights * robust / weights.sum()
+        effective = weights * robust
         controls = np.linalg.solve(basis.T @ (effective[:, None] * basis) + penalty,
                                    basis.T @ (effective[:, None] * targets))
         distance = np.linalg.norm(basis @ controls - targets, axis=1)
         robust = 1 / np.hypot(1, distance / 0.6)
-    return query @ controls
+    return query @ controls + center
 
 
 def scenarios(times, positions):

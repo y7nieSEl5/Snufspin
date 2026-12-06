@@ -1,14 +1,18 @@
+use anyhow::{Result, ensure};
 use burn::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    data::{Example, ShotInput},
-    geometry::Vec3,
-    motion::{SPLINE_KNOTS, spline_basis, tensor},
+    data::{Detection, Example, RayTruth, ScoreFrame, ShotInput},
+    geometry::{Camera, Vec3, norm, sub},
+    model::{Batch, Normalization},
+    motion::{FlightKind, SPLINE_KNOTS, spline_basis, tensor, values},
 };
 
 pub const CONTROLS: usize = 6;
-const RIDGE: f32 = 1.0e-6;
+const RIDGE_TO_JERK: f32 = 0.01;
+const MIN_RIDGE: f32 = 1.0e-10;
+const MAX_RIDGE: f32 = 1.0e-6;
 const ROBUST_METERS: f32 = 0.6;
 const MIN_ANCHORS: usize = 6;
 pub const MIN_SPAN_S: f32 = 0.12;
@@ -165,16 +169,21 @@ impl FitGrid {
         let weights = confidence * self.observations.clone();
         let total = weights.clone().sum_dim(1).clamp_min(1.0e-8);
         let weights = weights / total;
+        // A ridge on centered coordinates stabilizes the solve without
+        // pulling an unsupported part of the curve toward the camera.
+        let origin = (targets.clone() * weights.clone().unsqueeze_dim::<3>(2)).sum_dim(1);
+        let targets = targets - origin.clone();
         // The integrated jerk penalty is proportional to duration⁻⁵.
+        let jerk_strength = self.span.clone().powf_scalar(5.).recip() * jerk;
         let rows = tensor(
             jerk_rows().into_iter().flatten().collect(),
             [1, 3, CONTROLS],
             &device,
-        ) * jerk.sqrt()
-            / self.span.clone().powf_scalar(2.5);
-        let ridge = (Tensor::<2>::eye(CONTROLS, &device) * RIDGE.sqrt())
-            .unsqueeze_dim::<3>(0)
-            .expand([batch, CONTROLS, CONTROLS]);
+        ) * jerk_strength.clone().sqrt();
+        // Keep the numerical ridge subordinate to jerk on ordinary flights.
+        let ridge_strength = (jerk_strength * RIDGE_TO_JERK).clamp(MIN_RIDGE, MAX_RIDGE);
+        let ridge =
+            Tensor::<2>::eye(CONTROLS, &device).unsqueeze_dim::<3>(0) * ridge_strength.sqrt();
         let penalty = Tensor::cat(vec![rows, ridge], 1);
         let zero = Tensor::zeros([batch, 3 + CONTROLS, 3], &device);
         let basis = &self.basis;
@@ -192,7 +201,7 @@ impl FitGrid {
             let robust_weight = (relative + 1.).sqrt().recip();
             controls = fit(weights.clone() * robust_weight);
         }
-        controls
+        controls + origin
     }
 }
 
@@ -240,10 +249,7 @@ struct ReferenceCase {
     fitted_positions_m: Vec<Vec3>,
 }
 
-pub fn verify(path: &std::path::Path, device: &Device) -> anyhow::Result<()> {
-    use crate::motion::values;
-    use anyhow::ensure;
-
+pub fn verify(path: &std::path::Path, device: &Device) -> Result<()> {
     let cases: Vec<ReferenceCase> = crate::read_json(path)?;
     ensure!(!cases.is_empty(), "empty ray-spline reference fixture");
     let train = device.clone().autodiff();
@@ -368,6 +374,297 @@ pub fn verify(path: &std::path::Path, device: &Device) -> anyhow::Result<()> {
             case.label
         );
     }
+    verify_large_gap(device)?;
+    verify_batched_gradients(device)
+}
+
+fn verify_large_gap(device: &Device) -> Result<()> {
+    let times = [0., 0.04, 0.08, 0.12, 0.16, 1.34, 1.38, 1.42, 1.46, 1.5];
+    let span = (0., 1.5);
+    let grid = FitGrid::from_times([times.into_iter()], &[Some(span)], times.len(), device);
+    let path = |t: f32| {
+        [
+            18. + 2. * t + 0.5 * t * t,
+            -3. + 4. * t,
+            2. + 3. * t - 2. * t * t,
+        ]
+    };
+    let fit = |offset: Vec3| {
+        let targets = times
+            .into_iter()
+            .flat_map(|t| crate::geometry::add(path(t), offset))
+            .collect();
+        let control = values(grid.solve(
+            tensor(targets, [1, times.len(), 3], device),
+            Tensor::ones([1, times.len()], device),
+            Settings::default().jerk,
+        ));
+        std::array::from_fn(|i| control[3 * i..3 * i + 3].try_into().unwrap())
+    };
+    let offset = [32., -17., 8.];
+    let base = fit([0.; 3]);
+    let shifted = fit(offset);
+    let max_error = (1..10)
+        .map(|i| {
+            let t = i as f32 * 0.15;
+            let p = sample(&base, t, span).0;
+            let q = sub(sample(&shifted, t, span).0, offset);
+            norm(sub(p, path(t))).max(norm(sub(p, q)))
+        })
+        .fold(0., f32::max);
+    ensure!(
+        max_error.is_finite() && max_error < 2e-4,
+        "quadratic interpolation or translation changed across the 1.18 s gap by {max_error:.6} m"
+    );
+    println!(
+        "1.5 s quadratic flight, 1.18 s gap: interpolation/translation error {max_error:.6} m"
+    );
+    Ok(())
+}
+
+fn batched_examples() -> Vec<Example> {
+    let camera = Camera {
+        position_m: [28., 5.5, 3.],
+        world_to_camera: [[0., 1., 0.], [0., 0., -1.], [-1., 0., 0.]],
+        focal_px: [900.; 2],
+        principal_px: [960., 544.],
+        image_size_px: [1920., 1088.],
+    };
+    (0..128)
+        .map(|i| {
+            let duration_s = 0.7 + (i % 11) as f32 * 0.15;
+            let n = 65 + i % 27;
+            let frames: Vec<_> = (0..n)
+                .map(|frame| ScoreFrame {
+                    frame,
+                    time_s: duration_s * frame as f32 / (n - 1) as f32,
+                })
+                .collect();
+            let sign = if i % 2 == 0 { 1. } else { -1. };
+            let positions: Vec<_> = frames
+                .iter()
+                .map(|f| {
+                    let u = f.time_s / duration_s;
+                    [
+                        14. + sign * 14. * (u - 0.5),
+                        4.5 + 2. * u,
+                        0.45 + 5.6 * u * (1. - u),
+                    ]
+                })
+                .collect();
+            let velocities = frames
+                .iter()
+                .map(|f| {
+                    let u = f.time_s / duration_s;
+                    [
+                        sign * 14. / duration_s,
+                        2. / duration_s,
+                        5.6 * (1. - 2. * u) / duration_s,
+                    ]
+                })
+                .collect();
+            let (detections, clean): (Vec<_>, Vec<_>) = frames
+                .iter()
+                .zip(&positions)
+                .filter(|(f, _)| {
+                    if i % 7 == 1 {
+                        f.frame <= i % 2
+                    } else {
+                        f.frame == n - 1
+                            || (f.frame % (1 + i % 3) == 0
+                                && (i % 4 == 0 || !(n / 3..2 * n / 3).contains(&f.frame)))
+                    }
+                })
+                .map(|(f, &p)| {
+                    let correct = i % 5 != 0 || !(18..22).contains(&f.frame);
+                    let mut pixel = camera.project(p).unwrap();
+                    if !correct {
+                        pixel[0] += 60.;
+                        pixel[1] -= 27.;
+                    }
+                    (
+                        Detection {
+                            time_s: f.time_s,
+                            pixel,
+                        },
+                        correct,
+                    )
+                })
+                .unzip();
+            Example {
+                id: format!("batched-fixture/{i}"),
+                input: ShotInput {
+                    duration_s,
+                    camera: camera.clone(),
+                    detections,
+                    pre_contact: None,
+                    score_frames: Vec::new(),
+                },
+                path: None,
+                spin: None,
+                stroke: Some(0),
+                region: 0,
+                missing_count: 0,
+                wrong_track: clean.contains(&false),
+                ray_truth: (i % 7 != 0).then_some(RayTruth {
+                    clean: Some(clean),
+                    frames,
+                    positions,
+                    velocities,
+                }),
+            }
+        })
+        .collect()
+}
+
+fn verify_batched_gradients(device: &Device) -> Result<()> {
+    let examples = batched_examples();
+    let count = examples.len();
+    let tokens = examples
+        .iter()
+        .map(|e| e.input.detections.len())
+        .max()
+        .unwrap()
+        .div_ceil(16)
+        * 16;
+    let shape = [count, tokens];
+    let mut depths = vec![24.; count * tokens];
+    let mut confidence = vec![0.65; count * tokens];
+    for (i, example) in examples.iter().enumerate() {
+        for (j, _) in example.input.detections.iter().enumerate() {
+            let label = example
+                .ray_truth
+                .as_ref()
+                .and_then(|t| t.depth(&example.input, j));
+            depths[i * tokens + j] = label.unwrap_or(15.) + 0.4 + ((i + 3 * j) as f32).sin() * 0.8;
+            confidence[i * tokens + j] = 0.4 + ((i + j) % 11) as f32 * 0.04;
+        }
+    }
+    let normalization = Normalization {
+        position_mean: [0.; 3],
+        position_scale: [5., 2.5, 2.],
+        velocity_mean: [0.; 3],
+        velocity_scale: [1.; 3],
+        speed_scale: 20.,
+        spin_mean: [0.; 2],
+        spin_scale: [1.; 2],
+    };
+    let settings = Settings::default();
+    let batch = Batch::with_kind(&examples, FlightKind::RaySpline, device);
+    let mask = values(batch.curve_targets().0);
+    let eligible = mask.iter().filter(|&&m| m == 1.).count();
+    ensure!(
+        eligible > 0 && eligible < count,
+        "batched fixture needs both curve masks"
+    );
+
+    let evaluate_gradients = || {
+        let train = device.clone().autodiff();
+        let batch = Batch::with_kind(&examples, FlightKind::RaySpline, &train);
+        let d = tensor(depths.clone(), shape, &train).require_grad();
+        let w = tensor(confidence.clone(), shape, &train).require_grad();
+        let loss = batch.ray_curve_loss(d.clone(), w.clone(), &normalization, settings);
+        let value = loss.clone().into_scalar::<f32>();
+        let grad = loss.backward();
+        (
+            value,
+            values(d.grad(&grad).unwrap()),
+            values(w.grad(&grad).unwrap()),
+        )
+    };
+    let first = evaluate_gradients();
+    for repeat in 1..3 {
+        ensure!(
+            first == evaluate_gradients(),
+            "batched curve loss or gradients changed on repeat {repeat}"
+        );
+    }
+    ensure!(
+        first.0.is_finite() && first.1.iter().chain(&first.2).all(|g| g.is_finite()),
+        "batched curve loss or gradients were nonfinite"
+    );
+    for i in 0..count {
+        let invalid = if mask[i] == 0. {
+            0
+        } else {
+            examples[i].input.detections.len()
+        };
+        let range = i * tokens + invalid..(i + 1) * tokens;
+        ensure!(
+            first.1[range.clone()]
+                .iter()
+                .chain(&first.2[range])
+                .all(|&g| g == 0.),
+            "masked view or padded token received a gradient in row {i}"
+        );
+    }
+
+    // Perturb each row in an independent direction. Since fits do not couple
+    // across rows, this checks each view without cancellation in the batch mean.
+    let row_losses = |d, w| {
+        let terms = batch.probe_curve_terms(
+            tensor(d, shape, device),
+            tensor(w, shape, device),
+            &normalization,
+            settings,
+        );
+        values(terms.position_loss + terms.displacement_loss + terms.speed_loss)
+    };
+    let sums = row_losses(depths.clone(), confidence.clone());
+    let mean = sums.iter().zip(&mask).map(|(l, m)| l * m).sum::<f32>() / eligible as f32;
+    ensure!(
+        (mean - first.0).abs() < 1e-6,
+        "per-view losses disagree with the masked training loss"
+    );
+    let mut errors = [0.0_f32; 2];
+    let step = 0.02;
+    for (axis, gradient) in [&first.1, &first.2].into_iter().enumerate() {
+        let direction: Vec<_> = (0..count * tokens)
+            .map(|j| 0.5 * ((j % 127 + 71 * axis) as f32).sin())
+            .collect();
+        let at = |offset: f32| {
+            let perturb = |input: &[f32]| {
+                input
+                    .iter()
+                    .zip(&direction)
+                    .map(|(x, v)| x + offset * v)
+                    .collect()
+            };
+            if axis == 0 {
+                row_losses(perturb(&depths), confidence.clone())
+            } else {
+                row_losses(depths.clone(), perturb(&confidence))
+            }
+        };
+        let (lower, upper) = (at(-step), at(step));
+        for (i, &valid) in mask.iter().enumerate() {
+            if valid == 0. {
+                continue;
+            }
+            let row = i * tokens..(i + 1) * tokens;
+            let analytic = gradient[row.clone()]
+                .iter()
+                .zip(&direction[row])
+                .map(|(g, v)| g * v)
+                .sum::<f32>()
+                * eligible as f32;
+            let numeric = (upper[i] - lower[i]) / (2. * step);
+            let error = (analytic - numeric).abs();
+            ensure!(
+                error <= 4e-4 + 0.025 * numeric.abs(),
+                "batched row {i}, input {axis}: gradient {analytic:.6}, finite difference {numeric:.6}"
+            );
+            errors[axis] = errors[axis].max(error);
+        }
+    }
+    println!(
+        "Batch {count}: {eligible} curve rows, {} masked rows, deterministic loss and gradients",
+        count - eligible
+    );
+    println!(
+        "Maximum finite-difference errors: depth {:.6}, confidence {:.6}",
+        errors[0], errors[1]
+    );
     Ok(())
 }
 
