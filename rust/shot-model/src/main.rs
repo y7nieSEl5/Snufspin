@@ -1,5 +1,6 @@
 mod data;
 mod depth_motion_experiment;
+mod depth_scale_probe;
 mod geometry;
 mod launch_diagnostic;
 mod model;

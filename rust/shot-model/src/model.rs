@@ -528,6 +528,39 @@ impl Batch {
         }
         total
     }
+
+    pub fn probe_curve_terms(
+        &self,
+        depth: Tensor<2>,
+        confidence: Tensor<2>,
+        normalization: &Normalization,
+        settings: Settings,
+    ) -> CurveTerms {
+        let data = self.ray.as_ref().unwrap();
+        let controls = data
+            .fit
+            .solve(self.ray_candidates(depth), confidence, settings.jerk);
+        let (position_loss, displacement_error, speed_error, displacement) =
+            data.curve_inputs(controls, normalization, true);
+        CurveTerms {
+            position_loss,
+            displacement_loss: displacement_error * 0.1,
+            speed_loss: huber(speed_error),
+            displacement: displacement.unwrap(),
+        }
+    }
+
+    pub fn curve_targets(&self) -> (Tensor<2>, Tensor<2>) {
+        let data = self.ray.as_ref().unwrap();
+        (data.curve_mask.clone(), data.displacement.clone())
+    }
+}
+
+pub struct CurveTerms {
+    pub position_loss: Tensor<2>,
+    pub displacement_loss: Tensor<2>,
+    pub speed_loss: Tensor<2>,
+    pub displacement: Tensor<2>,
 }
 
 struct RayBatch {
@@ -681,6 +714,21 @@ impl RayBatch {
     }
 
     fn curve_loss(&self, controls: Tensor<3>, normalization: &Normalization) -> Tensor<1> {
+        let (position_loss, displacement_error, speed_error, _) =
+            self.curve_inputs(controls, normalization, false);
+        masked(
+            position_loss + displacement_error * 0.1 + huber(speed_error),
+            self.curve_mask.clone(),
+            self.curves,
+        )
+    }
+
+    fn curve_inputs(
+        &self,
+        controls: Tensor<3>,
+        normalization: &Normalization,
+        keep_displacement: bool,
+    ) -> (Tensor<2>, Tensor<2>, Tensor<2>, Option<Tensor<2>>) {
         let [n, frames, _] = self.positions.dims();
         let device = controls.device();
         let path = evaluate_basis(&self.frame_basis, controls.clone()) + self.origins.clone();
@@ -692,6 +740,8 @@ impl RayBatch {
             / self.frame_mask.clone().sum_dim(1).clamp_min(1.);
         let displacement = evaluate_basis(&self.last_basis, controls.clone())
             - evaluate_basis(&self.first_basis, controls);
+        let predicted_displacement =
+            keep_displacement.then(|| displacement.clone().squeeze_dim::<2>(1));
         let displacement_error = vector_distance(
             displacement.squeeze_dim::<2>(1) - self.displacement.clone(),
             1,
@@ -702,10 +752,11 @@ impl RayBatch {
         .sum_dim(1);
         let speed_error = (length - self.path_length.clone()) * 3.6
             / (self.time_span.clone() * normalization.speed_scale);
-        masked(
-            mean_position + displacement_error * 0.1 + huber(speed_error),
-            self.curve_mask.clone(),
-            self.curves,
+        (
+            mean_position,
+            displacement_error,
+            speed_error,
+            predicted_displacement,
         )
     }
 }

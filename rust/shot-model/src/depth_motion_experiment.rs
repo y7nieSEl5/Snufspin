@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 use crate::{
     Checkpoint, Mode,
     data::{Augment, Corruption, Example, Split, read_data},
-    epoch_batches, evaluation_examples, load,
-    model::{Batch, Prediction, RayTraining, ShotModel},
+    depth_scale_probe, epoch_batches, evaluation_examples, load,
+    model::{Batch, Prediction, RayPrediction, RayTraining, ShotModel},
     motion::{FlightKind, values},
     optimize, ray_inference, read_json, training_epoch, training_examples, write_json,
 };
@@ -38,6 +38,9 @@ pub struct ContinueArgs {
     /// Require identical first training-mode predictions to a completed control arm.
     #[arg(long)]
     match_first_batch: Option<PathBuf>,
+    /// Replay the preceding updates and probe the batch just before joint update 2–5.
+    #[arg(long)]
+    probe_depth_scale_at: Option<usize>,
 }
 
 #[derive(Default)]
@@ -154,6 +157,12 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
         (1..args.epochs).contains(&args.warmup_epochs),
         "joint training requires an epoch after warmup"
     );
+    if let Some(update) = args.probe_depth_scale_at {
+        ensure!(
+            (2..=depth_scale_probe::LAST_UPDATE).contains(&update),
+            "select a joint update from 2 through 5"
+        );
+    }
     let mut config: Checkpoint = read_json(&args.warmup.join("model.json"))?;
     ensure!(
         config.schema_version == 1
@@ -229,6 +238,13 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
                 }
                 write_json(&args.output.join("first-batch.json"), &fingerprint)?;
             }
+            let snapshot = (args.probe_depth_scale_at == Some(step + 1)).then(|| {
+                let ray = prediction.ray.as_ref().unwrap();
+                RayPrediction {
+                    depth_m: ray.depth_m.clone().detach(),
+                    confidence_logit: ray.confidence_logit.clone().detach(),
+                }
+            });
             let loss = input.loss_with_spline(
                 prediction,
                 config.flight,
@@ -241,6 +257,24 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
                     depth_motion_loss: args.depth_motion_loss,
                 }),
             );
+            if let Some(ray) = snapshot {
+                let value = loss.into_scalar::<f32>();
+                let snapshot = depth_scale_probe::capture(step + 1, examples, ray);
+                write_json(
+                    &args.output.join("batch-fingerprints.json"),
+                    &batch_fingerprints,
+                )?;
+                write_json(
+                    &args.output.join("probe-objective.json"),
+                    &json!({
+                        "joint_update":step + 1, "batch_loss":value,
+                    }),
+                )?;
+                return write_json(
+                    &args.output.join("depth-scale-probe.json"),
+                    &depth_scale_probe::evaluate(&[snapshot], &config, device)?,
+                );
+            }
             let (next, loss_value) = optimize(
                 model,
                 &mut optimizer,
@@ -261,6 +295,10 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
             epoch + 1 - args.warmup_epochs
         );
     }
+    ensure!(
+        args.probe_depth_scale_at.is_none(),
+        "selected probe update was not reached"
+    );
     ensure!(step > 0, "no joint updates");
     if !MEASURE_AT.contains(&step) {
         trace.push(json!({"joint_step":step,"metrics":measure_both_splits(&model)}));

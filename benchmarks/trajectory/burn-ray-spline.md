@@ -83,6 +83,31 @@ mkdir -p "$out"
 cmp "$out/current/batch-fingerprints.json" "$out/depth-motion/batch-fingerprints.json"
 ```
 
+## Flight-loss depth scaling at joint updates 2–5
+
+Each probe replayed only the updates preceding the selected batch from the verified warmup and AdamW state. The retained probes matched the archived batch fingerprints, first training-mode predictions, and all available loss and metric checkpoints through the probed update. Both arms scored 375 labeled training views, including 108 with a replacement track and 185 with removed detections.
+
+For each view, the probe scales predicted depth around its arithmetic mean over retained detections and refits the existing spline at 90%, 100%, and 110%. All variants keep the estimated rays, actual timestamps, and predicted confidence fixed. The reported terms are the per-view losses used in training, including the 0.1 displacement multiplier. Direction groups are fixed from the 100% prediction. Court-X uses the sign of the fitted and true endpoint displacements on the scored interval. Radial direction uses first and last known-clean detections.
+
+These scales give the lowest mean loss in each group over updates 2–5.
+
+| Objective | Direction group | Views | Position | Displacement | Speed | Sum of flight terms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Current | Court-X correct | 340 | 100% | 110% | 110% | 110% |
+| Current | Court-X wrong | 35 | 90% | 90% | 110% | 100% |
+| Current | Radial correct | 326 | 100% | 110% | 110% | 110% |
+| Current | Radial wrong | 49 | 90% | 90% | 110% | 110% |
+| Centered depth | Court-X correct | 341 | 110% | 110% | 110% | 110% |
+| Centered depth | Court-X wrong | 34 | 90% | 90% | 110% | 110% |
+| Centered depth | Radial correct | 318 | 110% | 110% | 110% | 110% |
+| Centered depth | Radial wrong | 57 | 90% | 90% | 110% | 110% |
+
+In the current arm's wrong court-X group, shrinking reduced mean position loss by 2.71% and displacement loss by 1.79%, while increasing speed loss by 9.75%. Expanding reduced speed loss by 4.91%. In the correct group, expanding reduced displacement loss by 7.03% and speed loss by 2.40%. The result is a directional split in the geometry terms. The sum of flight terms favored 100% or 110% in every pooled group. This probe tests the local preference at fixed mean depth and confidence.
+
+In the current arm, the wrong court-X views favored 90% for position and displacement and 110% for speed at each of the four updates. Among the correct court-X views, displacement favored 110% each time. Speed favored 110% at updates 2–3 and 90% at updates 4–5. The pooled speed preference reflects the larger changes on the first two batches.
+
+The raw per-view scores, archived-trace checks and grouped summary are on sc4 under `runs/depth-scale-isolated-2-5/`. Run `continue-depth-motion` with the original warmup arguments, `--epochs 49`, and `--probe-depth-scale-at UPDATE` for each update. The command stops before applying that update and writes the three per-view scores. Use `--depth-motion-loss` to replay the centered-depth arm. Nine Rust tests passed.
+
 ## Mar 9 stereo development flights
 
 The ray spline returned insufficient reliable detections for shot 02 and an unsupported gap for shot 03. On shot 04, all methods used the same seven stereo timestamps.
