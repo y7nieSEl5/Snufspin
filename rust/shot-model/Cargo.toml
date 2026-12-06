@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-burn = { version = "=0.22.1", default-features = false, features = ["std", "cuda", "autodiff", "optim", "store"] }
+burn = { version = "=0.23.0-pre.3", default-features = false, features = ["std", "cuda", "autodiff", "fusion", "optim", "store"] }
 clap = { version = "4", features = ["derive"] }
 rand = "0.9"
 rand_chacha = "0.9"

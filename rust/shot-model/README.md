@@ -1,8 +1,8 @@
 # Whole-shot model
 
-This crate trains and runs Snufspin’s learned shot model with Burn 0.22.1 on CUDA. Each token represents one pixel detection converted to a unit ray in court coordinates. A learned time projection receives seconds since contact and sinusoidal features of those seconds. One learned shot token receives camera position and flight duration. The shared encoder has three layers, width 96, four heads, feed-forward width 192 and dropout 0.1. The attention mask covers batch padding.
+This crate trains and runs Snufspin’s learned shot model with Burn 0.23.0-pre.3 on CUDA. Each token represents one pixel detection converted to a unit ray in court coordinates. A learned time projection receives seconds since contact and sinusoidal features of those seconds. One learned shot token receives camera position and flight duration. The shared encoder has three layers, width 96, four heads, feed-forward width 192 and dropout 0.1. The attention mask covers batch padding.
 
-Burn fusion is disabled. AdamW clips the L2 norm of each parameter gradient at 1.0 before updating its moments.
+Burn fusion is enabled with the exact prerelease pin. AdamW clips the L2 norm of each parameter gradient at 1.0 before updating its moments. [Burn 0.23.0-pre.3 release notes](https://github.com/tracel-ai/burn/releases/tag/v0.23.0-pre.3)
 
 The drag head emits six launch values. It integrates gravity and fixed quadratic drag with 48 differentiable RK4 steps in FP32. The alternate head emits eighteen coordinates for a clamped six-control cubic spline. Both use the same scored time grid during training. Average speed is chord length along the decoded path between the first and last observed timestamps, divided by that elapsed time. The output also provides positions and velocities at optionally requested score-frame timestamps.
 
