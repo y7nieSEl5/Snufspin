@@ -941,6 +941,7 @@ fn verify_context(
     let mut mirrored = original.input.clone();
     mirrored.camera = mirrored.camera.half_turn();
     let make = |input| Example {
+        render_camera: None,
         id: String::new(),
         input,
         path: None,
@@ -1198,6 +1199,8 @@ fn evaluate(
                 .is_none_or(|(_, config)| config.flight != FlightKind::RaySpline),
             "the matched baseline must be a drag or global-spline checkpoint"
         );
+        use std::io::Write as _;
+        let mut dump = std::env::var_os("BOUNCE_DUMP").map(std::fs::File::create).transpose()?.map(std::io::BufWriter::new);
         let mut aggregate = ray_inference::Evaluation::default();
         for chunk in examples.chunks(batch_size) {
             let predictions = ray_inference::predict(
@@ -1212,12 +1215,18 @@ fn evaluate(
                 predict(model, chunk, config.flight, &config.normalization, device)
             });
             for (i, (example, inference)) in chunk.iter().zip(&predictions).enumerate() {
+                if let Some(file) = &mut dump
+                    && let Some(row) = ray_inference::bounce_record(example, inference) {
+                    serde_json::to_writer(&mut *file, &row)?;
+                    writeln!(file)?;
+                }
                 aggregate.add(example, inference, config.mode == Mode::Joint, settings);
                 if let Some(matches) = &matches {
                     aggregate.add_baseline(example, inference, &matches[i]);
                 }
             }
         }
+        if let Some(file) = &mut dump { file.flush()?; }
         return Ok(
             json!({"flight":config.flight,"mode":config.mode,"split":split,"oblique":oblique,"ray_inputs":config.ray_inputs,
             "corruption":corruption,"settings":settings,"underlying_shots":selected.len(),
@@ -1309,6 +1318,7 @@ fn main() -> Result<()> {
                 input.validate()?;
             }
             let example = Example {
+                render_camera: None,
                 id: String::new(),
                 input,
                 path: None,

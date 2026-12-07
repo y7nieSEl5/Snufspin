@@ -560,6 +560,7 @@ fn batched_examples() -> Vec<Example> {
                 })
                 .unzip();
             Example {
+                render_camera: None,
                 id: format!("batched-fixture/{i}"),
                 input: ShotInput {
                     duration_s,

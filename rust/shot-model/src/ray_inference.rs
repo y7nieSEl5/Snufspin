@@ -523,6 +523,7 @@ mod tests {
     fn output_uses_actual_frame_times_and_marks_inferred_positions() {
         let (camera, _) = camera_pair(0, true, false, &mut ChaCha8Rng::seed_from_u64(42));
         let example = Example {
+            render_camera: None,
             id: String::new(),
             input: ShotInput {
                 duration_s: 2.,
@@ -571,4 +572,17 @@ mod tests {
         assert_eq!(result["speed"]["end_s"], 1.5);
         assert!((result["speed"]["average_speed_kmh"].as_f64().unwrap() - 3.6).abs() < 1e-6);
     }
+}
+
+/// Frozen checkpoint output and independent references for the contact-time experiment.
+pub fn bounce_record(ex: &Example, pred: &Inference) -> Option<Value> {
+    let truth = ex.ray_truth.as_ref()?;
+    let curve = |c: Curve| json!({"span": c.span, "controls": c.controls});
+    Some(json!({
+        "id": ex.id, "region": ex.region, "camera": ex.input.camera,
+        "render_camera": ex.render_camera, "last_detection": ex.input.detections.last()?.time_s,
+        "raw": pred.raw.map(curve), "supported": pred.supported.ok().map(curve),
+        "times": truth.frames.iter().map(|f| f.time_s).collect::<Vec<_>>(),
+        "reference": truth.positions
+    }))
 }

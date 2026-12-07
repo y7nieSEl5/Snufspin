@@ -438,6 +438,7 @@ impl Augment {
 
 #[derive(Clone)]
 pub struct Example {
+    pub render_camera: Option<Camera>,
     pub id: String,
     pub input: ShotInput,
     pub path: Option<(Vec<Vec3>, Vec<Vec3>)>,
@@ -523,6 +524,7 @@ pub fn prepare_view(
     let mut hash = DefaultHasher::new();
     (seed, epoch, &record.id, region).hash(&mut hash);
     let mut rng = ChaCha8Rng::seed_from_u64(hash.finish());
+    let mut render_camera = None;
     let (input, missing_count, wrong_track, clean, frames) = if let Some(input) = &record.input {
         let frames = if input.score_frames.is_empty() {
             detection_frames(input)
@@ -539,6 +541,7 @@ pub fn prepare_view(
         } else {
             camera_pair(region, held_out, perturb, &mut rng)
         };
+        render_camera = Some(reference.clone());
         let mut pixels: Vec<_> = (0..=(duration * FPS).floor() as usize)
             .map(|frame| {
                 let time_s = frame as f32 / FPS;
@@ -603,6 +606,7 @@ pub fn prepare_view(
         )
     };
     Some(Example {
+        render_camera,
         id: record.id.clone(),
         input,
         path: record.flight().map(Trajectory::nodes),
@@ -761,6 +765,7 @@ pub fn training_pair(
                     })
                     .unzip();
                 Example {
+                    render_camera: None,
                     id: record.id.clone(),
                     input: ShotInput {
                         duration_s: duration,

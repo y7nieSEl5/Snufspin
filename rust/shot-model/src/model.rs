@@ -1237,6 +1237,7 @@ mod tests {
             image_size_px: [1920., 1088.],
         };
         let make = |origin: f32, duration_s| Example {
+            render_camera: None,
             id: String::new(),
             input: crate::data::ShotInput {
                 duration_s,
