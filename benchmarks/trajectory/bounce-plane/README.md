@@ -54,3 +54,9 @@ The Rust copy adds an optional evaluation export of the model's fitted spline co
 - `test-evaluation.json` and `validation-evaluation.json` contain the original evaluator's output from the rerun.
 
 Checkpoint weights SHA-256 is `0ac14e6d2887eeda1e02f7e91ca5da27bbbd403654faa84348e4d36f06e9e209`. Dataset SHA-256 is `b12d48efcdbcea4467f173aef09231e26e3f59430729550acb9c37de72484db3`.
+
+## Oracle depth offsets on synthetic validation
+
+Run `depth_oracle.py` with the benchmark Python environment from the staged run directory after `run.sh`. For each frozen curve, project the reference-minus-prediction vector onto the predicted unit bearing at every incoming frame. Fit either the mean of this scalar residual or its least-squares line against centered timestamps, retaining positive range. The fit minimizes squared 3D position error. Speed is scored on the same frames and is outside the fitting objective.
+
+On 2,209 anchor-eligible validation views (754 shots), median path RMSE in meters was 1.183 for the original curve, 1.016 for the frame-jittered soft anchor, 0.567 for the best constant offset, and 0.337 for the best linear offset. Respective median absolute speed errors were 3.71, 3.23, 3.06 and 1.63 km/h. A separate offset at every frame gave a 0.035 m median path RMSE. The prior for the soft anchor was previously calibrated on this validation split. The oracle offsets use each view's scoring labels. See depth-oracle.json for all cohorts and depth-oracle-views.csv in the sc4 run directory for individual fits.
