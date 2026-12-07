@@ -580,6 +580,8 @@ pub fn bounce_record(ex: &Example, pred: &Inference) -> Option<Value> {
     let curve = |c: Curve| json!({"span": c.span, "controls": c.controls});
     Some(json!({
         "id": ex.id, "region": ex.region, "camera": ex.input.camera,
+        "detections": ex.input.detections, "confidence": pred.confidence,
+        "spin_label": ex.spin, "spin_predicted": pred.spin,
         "render_camera": ex.render_camera, "last_detection": ex.input.detections.last()?.time_s,
         "raw": pred.raw.map(curve), "supported": pred.supported.ok().map(curve),
         "times": truth.frames.iter().map(|f| f.time_s).collect::<Vec<_>>(),
