@@ -10,6 +10,8 @@ mod ray_depth_audit;
 mod ray_features;
 mod ray_inference;
 mod ray_spline;
+mod two_arc;
+mod two_arc_train;
 
 use anyhow::{Context, Result, ensure};
 use burn::{
@@ -59,6 +61,15 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Compare the numerical 150 ms refiner with fixed Python reference cases.
+    VerifyTwoArc {
+        fixture: PathBuf,
+        output: PathBuf,
+    },
+    /// Fine-tune the ray spline encoder with marked incoming and rebound tracks.
+    TrainTwoArc(two_arc_train::TrainArgs),
+    /// Score and time marked-bounce inference on a frozen two-arc export.
+    EvaluateTwoArc(two_arc_train::EvaluateArgs),
     VerifyDecoder {
         fixture: PathBuf,
     },
@@ -950,6 +961,7 @@ fn verify_context(
         region: 0,
         missing_count: 0,
         wrong_track: false,
+        bounce_truth: None,
         ray_truth: None,
     };
     let alone = model.forward(&Batch::with_ray_inputs(
@@ -1280,6 +1292,19 @@ fn main() -> Result<()> {
     let args = Arguments::parse();
     let device = Device::cuda(args.gpu);
     match args.operation {
+        Operation::TrainTwoArc(args) => two_arc_train::train(args, &device),
+        Operation::EvaluateTwoArc(args) => two_arc_train::evaluate(args, &device),
+        Operation::VerifyTwoArc { fixture, output } => {
+            let fixtures: Vec<two_arc::Fixture> = read_json(&fixture)?;
+            let fits: Vec<_> = fixtures
+                .iter()
+                .map(|fixture| match fixture.fit() {
+                    Ok(fit) => json!({"fit":fit}),
+                    Err(reason) => json!({"reason":reason}),
+                })
+                .collect();
+            write_json(&output, &fits)
+        }
         Operation::VerifyDecoder { fixture } => verify_decoder(&fixture, &device),
         Operation::VerifyRaySpline { fixture } => ray_spline::verify(&fixture, &device),
         Operation::DiagnoseLaunch {
@@ -1315,20 +1340,13 @@ fn main() -> Result<()> {
             if config.flight == FlightKind::RaySpline {
                 input.validate_observations()?;
             } else {
+                ensure!(
+                    input.bounce.is_none(),
+                    "marked-bounce input requires a ray-spline checkpoint"
+                );
                 input.validate()?;
             }
-            let example = Example {
-                render_camera: None,
-                id: String::new(),
-                input,
-                path: None,
-                spin: None,
-                stroke: None,
-                region: 0,
-                missing_count: 0,
-                wrong_track: false,
-                ray_truth: None,
-            };
+            let example = Example::observations(input);
             write_json(&path, &run_inference(&model, &example, &config, &device))
         }
         Operation::Evaluate {

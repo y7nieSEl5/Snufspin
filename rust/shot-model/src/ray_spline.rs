@@ -563,6 +563,8 @@ fn batched_examples() -> Vec<Example> {
                 render_camera: None,
                 id: format!("batched-fixture/{i}"),
                 input: ShotInput {
+                    bounce: None,
+                    outgoing_detections: vec![],
                     duration_s,
                     camera: camera.clone(),
                     detections,
@@ -575,6 +577,7 @@ fn batched_examples() -> Vec<Example> {
                 region: 0,
                 missing_count: 0,
                 wrong_track: clean.contains(&false),
+                bounce_truth: None,
                 ray_truth: (i % 7 != 0).then_some(RayTruth {
                     clean: Some(clean),
                     frames,
@@ -814,6 +817,8 @@ mod tests {
     fn support_trims_untrusted_ends_and_rejects_a_long_internal_gap() {
         let (camera, _) = camera_pair(0, true, false, &mut ChaCha8Rng::seed_from_u64(42));
         let input = ShotInput {
+            bounce: None,
+            outgoing_detections: vec![],
             duration_s: 1.,
             camera,
             detections: [0., 0.02, 0.04, 0.19, 0.21, 0.23, 0.25, 0.50]

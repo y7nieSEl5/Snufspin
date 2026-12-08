@@ -19,6 +19,7 @@ use crate::{
     },
     ray_features,
     ray_spline::{CONTROLS, FitGrid, MIN_SPAN_S, Settings, basis_at, evaluate_basis},
+    two_arc_train::BounceBatch,
 };
 
 const WIDTH: usize = 96;
@@ -216,9 +217,11 @@ impl ShotModel {
                 .forward(batch.camera.clone())
                 .reshape([count, 1, WIDTH]);
         let tokens = Tensor::cat(vec![query, observations], 1);
-        let encoded = self
-            .encoder
-            .forward(TransformerEncoderInput::new(tokens).mask_pad(batch.padding.clone()));
+        let mut encoder = TransformerEncoderInput::new(tokens).mask_pad(batch.padding.clone());
+        if let Some(attention) = &batch.arc_attention {
+            encoder = encoder.mask_attn(attention.clone());
+        }
+        let encoded = self.encoder.forward(encoder);
         let shot = encoded.clone().narrow(1, 0, 1).reshape([count, WIDTH]);
         let stroke_features = Tensor::cat(vec![shot.clone(), batch.context.clone()], 1);
         Prediction {
@@ -382,6 +385,7 @@ pub struct Batch {
     camera: Tensor<2>,
     context: Tensor<2>,
     padding: Tensor<2, Bool>,
+    arc_attention: Option<Tensor<3, Bool>>,
     pub durations: Tensor<2>,
     positions: Tensor<3>,
     velocities: Tensor<3>,
@@ -421,9 +425,18 @@ impl Batch {
         device: &Device,
     ) -> Self {
         let n = examples.len();
+        let ray_spline = kind == FlightKind::RaySpline;
         let tokens = examples
             .iter()
-            .map(|ex| ex.input.detections.len())
+            .map(|ex| {
+                ex.input.detections.len()
+                    + if ray_spline {
+                        let rebound = ex.input.rebound_range();
+                        rebound.len() + usize::from(!rebound.is_empty())
+                    } else {
+                        0
+                    }
+            })
             .max()
             .unwrap()
             .max(1)
@@ -432,6 +445,12 @@ impl Batch {
         let mut rays = vec![0.; n * tokens * 3];
         let mut times = vec![0.; n * tokens * TIME_WIDTH];
         let mut padding = vec![true; n * (tokens + 1)];
+        let sequence = tokens + 1;
+        let mut arc_attention = (ray_spline
+            && examples
+                .iter()
+                .any(|ex| !ex.input.rebound_range().is_empty()))
+        .then(|| vec![false; n * sequence * sequence]);
         let motion_width = ray_inputs.motion_width();
         let mut motion =
             (kind == FlightKind::RaySpline).then(|| vec![0.; n * tokens * motion_width]);
@@ -452,17 +471,43 @@ impl Batch {
                 input.camera.clone()
             };
             cameras.extend(ray_features::camera_position(&camera));
-            let time_origin = match ray_inputs {
+            let default_origin = match ray_inputs {
                 RayInputs::Legacy => {
                     cameras.push(duration / 2.);
                     0.
                 }
                 RayInputs::Geometry => input.detections.first().map_or(0., |d| d.time_s),
             };
+            let rebound = if kind == FlightKind::RaySpline {
+                &input.outgoing_detections[input.rebound_range()]
+            } else {
+                &[]
+            };
+            let n_in = input.detections.len();
+            if !rebound.is_empty() {
+                let mark_index = n_in + rebound.len();
+                let row = i * tokens + mark_index;
+                times[row * TIME_WIDTH..(row + 1) * TIME_WIDTH].copy_from_slice(&time_features(
+                    input.bounce.unwrap().time_s - default_origin,
+                ));
+                padding[i * sequence + mark_index + 1] = false;
+                // Rebound tokens can attend to the incoming track and mark.
+                // The original shot and incoming tokens are independent of the rebound.
+                let mask = arc_attention.as_mut().unwrap();
+                for query in 0..=n_in {
+                    let first = (i * sequence + query) * sequence;
+                    mask[first + n_in + 1..=first + mark_index + 1].fill(true);
+                }
+            }
             context.extend(input.context(&camera));
             durations.push(duration);
             padding[i * (tokens + 1)] = false;
-            for (j, detection) in input.detections.iter().enumerate() {
+            for (j, detection) in input.detections.iter().chain(rebound).enumerate() {
+                let time_origin = if j < n_in {
+                    default_origin
+                } else {
+                    input.bounce.unwrap().time_s
+                };
                 let row = i * tokens + j;
                 rays[row * 3..row * 3 + 3].copy_from_slice(&camera.ray(detection.pixel));
                 times[row * TIME_WIDTH..(row + 1) * TIME_WIDTH]
@@ -470,27 +515,30 @@ impl Batch {
                 padding[i * (tokens + 1) + j + 1] = false;
             }
             if let Some(motion) = &mut motion {
-                let row_rays = rays[i * tokens * 3..(i * tokens + input.detections.len()) * 3]
-                    .as_chunks::<3>()
-                    .0;
-                match ray_inputs {
-                    RayInputs::Legacy => {
-                        for (j, pair) in input.detections.windows(2).enumerate() {
-                            let row = (i * tokens + j + 1) * motion_width;
-                            let change = sub(row_rays[j + 1], row_rays[j]);
-                            motion[row..row + 3].copy_from_slice(&change.map(|v| 16. * v));
-                            motion[row + 3] = 60. * (pair[1].time_s - pair[0].time_s);
+                // Finite differences and curvature stop at the impact kink.
+                for (start, detections) in [
+                    (i * tokens, input.detections.as_slice()),
+                    (i * tokens + input.detections.len(), rebound),
+                ] {
+                    let row_rays = rays[start * 3..(start + detections.len()) * 3]
+                        .as_chunks::<3>()
+                        .0;
+                    match ray_inputs {
+                        RayInputs::Legacy => {
+                            for (j, pair) in detections.windows(2).enumerate() {
+                                let row = (start + j + 1) * motion_width;
+                                let change = sub(row_rays[j + 1], row_rays[j]);
+                                motion[row..row + 3].copy_from_slice(&change.map(|v| 16. * v));
+                                motion[row + 3] = 60. * (pair[1].time_s - pair[0].time_s);
+                            }
                         }
-                    }
-                    RayInputs::Geometry => {
-                        for j in 0..row_rays.len() {
-                            let row = (i * tokens + j) * motion_width;
-                            motion[row..row + motion_width].copy_from_slice(&ray_features::token(
-                                &input.detections,
-                                row_rays,
-                                &camera,
-                                j,
-                            ));
+                        RayInputs::Geometry => {
+                            for j in 0..row_rays.len() {
+                                let row = (start + j) * motion_width;
+                                motion[row..row + motion_width].copy_from_slice(
+                                    &ray_features::token(detections, row_rays, &camera, j),
+                                );
+                            }
                         }
                     }
                 }
@@ -542,6 +590,9 @@ impl Batch {
             camera: tensor(cameras, [n, ray_inputs.camera_width()], device),
             context: tensor(context, [n, CONTEXT_WIDTH], device),
             padding: Tensor::from_data(TensorData::new(padding, [n, tokens + 1]), device),
+            arc_attention: arc_attention.map(|mask| {
+                Tensor::from_data(TensorData::new(mask, [n, sequence, sequence]), device)
+            }),
             durations: tensor(durations, [n, 1], device),
             positions: tensor(positions, [n, NODES, 3], device),
             velocities: tensor(velocities, [n, NODES, 3], device),
@@ -748,16 +799,25 @@ impl Batch {
         terms: Option<&mut LossTerms>,
     ) -> Tensor<1> {
         let data = self.ray.as_ref().unwrap();
+        let candidates = self.ray_candidates(depth);
         let controls = data
             .fit
-            .solve(self.ray_candidates(depth), confidence, settings.jerk);
-        data.curve_loss(
+            .solve(candidates.clone(), confidence, settings.jerk);
+        let bounce = data
+            .bounce
+            .as_ref()
+            .map(|b| b.loss(controls.clone(), data.origins.clone(), candidates));
+        let curve = data.curve_loss(
             controls,
             normalization,
             position,
             acceleration_loss_weight,
             terms,
-        )
+        );
+        match bounce {
+            Some(bounce) => curve + bounce,
+            None => curve,
+        }
     }
 
     pub fn depth_gradient_term(
@@ -862,6 +922,7 @@ struct RayBatch {
     wrong: Tensor<2>,
     clean_count: usize,
     wrong_count: usize,
+    rebound_labels: Option<(Tensor<2>, Tensor<2>, usize, usize)>,
     fit: FitGrid,
     frame_basis: Tensor<3>,
     positions: Tensor<3>,
@@ -873,6 +934,7 @@ struct RayBatch {
     time_span: Tensor<2>,
     curve_mask: Tensor<2>,
     curves: usize,
+    bounce: Option<BounceBatch>,
 }
 
 impl RayBatch {
@@ -882,6 +944,8 @@ impl RayBatch {
         let mut depths = vec![0.; n * tokens];
         let mut clean = vec![0.; n * tokens];
         let mut wrong = vec![0.; n * tokens];
+        let mut clean_out = clean.clone();
+        let mut wrong_out = wrong.clone();
         let mut origins = Vec::with_capacity(n * 3);
         let frames = examples
             .iter()
@@ -902,6 +966,21 @@ impl RayBatch {
             let opposite = example.input.camera.opposite_end();
             let canonical = |p| if opposite { turn_point(p) } else { p };
             origins.extend(canonical(example.input.camera.position_m));
+            if let Some(bounce) = &example.bounce_truth {
+                let camera = &example.input.camera;
+                for (j, detection) in example.input.rebound_range().enumerate() {
+                    let row = i * tokens + example.input.detections.len() + j;
+                    if bounce.outgoing_clean[detection] {
+                        clean_out[row] = 1.;
+                        depths[row] = crate::geometry::dot(
+                            sub(bounce.outgoing_positions_m[detection], camera.position_m),
+                            camera.ray(example.input.outgoing_detections[detection].pixel),
+                        );
+                    } else {
+                        wrong_out[row] = 1.;
+                    }
+                }
+            }
             let Some(truth) = &example.ray_truth else {
                 continue;
             };
@@ -952,6 +1031,8 @@ impl RayBatch {
         }
         let clean_count = clean.iter().filter(|&&v| v > 0.).count();
         let wrong_count = wrong.iter().filter(|&&v| v > 0.).count();
+        let clean_out_count = clean_out.iter().filter(|&&v| v > 0.).count();
+        let wrong_out_count = wrong_out.iter().filter(|&&v| v > 0.).count();
         let curves = curve_mask.iter().filter(|&&v| v > 0.).count();
         Self {
             motion,
@@ -961,6 +1042,14 @@ impl RayBatch {
             wrong: tensor(wrong, [n, tokens], device),
             clean_count,
             wrong_count,
+            rebound_labels: (clean_out_count + wrong_out_count > 0).then(|| {
+                (
+                    tensor(clean_out, [n, tokens], device),
+                    tensor(wrong_out, [n, tokens], device),
+                    clean_out_count,
+                    wrong_out_count,
+                )
+            }),
             fit: FitGrid::new(examples, &spans, tokens, device),
             frame_basis: tensor(frame_basis, [n, frames, CONTROLS], device),
             positions: tensor(positions, [n, frames, 3], device),
@@ -972,6 +1061,7 @@ impl RayBatch {
             time_span: tensor(time_span, [n, 1], device),
             curve_mask: tensor(curve_mask, [n, 1], device),
             curves,
+            bounce: BounceBatch::new(examples, tokens, device),
         }
     }
 
@@ -999,10 +1089,29 @@ impl RayBatch {
             self.wrong_count.max(1),
         );
         let classes = usize::from(self.clean_count > 0) + usize::from(self.wrong_count > 0);
-        (
-            self.absolute_depth_term(ray.depth_m.clone()),
-            (good + bad) / classes.max(1) as f32,
-        )
+        let mut depth = self.absolute_depth_term(ray.depth_m.clone());
+        let mut confidence = (good + bad) / classes.max(1) as f32;
+        if let Some((clean, wrong, n_clean, n_wrong)) = &self.rebound_labels {
+            let good = masked(
+                softplus(-ray.confidence_logit.clone(), 1.),
+                clean.clone(),
+                (*n_clean).max(1),
+            );
+            let bad = masked(
+                softplus(ray.confidence_logit.clone(), 1.),
+                wrong.clone(),
+                (*n_wrong).max(1),
+            );
+            let classes = usize::from(*n_clean > 0) + usize::from(*n_wrong > 0);
+            confidence = confidence + (good + bad) / classes as f32;
+            depth = depth
+                + masked(
+                    huber((ray.depth_m.clone() - self.depths.clone()) / DEPTH_SCALE_M),
+                    clean.clone(),
+                    (*n_clean).max(1),
+                );
+        }
+        (depth, confidence)
     }
 
     fn mean_curve_term(&self, loss: Tensor<2>) -> Tensor<1> {
@@ -1118,7 +1227,7 @@ fn endpoint_errors(path: &Tensor<3>, target: &Tensor<3>) -> (Tensor<2>, Tensor<2
     )
 }
 
-fn huber<const D: usize>(error: Tensor<D>) -> Tensor<D> {
+pub fn huber<const D: usize>(error: Tensor<D>) -> Tensor<D> {
     let magnitude = error.abs();
     let quadratic = magnitude.clone().clamp_max(1.0);
     quadratic.clone().square() * 0.5 + magnitude - quadratic
@@ -1142,6 +1251,69 @@ fn centered_depth_loss(error: Tensor<2>, clean: Tensor<2>) -> Tensor<1> {
 mod tests {
     use super::*;
     use crate::motion::values;
+    use rand::SeedableRng;
+
+    #[test]
+    fn marked_rebound_preserves_the_incoming_encoder_outputs() {
+        use crate::data::{BounceMark, Detection, ShotInput};
+        let device = Device::cuda(0);
+        let camera = crate::geometry::camera_pair(
+            1,
+            true,
+            false,
+            &mut rand_chacha::ChaCha8Rng::seed_from_u64(731),
+        )
+        .0;
+        let incoming = (0..16)
+            .map(|i| Detection {
+                time_s: i as f32 / 60.,
+                pixel: [920. + 2. * i as f32, 520.],
+            })
+            .collect();
+        let mut input = ShotInput {
+            duration_s: 0.26,
+            camera,
+            detections: incoming,
+            bounce: Some(BounceMark {
+                time_s: 0.27,
+                sigma_s: 0.01,
+                half_interval_s: None,
+            }),
+            outgoing_detections: vec![],
+            pre_contact: None,
+            score_frames: vec![],
+        };
+        let model =
+            ShotModel::with_ray_inputs(FlightKind::RaySpline, RayInputs::Geometry, &device).valid();
+        let predict = |input| {
+            model.forward(&Batch::with_ray_inputs(
+                &[Example::observations(input)],
+                FlightKind::RaySpline,
+                RayInputs::Geometry,
+                &device,
+            ))
+        };
+        let masked = predict(input.clone());
+        input.outgoing_detections = (1..=7)
+            .map(|i| Detection {
+                time_s: 0.27 + i as f32 / 60.,
+                pixel: [952. + 2. * i as f32, 520. - i as f32],
+            })
+            .collect();
+        let marked = predict(input);
+        for (a, b) in [
+            (masked.spin, marked.spin),
+            (masked.stroke_logits, marked.stroke_logits),
+            (masked.ray.unwrap().depth_m, marked.ray.unwrap().depth_m),
+        ] {
+            for (a, b) in values(a).into_iter().zip(values(b)) {
+                assert!(
+                    (a - b).abs() < 2e-4,
+                    "rebound changed the independent incoming tokens: {a} vs {b}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn meter_position_huber_is_axis_symmetric_and_has_unit_tail_slope() {
@@ -1240,6 +1412,8 @@ mod tests {
             render_camera: None,
             id: String::new(),
             input: crate::data::ShotInput {
+                bounce: None,
+                outgoing_detections: vec![],
                 duration_s,
                 camera: camera.clone(),
                 detections: [0.1875, 0.25, 0.375]
@@ -1259,6 +1433,7 @@ mod tests {
             region: 0,
             missing_count: 0,
             wrong_track: false,
+            bounce_truth: None,
             ray_truth: None,
         };
         let encode = |example| {

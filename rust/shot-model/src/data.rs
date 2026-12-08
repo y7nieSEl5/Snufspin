@@ -31,6 +31,23 @@ pub const STROKES: [&str; 7] = [
 pub const CONTEXT_WIDTH: usize = 12;
 pub const TIME_WIDTH: usize = 17;
 const FPS: f32 = 60_000.0 / 1001.0;
+pub const REBOUND_WINDOW_S: f32 = 0.150;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct BounceMark {
+    pub time_s: f32,
+    pub sigma_s: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub half_interval_s: Option<f32>,
+}
+
+impl BounceMark {
+    pub fn interval(self) -> (f64, f64) {
+        let time = f64::from(self.time_s);
+        let half = f64::from(self.half_interval_s.unwrap_or(2. * self.sigma_s));
+        (time - half, time + half)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
@@ -75,6 +92,10 @@ pub struct ShotInput {
     pub duration_s: f32,
     pub camera: Camera,
     pub detections: Vec<Detection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounce: Option<BounceMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outgoing_detections: Vec<Detection>,
     pub pre_contact: Option<PreContact>,
     #[serde(default)]
     pub score_frames: Vec<ScoreFrame>,
@@ -113,6 +134,37 @@ impl ShotInput {
                 "pre-contact detections must use ordered negative timestamps and valid pixels"
             );
         }
+        if let Some(bounce) = self.bounce {
+            let (first, _) = bounce.interval();
+            ensure!(
+                bounce.time_s.is_finite()
+                    && bounce.time_s > 0.
+                    && bounce.sigma_s.is_finite()
+                    && bounce.sigma_s >= 0.
+                    && bounce.half_interval_s.is_none_or(|h| h.is_finite()
+                        && h >= 0.
+                        && (h == 0. || bounce.sigma_s > 0.)),
+                "invalid bounce mark or timing uncertainty"
+            );
+            ensure!(
+                self.outgoing_detections.iter().all(|d| good(d)
+                    && f64::from(d.time_s) >= first
+                    && self
+                        .detections
+                        .last()
+                        .is_none_or(|last| d.time_s > last.time_s))
+                    && self
+                        .outgoing_detections
+                        .windows(2)
+                        .all(|w| w[0].time_s < w[1].time_s),
+                "outgoing detections must follow the incoming track and use ordered timestamps and valid pixels"
+            );
+        } else {
+            ensure!(
+                self.outgoing_detections.is_empty(),
+                "outgoing detections require a bounce mark"
+            );
+        }
         ensure!(
             self.score_frames
                 .iter()
@@ -132,6 +184,17 @@ impl ShotInput {
             self.detections.last()?.time_s,
         );
         (times.0 < times.1).then_some(times)
+    }
+
+    pub fn rebound_range(&self) -> std::ops::Range<usize> {
+        let Some(mark) = self.bounce else { return 0..0 };
+        let first = self
+            .outgoing_detections
+            .partition_point(|d| d.time_s <= mark.time_s);
+        let end = self
+            .outgoing_detections
+            .partition_point(|d| d.time_s <= mark.time_s + REBOUND_WINDOW_S);
+        first..end
     }
 
     pub fn context(&self, camera: &Camera) -> [f32; CONTEXT_WIDTH] {
@@ -448,6 +511,35 @@ pub struct Example {
     pub missing_count: usize,
     pub wrong_track: bool,
     pub ray_truth: Option<RayTruth>,
+    pub bounce_truth: Option<BounceTruth>,
+}
+
+impl Example {
+    pub fn observations(input: ShotInput) -> Self {
+        Self {
+            input,
+            render_camera: None,
+            id: String::new(),
+            path: None,
+            spin: None,
+            stroke: None,
+            region: 0,
+            missing_count: 0,
+            wrong_track: false,
+            ray_truth: None,
+            bounce_truth: None,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct BounceTruth {
+    pub time_s: f32,
+    pub contact_m: Vec3,
+    pub before_m_s: Option<Vec3>,
+    pub after_m_s: Option<Vec3>,
+    pub outgoing_positions_m: Vec<Vec3>,
+    pub outgoing_clean: Vec<bool>,
 }
 
 #[derive(Clone)]
@@ -593,6 +685,8 @@ pub fn prepare_view(
         let missing = initial - detections.len();
         (
             ShotInput {
+                bounce: None,
+                outgoing_detections: vec![],
                 duration_s: duration,
                 camera: estimate,
                 detections,
@@ -615,6 +709,7 @@ pub fn prepare_view(
         region,
         missing_count,
         wrong_track,
+        bounce_truth: None,
         ray_truth: record.flight().map(|flight| {
             let (positions, velocities) = frames.iter().map(|f| flight.sample(f.time_s)).unzip();
             RayTruth {
@@ -768,6 +863,8 @@ pub fn training_pair(
                     render_camera: None,
                     id: record.id.clone(),
                     input: ShotInput {
+                        bounce: None,
+                        outgoing_detections: vec![],
                         duration_s: duration,
                         camera,
                         detections,
@@ -780,6 +877,7 @@ pub fn training_pair(
                     region,
                     missing_count: initial - surviving,
                     wrong_track: replaced.is_some(),
+                    bounce_truth: None,
                     ray_truth: path.as_ref().map(|_| RayTruth {
                         clean: Some(clean),
                         frames: frames.clone(),

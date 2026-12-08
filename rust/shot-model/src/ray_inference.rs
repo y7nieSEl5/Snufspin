@@ -15,6 +15,7 @@ use crate::{
         CONTROLS, Controls, FitGrid, Settings, Span, reliable_evidence, sample, support,
         vertical_acceleration_rmse,
     },
+    two_arc::{self, RefineInput, SharedFit},
 };
 
 #[derive(Clone, Copy)]
@@ -41,6 +42,16 @@ pub struct Inference {
     oracle: Option<Curve>,
     spin: [f32; 2],
     stroke: [f32; STROKES.len()],
+    rebound: Option<Rebound>,
+}
+
+struct Rebound {
+    fit: Result<SharedFit, &'static str>,
+    measured: usize,
+    selected: usize,
+    span_s: f32,
+    selected_times: Vec<f32>,
+    estimates: Vec<(f32, f32, f32)>,
 }
 
 pub fn predict(
@@ -51,7 +62,38 @@ pub fn predict(
     device: &Device,
     diagnose: bool,
 ) -> Vec<Inference> {
-    let batch = Batch::with_ray_inputs(examples, FlightKind::RaySpline, model.ray_inputs(), device);
+    let selected: Vec<_> = examples
+        .iter()
+        .map(|ex| {
+            let input = &ex.input;
+            input.bounce.map(|mark| {
+                two_arc::select(
+                    &input.outgoing_detections[input.rebound_range()],
+                    mark.time_s,
+                    input.camera.image_size_px[0],
+                    two_arc::cadence(&input.detections),
+                )
+            })
+        })
+        .collect();
+    let prepared = selected
+        .iter()
+        .any(|s| s.as_ref().is_some_and(Vec::is_empty))
+        .then(|| {
+            let mut prepared = examples.to_vec();
+            for (ex, selected) in prepared.iter_mut().zip(&selected) {
+                if selected.as_ref().is_some_and(Vec::is_empty) {
+                    ex.input.outgoing_detections.clear();
+                }
+            }
+            prepared
+        });
+    let batch = Batch::with_ray_inputs(
+        prepared.as_deref().unwrap_or(examples),
+        FlightKind::RaySpline,
+        model.ray_inputs(),
+        device,
+    );
     let prediction = model.forward(&batch);
     let ray = prediction.ray.unwrap();
     let confidence = sigmoid(ray.confidence_logit);
@@ -107,16 +149,73 @@ pub fn predict(
     (0..count)
         .map(|i| {
             let end = i * tokens + examples[i].input.detections.len();
+            let incoming = supported[i].and_then(|_| supported_curves[i].ok_or("nonfinite_curve"));
+            let input = &examples[i].input;
+            let spin = spin[i * 2..(i + 1) * 2].try_into().unwrap();
+            let rebound = selected[i].as_ref().map(|indices| {
+                let observed = &input.outgoing_detections[input.rebound_range()];
+                let encoded = if indices.is_empty() { &[] } else { observed };
+                let estimates = encoded
+                    .iter()
+                    .zip(&depth[end..])
+                    .zip(&weights[end..])
+                    .map(|((d, &depth), &confidence)| (d.time_s, depth, confidence))
+                    .collect();
+                let (used, confidence): (Vec<_>, Vec<_>) = indices
+                    .iter()
+                    .filter_map(|&j| {
+                        (weights[end + j] >= settings.confidence)
+                            .then(|| (observed[j].clone(), weights[end + j]))
+                    })
+                    .unzip();
+                let span_s = used
+                    .first()
+                    .zip(used.last())
+                    .map_or(0., |(a, b)| b.time_s - a.time_s);
+                let fit = if used.len() < 4 || span_s < 0.045 {
+                    Err("insufficient_outgoing_evidence")
+                } else {
+                    incoming
+                        .and_then(|curve| {
+                            two_arc::fit(&RefineInput {
+                                camera: &input.camera,
+                                span: curve.span,
+                                controls: curve.controls,
+                                incoming: &input.detections,
+                                incoming_confidence: &weights[i * tokens..end],
+                                outgoing: &used,
+                                outgoing_confidence: &confidence,
+                                mark: input.bounce.unwrap(),
+                                spin,
+                            })
+                        })
+                        .and_then(|fit| {
+                            (fit.outgoing_rms_px
+                                <= f64::from((input.camera.image_size_px[0] / 240.).max(3.)))
+                            .then_some(fit)
+                            .ok_or("outgoing_reprojection_error")
+                        })
+                };
+                Rebound {
+                    fit,
+                    measured: observed.len(),
+                    selected: used.len(),
+                    span_s,
+                    selected_times: used.iter().map(|d| d.time_s).collect(),
+                    estimates,
+                }
+            });
             Inference {
                 depth: depth[i * tokens..end].to_vec(),
                 confidence: weights[i * tokens..end].to_vec(),
-                supported: supported[i].and_then(|_| supported_curves[i].ok_or("nonfinite_curve")),
+                supported: incoming,
                 raw: raw[i],
                 oracle: oracle[i],
-                spin: spin[i * 2..(i + 1) * 2].try_into().unwrap(),
+                spin,
                 stroke: strokes[i * STROKES.len()..(i + 1) * STROKES.len()]
                     .try_into()
                     .unwrap(),
+                rebound,
             }
         })
         .collect()
@@ -170,7 +269,11 @@ pub fn output(example: &Example, decoded: &Inference, joint: bool, settings: Set
     let mut path = Vec::new();
     let mut reported_speed = None;
     let mut reason = decoded.supported.err();
-    if let Ok(curve) = decoded.supported {
+    let shared = decoded.rebound.as_ref().and_then(|r| r.fit.as_ref().ok());
+    if let Ok(mut curve) = decoded.supported {
+        if let Some(fit) = shared {
+            curve.controls = fit.controls;
+        }
         let mut first = None;
         let mut last = None;
         for frame in frames.iter().filter(|f| curve.contains(f.time_s)) {
@@ -200,15 +303,56 @@ pub fn output(example: &Example, decoded: &Inference, joint: bool, settings: Set
     let candidates: Vec<_> = input.detections.iter().zip(&decoded.depth).zip(&decoded.confidence)
         .map(|((d, depth), confidence)| json!({"time_s":d.time_s,"depth_m":depth,"confidence":confidence}))
         .collect();
-    json!({
-        "metric_track":{"method":"burn_ray_spline_6","samples":samples,"unresolved_reason":reason},
+    let mut output = json!({
+        "metric_track":{"method":if shared.is_some() { "burn_two_arc_shared" } else { "burn_ray_spline_6" },
+            "samples":samples,"unresolved_reason":reason},
         "speed":reported_speed,
         "detection_estimates":candidates,
         "spin":joint.then(||json!({"topspin_rad_s":decoded.spin[0],"left_sidespin_rad_s":decoded.spin[1]})),
         "stroke":joint.then(||json!({"category":STROKES[category(&decoded.stroke)],"categories":STROKES,
             "probabilities":decoded.stroke,"has_pre_contact":input.pre_contact.as_ref().is_some_and(
                 |p| !p.detections.is_empty() || p.preceding_bounce.is_some() || p.toss.is_some())})),
-    })
+    });
+    if let Some(rebound) = &decoded.rebound {
+        let incoming = decoded.supported.ok();
+        let mark = input.bounce.unwrap();
+        let candidate = incoming.map(|c| two_arc::tangent(&c.controls, c.span, mark.time_s));
+        let reliable_incoming = input
+            .detections
+            .iter()
+            .zip(&decoded.confidence)
+            .filter(|(d, w)| {
+                incoming.is_some_and(|curve| curve.contains(d.time_s)) && **w >= settings.confidence
+            })
+            .count();
+        let outgoing_path = shared.map(|fit| {
+            rebound
+                .selected_times
+                .iter()
+                .map(|&time| {
+                    let (position, velocity) = fit.outgoing_at(time);
+                    json!({"time_s":time,"position_m":position,"velocity_m_s":velocity})
+                })
+                .collect::<Vec<_>>()
+        });
+        output["bounce"] = json!({
+            "estimate_used": if shared.is_some() { "shared" } else if incoming.is_some() { "incoming_only" } else { "unresolved" },
+            "marked_time_s":mark.time_s,"fallback_reason":rebound.fit.as_ref().err(),
+            "incoming_support":{"observations":input.detections.len(),"selected":reliable_incoming,"span_s":incoming.map(|c| c.span)},
+            "outgoing_support":{"observations":rebound.measured,"selected":rebound.selected,"span_s":rebound.span_s,
+                "detection_estimates":rebound.estimates.iter().map(|&(t,d,c)| json!({"time_s":t,"depth_m":d,"confidence":c})).collect::<Vec<_>>()},
+            "time_s":shared.map_or(mark.time_s, |f| f.time_s),
+            "contact_m":shared.map(|f| f.contact_m).or_else(||candidate.map(|c| c.0)),
+            "incoming_velocity_m_s":shared.map(|f| f.incoming_velocity_m_s).or_else(||candidate.map(|c| c.1)),
+            "outgoing_velocity_m_s":shared.map(|f| f.outgoing_velocity_m_s),
+            "outgoing_path":outgoing_path,
+            "outgoing_impact_speed_kmh":shared.filter(|f| f.outgoing_speed_supported).map(|f| norm(f.outgoing_velocity_m_s)*3.6),
+            "outgoing_speed_supported":shared.is_some_and(|f| f.outgoing_speed_supported),
+            "outgoing_rms_px":shared.map(|f| f.outgoing_rms_px),"timing_boundary":shared.map(|f| f.timing_boundary),
+            "seed_separation_m":shared.and_then(|f| f.seed_separation_m),
+        });
+    }
+    output
 }
 
 #[derive(Default)]
@@ -526,6 +670,8 @@ mod tests {
             render_camera: None,
             id: String::new(),
             input: ShotInput {
+                bounce: None,
+                outgoing_detections: vec![],
                 duration_s: 2.,
                 camera,
                 detections: [0.5, 1.5]
@@ -547,6 +693,7 @@ mod tests {
             region: 0,
             missing_count: 1,
             wrong_track: false,
+            bounce_truth: None,
             ray_truth: None,
         };
         let inference = Inference {
@@ -560,6 +707,7 @@ mod tests {
             oracle: None,
             spin: [0.; 2],
             stroke: [0.; crate::data::STROKES.len()],
+            rebound: None,
         };
         let result = output(&example, &inference, false, Settings::default());
         let samples = result["metric_track"]["samples"].as_array().unwrap();
