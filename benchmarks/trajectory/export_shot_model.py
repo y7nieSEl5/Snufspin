@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 
@@ -135,6 +136,11 @@ def fixture(output):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["two-arc"]:
+        from benchmarks.trajectory.two_arc.ad_examples import main
+
+        main(sys.argv[2:])
+        sys.exit()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("fixture", type=Path)
