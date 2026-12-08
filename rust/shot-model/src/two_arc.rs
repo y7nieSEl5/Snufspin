@@ -50,6 +50,13 @@ fn unit(a: V) -> V {
     a.map(|x| x / length)
 }
 
+fn plausible_rebound_speed(before: V, after: V) -> bool {
+    // A passive court can exchange translational and spin energy, so allow
+    // modest speed gain, while suppressing unconstrained short-arc estimates.
+    let forward = before[0] * after[0] + before[1] * after[1];
+    forward > 0. && magnitude(after) <= 1.10 * magnitude(before) + 2.
+}
+
 struct Camera64 {
     origin: V,
     rotation: [V; 3],
@@ -725,6 +732,7 @@ pub fn fit(input: &RefineInput<'_>) -> Result<SharedFit, &'static str> {
         && span >= 0.080
         && px <= 3.
         && !boundary
+        && plausible_rebound_speed(vin, vout)
         && outgoing
             .independent_velocity(p, time)
             .is_some_and(|v| magnitude(sub(v, vout)) <= 3_f64.max(0.15 * magnitude(vout)));
@@ -739,6 +747,19 @@ pub fn fit(input: &RefineInput<'_>) -> Result<SharedFit, &'static str> {
         seed_separation_m: disagreement,
         outgoing_speed_supported: reliable,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plausible_rebound_speed;
+
+    #[test]
+    fn impact_speed_gate_rejects_large_speed_gain_and_reversed_direction() {
+        let before = [21., 3., -7.];
+        assert!(plausible_rebound_speed(before, [17., 1., 5.]));
+        assert!(!plausible_rebound_speed(before, [58., 12., 9.]));
+        assert!(!plausible_rebound_speed(before, [-17., -1., 5.]));
+    }
 }
 
 #[derive(Deserialize)]

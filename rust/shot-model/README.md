@@ -27,6 +27,53 @@ bash rust/shot-model/sc4-pilot.sh data/shots.jsonl runs/pilot
 
 The four-job script uses A100s 0–3, 16 epochs by default, at most 128 examples per batch, AdamW at 3e-4, seed 731 and one checkpoint per job. Within each epoch, batches differ in size by at most one example. Set `SNUFSPIN_EPOCHS` to run a longer matched pass. Each run verifies the checkpoint in a fresh inference process and scores clean, gaps-only and gaps-plus-wrong-track AD inputs. The last epoch is used directly. The checkpoint stores the model and training-set normalization for inference.
 
+## Marked two-arc inference
+
+Use a ray-spline checkpoint with `infer`. Supply an optional `bounce` object with `time_s`, `sigma_s`, and optional `half_interval_s`. A zero uncertainty fixes the time. `detections` and `duration_s` still describe the incoming track. `outgoing_detections` contains measured pixels with timestamps on the same shot clock. The WASB adapter accepts a reviewed `--bounce-frame` and optionally `--bounce-sigma-ms`.
+
+~~~sh
+python -m benchmarks.trajectory.export_wasb_shot \
+  TRACK.json CAMERA.json FIRST LAST_INCOMING SHOT.json --bounce-frame BOUNCE
+snufspin-shot infer runs/c-physical SHOT.json SHOT_RESULT.json
+~~~
+
+The width-96 encoder runs once. Incoming tokens keep the checkpoint's original clock and attention. Outgoing tokens use the time from the mark and can attend to the incoming track and its mark token. Motion features use elapsed time within each arc. The refiner keeps the two impact velocities separate and shares a center at 3.3 cm. It uses a six-control incoming Magnus spline and a compact gravity-and-drag rebound, and starts with both the incoming prediction and an extrapolation from the rebound pixels.
+
+`metric_track` and `speed` continue to describe the incoming arc. For marked input, `bounce` identifies the estimate used and why a shared fit fell back. It reports the fitted contact, both one-sided velocities when a shared fit is available, and support and samples on each side. The outgoing velocity vector is a fit diagnostic. `outgoing_impact_speed_kmh` requires separate support, including at least six points over 80 ms, independent-fit agreement, and a plausible post-impact speed and direction. Unmarked inputs retain the previous output schema. The classifier heads keep their existing inputs and training objectives.
+
+To fine-tune from a pre-existing ray-spline checkpoint and evaluate the matched export from the [Python two-arc benchmark](../../benchmarks/trajectory/two_arc/README.md), run:
+
+~~~sh
+snufspin-shot train-two-arc runs/c-physical EXAMPLES NEW_CHECKPOINT \
+  --epochs 3 --batch-size 256 --learning-rate 0.00005
+snufspin-shot evaluate-two-arc NEW_CHECKPOINT EXAMPLES validation.json --split validation
+snufspin-shot evaluate-two-arc runs/c-physical EXAMPLES test.json
+snufspin-shot evaluate-two-arc runs/c-physical EXAMPLES test-wrong.json --condition wrong-track
+python -m benchmarks.trajectory.two_arc.rust_parity generate EXAMPLES fixture.json
+snufspin-shot verify-two-arc fixture.json rust-fits.json
+python -m benchmarks.trajectory.two_arc.rust_parity compare fixture.json rust-fits.json
+~~~
+
+The trainer uses marked examples with exact and jittered timestamps, randomized cropped, missing, and corrupted rebounds, and separate position and one-sided velocity targets for each arc. It supervises the short outgoing trajectory with a differentiable gravity-and-drag approximation. The inference refiner integrates that force with RK4. The evaluator masks the rebound for the same checkpoint on every view and scores the two modes with held-out data.
+
+### sc4 checkpoint selection and verification
+
+The frozen `c-physical` checkpoint with the Rust refiner was selected on 2,209 validation views. The marked fit's median incoming path RMSE and average-speed error were 0.893 m and 2.68 km/h. Fine-tuning all shared weights for one epoch at 1e−5 gave 1.416 m and 4.92 km/h. Three epochs at 5e−5 gave 1.285 m and 4.23 km/h. These fine-tunes included both impact-velocity targets. Both variants lost incoming accuracy relative to the frozen model on this validation set.
+
+On 2,179 clean held-out views of 742 shots with jittered marks, the selected configuration used the shared fit on 1,140 views. The other views used the incoming-only estimate. Each row below covers the same held-out views.
+
+| Median error | Rebound masked | Marked two-arc with fallback |
+| --- | ---: | ---: |
+| Landing XY | 0.916 m | 0.534 m |
+| Incoming path RMSE | 1.137 m | 0.898 m |
+| Incoming average speed | 3.48 km/h | 2.73 km/h |
+
+Across shots, taking the median change across each shot's camera views, 24.9% improved landing by more than 25 cm and 0.5% worsened by that much. On the paired 324-shot corruption subset, that improvement rate fell from 31.2% on clean views to 10.2% with a wrong track. The separate outgoing speed gate published 112 estimates on clean views, with median error 3.01 km/h and p90 10.51 km/h. Three corrupted views published a speed estimate. This low coverage limits what the short window can report about rebound speed.
+
+In 64 warm single-shot CUDA runs that used the shared estimate, median latency was 67.4 ms masked and 69.5 ms marked. The p90 was 70.8 ms masked and 74.4 ms marked. The timings include the encoder, numerical fit, and output construction, with the checkpoint already loaded.
+
+The Rust and Python refiner accepted the same 57 of 72 fixed inputs. The maximum contact difference was 1.8 mm. The median and maximum outgoing velocity-vector differences were 0.005 and 1.46 m/s. All 19 Rust tests passed. On the marked March 9 clip the normal WASB adapter and Rust `infer` returned a shared landing and withheld outgoing speed. Removing the mark and rebound from that clip produced byte-identical output to the original one-arc binary. Real-video accuracy and automatic contact detection remain separate evaluations.
+
 ## Data and geometry
 
 The Python exporter splits the cached AD labels by underlying shot ID before cameras are rendered. The legacy input layout draws one camera per synthetic flight. The geometry layout described below draws a pair. Both bucket batches by detection count. Evaluation uses reserved placements. Captured WASB gap patterns remove observations while preserving surviving timestamps. Separately, short wrong tracks replace a contiguous block of retained observations. Mixed training attempts gaps on half the examples and wrong tracks on 30%.
