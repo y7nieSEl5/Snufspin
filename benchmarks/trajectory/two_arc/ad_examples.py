@@ -207,6 +207,7 @@ def export(args):
     missing = shots.keys() - roots.keys()
     if missing:
         raise ValueError(f"raw AD data missing for {len(missing)} supervised shots")
+    view_splits = {dump.stem for dump in args.dump}
     reports, contacts = [], {}
     with (args.output / "shot-reference.jsonl").open("w") as scorer:
         for key, shot in shots.items():
@@ -215,7 +216,7 @@ def export(args):
             write_line(scorer, reference)
             if shot["split"] == "train":
                 reports.append((reference, motion))
-            else:
+            if shot["split"] in view_splits:
                 contacts[key] = (reference, visibility)
     counts = Counter()
     for dump in args.dump:

@@ -152,8 +152,10 @@ class ReboundProblem:
         err = (pixels-self.pixels.reshape((*shape, 2))) / 3.
         robust = err * np.sqrt(2. / (np.sqrt(1. + err*err) + 1.))
         behind = np.where(depth.real < .05, (.05-depth)*10., 0.)
-        return np.concatenate(((robust*weights[..., None]).reshape(-1, *params.shape[:-1]),
-                               behind*weights), axis=0)
+        # Keep x/y adjacent in the residual even when differentiating a batch
+        # of perturbed parameter vectors. The remaining axes index that batch.
+        reprojection = np.moveaxis(robust*weights[..., None], -1, 1)
+        return np.concatenate((reprojection.reshape(-1, *params.shape[:-1]), behind*weights), axis=0)
 
     def jacobian(self, params):
         return self.residual(params + 1e-25j*np.eye(6)).imag / 1e-25
