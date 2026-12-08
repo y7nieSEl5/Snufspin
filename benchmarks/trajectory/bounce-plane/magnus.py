@@ -52,6 +52,11 @@ def calibrate():
 
 
 def inputs(row, curve, contact):
+    te, st = frame_times(row["id"], contact["time"])["jitter"]
+    return observation_inputs(row, curve, te, st)
+
+
+def observation_inputs(row, curve, te, st):
     cam = row["camera"]
     detections = row["detections"]
     t = np.array([d["time_s"] for d in detections])
@@ -59,7 +64,6 @@ def inputs(row, curve, contact):
     u = (t[keep]-curve.start)/curve.span
     b = BASIS(u)
     controls = curve.spline.c
-    te, st = frame_times(row["id"], contact["time"])["jitter"]
     tc = np.clip(te,curve.start,curve.end)
     ue = (tc-curve.start)/curve.span
     event = BASIS(ue) + (te-tc)*BASIS(ue,1)/curve.span
@@ -74,7 +78,7 @@ def inputs(row, curve, contact):
                 a=BASIS(grid,2)/curve.span**2)
 
 
-def solve(d, spin, cal, weight, prior):
+def objective(d, spin, cal, weight, prior, *, soft_contact=True):
     b, v, a, rot = (d[k] for k in ("b","v","a","rot"))
     omega = angular_velocity(spin, d["v0"])*cal["magnus"]
     cross_matrix = np.cross(omega, I).T
@@ -92,19 +96,25 @@ def solve(d, spin, cal, weight, prior):
         if not jac:
             pixels = q[:,:2]/z*d["focal"]+d["pp"]
             acc = a@c-G+cal["drag"]*vel*speed-np.cross(omega,vel)
+            height = [(d["ev"]@c[:,2]-RADIUS)/d["zsd"]] if soft_contact else []
             return np.concatenate([((pixels-d["px"])*wp[:,None]).ravel(),
-                ((p-d["p0"])*wd).ravel(),[(d["ev"]@c[:,2]-RADIUS)/d["zsd"]],(acc*wa).ravel()])
+                ((p-d["p0"])*wd).ravel(),height,(acc*wa).ravel()])
         proj = (rot[:2]-q[:,:2,None]/z[:,:,None]*rot[2])*d["focal"][None,:,None]/z[:,:,None]
         force = cal["drag"]*(speed[:,:,None]*I+vel[:,:,None]*vel[:,None,:]/speed[:,:,None])-cross_matrix
         def design(basis, mat):
             return np.einsum("nk,nij->nikj",basis,mat).reshape(-1,18)
-        return np.vstack([design(b,proj*wp[:,None,None]),np.kron(b,I)*wd,
-            np.outer(d["ev"],I[2]).reshape(1,18)/d["zsd"],
+        height = np.outer(d["ev"],I[2]).reshape(1,18)/d["zsd"] if soft_contact else np.empty((0,18))
+        return np.vstack([design(b,proj*wp[:,None,None]),np.kron(b,I)*wd,height,
             (np.kron(a,I)+design(v,force))*wa])
+    return blocks
+
+
+def solve(d, spin, cal, weight, prior):
+    blocks = objective(d, spin, cal, weight, prior)
     fit = least_squares(blocks,d["controls"].ravel(),jac=lambda x,*_:blocks(x,True),
                         args=(False,),method="lm",max_nfev=80)
     c = fit.x.reshape(6,3)
-    valid = fit.success and np.all(((b@c-d["center"])@rot[2])>0)
+    valid = fit.success and np.all(((d["b"]@c-d["center"])@d["rot"][2])>0)
     return (c if valid else d["controls"]), bool(valid)
 
 
