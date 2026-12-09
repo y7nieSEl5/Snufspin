@@ -10,6 +10,7 @@ mod ray_depth_audit;
 mod ray_features;
 mod ray_inference;
 mod ray_spline;
+mod spin_class;
 mod two_arc;
 mod two_arc_train;
 
@@ -101,10 +102,19 @@ enum Operation {
     /// Match the meter-Huber depth gradient norm to scaled Huber on the first joint training epoch.
     CalibratePositionLoss(depth_motion_experiment::CalibrationArgs),
     Train(TrainArgs),
+    SpinFeatures {
+        checkpoint: PathBuf,
+        inputs: PathBuf,
+        output: PathBuf,
+        #[arg(long, default_value_t = 32)]
+        batch_size: usize,
+    },
     Infer {
         checkpoint: PathBuf,
         input: PathBuf,
         output: PathBuf,
+        #[arg(long)]
+        spin_classifier: Option<PathBuf>,
         #[command(flatten)]
         spline: SplineOptions,
     },
@@ -1212,7 +1222,10 @@ fn evaluate(
             "the matched baseline must be a drag or global-spline checkpoint"
         );
         use std::io::Write as _;
-        let mut dump = std::env::var_os("BOUNCE_DUMP").map(std::fs::File::create).transpose()?.map(std::io::BufWriter::new);
+        let mut dump = std::env::var_os("BOUNCE_DUMP")
+            .map(std::fs::File::create)
+            .transpose()?
+            .map(std::io::BufWriter::new);
         let mut aggregate = ray_inference::Evaluation::default();
         for chunk in examples.chunks(batch_size) {
             let predictions = ray_inference::predict(
@@ -1228,7 +1241,8 @@ fn evaluate(
             });
             for (i, (example, inference)) in chunk.iter().zip(&predictions).enumerate() {
                 if let Some(file) = &mut dump
-                    && let Some(row) = ray_inference::bounce_record(example, inference) {
+                    && let Some(row) = ray_inference::bounce_record(example, inference)
+                {
                     serde_json::to_writer(&mut *file, &row)?;
                     writeln!(file)?;
                 }
@@ -1238,7 +1252,9 @@ fn evaluate(
                 }
             }
         }
-        if let Some(file) = &mut dump { file.flush()?; }
+        if let Some(file) = &mut dump {
+            file.flush()?;
+        }
         return Ok(
             json!({"flight":config.flight,"mode":config.mode,"split":split,"oblique":oblique,"ray_inputs":config.ray_inputs,
             "corruption":corruption,"settings":settings,"underlying_shots":selected.len(),
@@ -1326,10 +1342,17 @@ fn main() -> Result<()> {
         Operation::ContinueDepthMotion(args) => depth_motion_experiment::run(args, &device),
         Operation::CalibratePositionLoss(args) => depth_motion_experiment::calibrate(args, &device),
         Operation::Train(options) => train(options, &device),
+        Operation::SpinFeatures {
+            checkpoint,
+            inputs,
+            output,
+            batch_size,
+        } => spin_class::export(&checkpoint, &inputs, &output, batch_size, &device),
         Operation::Infer {
             checkpoint,
             input,
             output: path,
+            spin_classifier,
             spline,
         } => {
             let (model, mut config) = load(&checkpoint, &device)?;
@@ -1354,7 +1377,30 @@ fn main() -> Result<()> {
                 input.validate()?;
             }
             let example = Example::observations(input);
-            let mut result = run_inference(&model, &example, &config, &device);
+            let mut result = if let Some(path) = spin_classifier {
+                ensure!(
+                    config.mode == Mode::Joint,
+                    "spin classification requires a joint checkpoint"
+                );
+                let settings = config
+                    .ray_spline
+                    .context("spin classification requires a ray spline")?;
+                let classifier: spin_class::Classifier = read_json(&path)?;
+                let decoded = ray_inference::predict(
+                    &model,
+                    std::slice::from_ref(&example),
+                    &config.normalization,
+                    settings,
+                    &device,
+                    false,
+                );
+                let mut out = ray_inference::output(&example, &decoded[0], true, settings);
+                out["spin_class"] =
+                    classifier.predict(decoded[0].spin_features(&example.input, settings))?;
+                out
+            } else {
+                run_inference(&model, &example, &config, &device)
+            };
             if let Some(detection) = request.bounce_detection {
                 result["bounce_detection"] = detection;
             }

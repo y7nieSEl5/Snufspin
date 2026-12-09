@@ -45,6 +45,62 @@ pub struct Inference {
     rebound: Option<Rebound>,
 }
 
+impl Inference {
+    pub fn spin_features(
+        &self,
+        input: &crate::data::ShotInput,
+        settings: Settings,
+    ) -> Option<crate::spin_class::Features> {
+        use crate::spin_class::{Features, image_arc};
+        let pre: Vec<_> = input
+            .detections
+            .iter()
+            .zip(&self.confidence)
+            .filter(|(_, w)| **w >= settings.confidence)
+            .map(|(d, _)| d)
+            .collect();
+        if pre.len() < 4 || pre.last()?.time_s - pre.first()?.time_s < 0.10 {
+            return None;
+        }
+        let mut incoming = image_arc(&pre, input, 8);
+        incoming.extend(self.spin);
+        let rb = self.rebound.as_ref();
+        let post: Vec<_> = input
+            .outgoing_detections
+            .iter()
+            .filter(|d| {
+                rb.is_some_and(|r| {
+                    r.selected_times
+                        .binary_search_by(|t| t.total_cmp(&d.time_s))
+                        .is_ok()
+                })
+            })
+            .collect();
+        let rebound = (post.len() >= 4 && post.last()?.time_s - post.first()?.time_s >= 0.045)
+            .then(|| image_arc(&post, input, 4));
+        let fit = rb.and_then(|r| r.fit.as_ref().ok());
+        let velocities = fit.map(|f| {
+            let vi = f.incoming_velocity_m_s;
+            let vo = f.outgoing_velocity_m_s;
+            let h = vi[0].hypot(vi[1]);
+            let denom = h.max(1e-6);
+            vec![
+                h,
+                vi[2],
+                (vi[0] * vo[0] + vi[1] * vo[1]) / denom,
+                (vi[0] * vo[1] - vi[1] * vo[0]) / denom,
+                vo[2],
+            ]
+        });
+        Some(Features {
+            incoming,
+            rebound,
+            velocities,
+            speed_supported: fit.is_some_and(|f| f.outgoing_speed_supported),
+        })
+    }
+}
+
 struct Rebound {
     fit: Result<SharedFit, &'static str>,
     measured: usize,
