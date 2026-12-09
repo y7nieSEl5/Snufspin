@@ -90,6 +90,17 @@ On the 15 reviewed WASB pilot shots, searching up to 1.75 s after each known hit
 
 Run `python -m benchmarks.trajectory.two_arc.automatic_pilot OUTPUT` with the cached CalTennis pilot to reproduce the timing checks and export paired automatic and reviewed inputs. Supply `--predictions PREDICTIONS` to score corresponding Rust results on common stereo frames.
 
+### Spin classification
+
+Pass the AD-trained classifier with the frozen joint `c-physical` checkpoint. The shot can come directly from the WASB adapter with `--auto-bounce`.
+
+~~~sh
+snufspin-shot infer runs/c-physical SHOT.json SHOT_RESULT.json \
+  --spin-classifier benchmarks/trajectory/spin_class/heads.json
+~~~
+
+The `spin_class` result reports `category`, `classes`, `probabilities`, and the feature `source`. Its sources are `fitted` for a shared fit, `both` for a supported 2D rebound, `incoming` for the pre-bounce track alone, and `unresolved` with a null category for insufficient incoming evidence. All heads use the original encoder pass. The real-video comparison found very low backspin recall. [Held-out scores and fallback verification](../../benchmarks/trajectory/spin_class/README.md)
+
 ## Data and geometry
 
 The Python exporter splits the cached AD labels by underlying shot ID before cameras are rendered. The legacy input layout draws one camera per synthetic flight. The geometry layout described below draws a pair. Both bucket batches by detection count. Evaluation uses reserved placements. Captured WASB gap patterns remove observations while preserving surviving timestamps. Separately, short wrong tracks replace a contiguous block of retained observations. Mixed training attempts gaps on half the examples and wrong tracks on 30%.

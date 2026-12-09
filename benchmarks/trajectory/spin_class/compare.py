@@ -124,9 +124,9 @@ def report(rows, heads, classes):
     n = len(stack)
     weights = rng.multinomial(n, np.full(n, 1 / n), size=2000)
     intervals = {}
-    for i in (1, 2):
-        boot = [stats(np.tensordot(weights, m, axes=1), classes)[0] for m in by_arm[i-1:i+1]]
-        intervals[f"{ARMS[i]}_minus_{ARMS[i-1]}"] = np.quantile(boot[1] - boot[0], [.025, .975]).tolist()
+    boot = [stats(np.tensordot(weights, m, axes=1), classes)[0] for m in by_arm]
+    for a, b in ((1, 0), (2, 1), (2, 0)):
+        intervals[f"{ARMS[a]}_minus_{ARMS[b]}"] = np.quantile(boot[a] - boot[b], [.025, .975]).tolist()
     gated, routes = confusion(rows, heads, 2, strict=True)
     cm = sum(gated.values())
     return dict(views=len(rows), resolved=int(cm.sum()), resolved_groups=n,
@@ -169,6 +169,13 @@ def main():
         rows = data[split]
         results[split] = {"all": report(rows, heads, classes),
                           "shared_fit": report([r for r in rows if len(r[2]) == 3], heads, classes)}
+    # Isolate information gain when every head sees identical training and test views.
+    complete = [r for r in data["train"] if len(r[2]) == 3]
+    controlled = [arrays(fit(complete, i, selection[name]["l2"])) for i, name in enumerate(ARMS)]
+    results["matched_training"] = {
+        "train_views": len(complete),
+        "test": report([r for r in data["test"] if len(r[2]) == 3], controlled, [0, 1, 2]),
+    }
     args.output.mkdir(parents=True, exist_ok=True)
     write(args.output / "heads.json", model)
     write(args.output / "results.json", results)
