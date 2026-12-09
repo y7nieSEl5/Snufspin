@@ -74,6 +74,22 @@ In 64 warm single-shot CUDA runs that used the shared estimate, median latency w
 
 The Rust and Python refiner accepted the same 57 of 72 fixed inputs. The maximum contact difference was 1.8 mm. The median and maximum outgoing velocity-vector differences were 0.005 and 1.46 m/s. All 19 Rust tests passed. On the marked March 9 clip the normal WASB adapter and Rust `infer` returned a shared landing and withheld outgoing speed. Removing the mark and rebound from that clip produced byte-identical output to the original one-arc binary. Real-video accuracy and automatic contact detection remain separate evaluations.
 
+### Automatic bounce detection with WASB tracks
+
+Supply a known racket-hit frame and a search interval for one shot from a fixed camera. `SEARCH_END` is inclusive and should include the rebound when visible; end the interval before the next racket contact. The detector uses measured centers and their presentation timestamps. It tests whether an upward change of projected velocity explains the track better than a smooth flight and checks for a coherent outgoing run (at least four measurements over 45 ms). `bounce_detection.status` in the result records the decision.
+
+~~~sh
+python -m benchmarks.trajectory.export_wasb_shot \
+  TRACK.json CAMERA.json FIRST_HIT SEARCH_END SHOT.json --auto-bounce
+snufspin-shot infer runs/c-physical SHOT.json SHOT_RESULT.json
+~~~
+
+An `observed` event supplies sub-frame timing, a spacing-based uncertainty estimate, and up to 150 ms of rebound to the existing Rust fitter. Its shared-fit and speed checks still apply. With an `unconfirmed` event the adapter keeps a conservative incoming prefix, stops at a gap or motion break, and reserves two terminal detections that could belong to a sparse rebound. A short gravity extrapolation may supply `bounce_detection.predicted_landing` (court XY in meters, time in seconds from the hit). It requires a descending trajectory, a crossing within 200 ms of the supported end, and agreement with a second fit withholding the last two observations. Otherwise the prediction is null. Incoming speed still requires the normal Rust support checks.
+
+On the 15 reviewed WASB pilot shots, searching up to 1.75 s after each known hit detected 9 events, 8 within one reviewed frame and all 9 within two. The detector abstained in all 45 pilot replays retaining only zero, one, or two measured centers after the reviewed bounce. On 2,179 eligible clean synthetic AD test views, 2,000 proposals were accepted and 1,997 were within one frame of simulated contact. A separate replay retaining at most two outgoing detections produced three false early proposals. These counts describe the evaluated clips and show that an apparent change during the incoming flight can still trigger the detector.
+
+Run `python -m benchmarks.trajectory.two_arc.automatic_pilot OUTPUT` with the cached CalTennis pilot to reproduce the timing checks and export paired automatic and reviewed inputs. Supply `--predictions PREDICTIONS` to score corresponding Rust results on common stereo frames.
+
 ## Data and geometry
 
 The Python exporter splits the cached AD labels by underlying shot ID before cameras are rendered. The legacy input layout draws one camera per synthetic flight. The geometry layout described below draws a pair. Both bucket batches by detection count. Evaluation uses reserved placements. Captured WASB gap patterns remove observations while preserving surviving timestamps. Separately, short wrong tracks replace a contiguous block of retained observations. Mixed training attempts gaps on half the examples and wrong tracks on 30%.

@@ -1336,7 +1336,14 @@ fn main() -> Result<()> {
             if let Some(settings) = config.ray_spline {
                 config.ray_spline = Some(spline.apply(settings)?);
             }
-            let input: ShotInput = read_json(&input)?;
+            #[derive(Deserialize)]
+            struct InferenceRequest {
+                #[serde(flatten)]
+                input: ShotInput,
+                bounce_detection: Option<Value>,
+            }
+            let request: InferenceRequest = read_json(&input)?;
+            let input = request.input;
             if config.flight == FlightKind::RaySpline {
                 input.validate_observations()?;
             } else {
@@ -1347,7 +1354,11 @@ fn main() -> Result<()> {
                 input.validate()?;
             }
             let example = Example::observations(input);
-            write_json(&path, &run_inference(&model, &example, &config, &device))
+            let mut result = run_inference(&model, &example, &config, &device);
+            if let Some(detection) = request.bounce_detection {
+                result["bounce_detection"] = detection;
+            }
+            write_json(&path, &result)
         }
         Operation::Evaluate {
             checkpoint,
