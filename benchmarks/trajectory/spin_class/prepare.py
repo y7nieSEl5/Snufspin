@@ -1,6 +1,7 @@
 """Export observation-only classifier inputs and separate shot-level labels."""
 import argparse
 import json
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
@@ -46,10 +47,16 @@ def ad(examples, shots, output):
 
 
 def ace(root, output):
-    """Score marked ACE shots with a bounce timestamp on the local shot clock."""
+    """Export independent marked and automatic inputs for the real labeled shots."""
+    from benchmarks.trajectory.export_wasb_shot import automatic_split
+    from snufspin.calibration import Camera, Intrinsics
     from collections import Counter
     counts = Counter()
-    with (output / "ace-inputs.jsonl").open("w") as inputs, (output / "ace-labels.jsonl").open("w") as truth:
+    with ExitStack() as stack:
+        def stream(name):
+            return stack.enter_context((output / name).open("w"))
+        inputs, truth = stream("ace-inputs.jsonl"), stream("ace-labels.jsonl")
+        auto_inputs, auto_truth = stream("ace-auto-inputs.jsonl"), stream("ace-auto-labels.jsonl")
         for folder in sorted((root / "data").glob("trajectory_*")):
             counts["total"] += 1
             classes = np.unique(np.load(folder / "spin_class.npy"))
@@ -57,12 +64,6 @@ def ace(root, output):
                 counts["unknown_label"] += 1
                 continue
             times = np.load(folder / "times.npy")
-            hits = np.load(folder / "hits.npy").ravel()
-            hits = hits[(hits > times[0]) & (hits <= times[-1])]
-            if not len(hits):
-                counts["no_in_range_mark"] += 1
-                continue
-            mark = float(min(hits) - times[0])
             t = times - times[0]
             raw = np.load(folder / "r_img.npy")
             ext = np.load(folder / "Mext.npy")[:3]
@@ -73,15 +74,31 @@ def ace(root, output):
                           world_to_camera=rot.tolist(), focal_px=np.diag(k)[:2].tolist(),
                           principal_px=k[:2, 2].tolist(), image_size_px=size.tolist())
             visible = (raw[:, 2] > 0) & np.all((raw[:, :2] >= 0) & (raw[:, :2] < size), axis=1)
+            info = json.loads((folder / "info.json").read_text())
+            label = dict(id=folder.name, group=info["game"], category=2 if classes[0] == 1 else 0)
+            calibrated = Camera(Intrinsics(k), rot, ext[:, 3] - rot @ COURT_OFFSET)
+            track = dict(timestamps_s=t, width=int(size[0]), height=int(size[1]))
+            by_frame = {i: dict(x_px=raw[i, 0], y_px=raw[i, 1]) for i in np.flatnonzero(visible)}
+            incoming, outgoing, event, end, _ = automatic_split(track, calibrated, by_frame, 0, len(t)-1)
+            auto = dict(camera=camera, duration_s=event["time_s"] if event else float(t[end]),
+                        detections=incoming, outgoing_detections=outgoing, bounce=event)
+            line(auto_inputs, dict(id=folder.name, input=auto))
+            line(auto_truth, label)
+            hits = np.load(folder / "hits.npy").ravel()
+            hits = hits[(hits > times[0]) & (hits <= times[-1])]
+            if not len(hits):
+                counts["no_in_range_mark"] += 1
+                continue
+            mark = float(min(hits) - times[0])
+
             def obs(mask):
                 return [dict(time_s=float(s), pixel=p[:2].tolist()) for s,p in zip(t[mask], raw[mask])]
             sigma = float(np.median(np.diff(t))) / 2
             shot = dict(duration_s=mark, camera=camera, bounce=dict(time_s=mark, sigma_s=sigma),
                         detections=obs(visible & (t < mark - 1e-7)),
                         outgoing_detections=obs(visible & (t > mark + 1e-7) & (t <= mark + .150)))
-            info = json.loads((folder / "info.json").read_text())
             line(inputs, dict(id=folder.name, input=shot))
-            line(truth, dict(id=folder.name, group=info["game"], category=2 if classes[0]==1 else 0))
+            line(truth, label)
             counts["included"] += 1
     print(dict(counts))
 
