@@ -82,20 +82,35 @@ class ShotView:
         spin = result.get("spin")
         net = clearance(incoming)
         mode = {"shared":"2-arc shared", "incoming_only":"1-arc fallback"}.get(bounce.get("estimate_used"), "unresolved")
-        self.rows = [
-            (result.get("stroke") or {}).get("category") or "Unclassified shot",
-            f"Avg speed  {speed:.1f} km/h" if speed is not None else "Avg speed  --",
-            f"Spin top / left  {spin['topspin_rad_s']:.0f} / {spin['left_sidespin_rad_s']:.0f} rad/s" if spin else "Spin  --",
-            "Bounce  " + mode,
-            f"Net (center height)  {net:+.2f} m" if net is not None else "Net clearance  --",
-        ]
+        self.stroke = ((result.get("stroke") or {}).get("category") or "Unclassified shot").upper()
+        self.speed = f"{speed:.1f}" if speed is not None else "--"
+        self.spin = (f"{spin['topspin_rad_s']:.0f} / {spin['left_sidespin_rad_s']:.0f} rad/s"
+                     if spin else "--")
+        self.net = f"{net:+.2f} m" if net is not None else "--"
+        self.mode = mode
 
     def draw(self, image, now, step):
-        h,w = image.shape[:2]
-        scale = min(w/960, h/540)
-        def label(text, x, y, color=WHITE):
-            cv2.putText(image,text,(round(x*scale),round(y*scale)),cv2.FONT_HERSHEY_SIMPLEX,
-                        .50*scale,color,max(1,round(scale)),cv2.LINE_AA)
+        h, w = image.shape[:2]
+        scale = min(w / 960, h / 540)
+        muted = (201, 211, 204)
+        def xy(x, y):
+            return round(x * scale), round(y * scale)
+
+        def label(text, x, y, size, color=WHITE, weight=1):
+            font = cv2.FONT_HERSHEY_SIMPLEX
+            thickness = max(1, round(weight * scale))
+            cv2.putText(image, text, xy(x, y), font, size * scale, color,
+                        thickness, cv2.LINE_AA)
+            return cv2.getTextSize(text, font, size * scale, thickness)[0][0] / scale
+
+        # Feather the contrast into the footage so the statistics can float on it.
+        sw, sh = xy(266, 149)
+        if sw and sh:
+            yy, xx = np.ogrid[:sh, :sw]
+            opacity = (.86 * np.clip((sw - xx) / (.35 * sw), 0, 1)
+                       * np.clip((sh - yy) / (.32 * sh), 0, 1))[..., None]
+            area = image[:sh, :sw]
+            area[:] = area * (1 - opacity) + np.array([29, 28, 14]) * opacity
         for i,color in enumerate((INCOMING,OUTGOING)):
             trail(image,self.measured[i],now,color,False,step)
             trail(image,self.projected[i],now,color,True,step)
@@ -105,26 +120,47 @@ class ShotView:
                                          self.contact[1]+.28*math.sin(a),0]) for a in np.linspace(0,2*math.pi,40)]
             if all(p is not None for p in ring):
                 cv2.polylines(image,[np.array([pixel(p) for p in ring],np.int32)],True,OUTGOING,3,cv2.LINE_AA)
-        def panel(x,y,width,height):
-            roi = image[y:y+height,x:x+width]
-            cv2.addWeighted(roi,.25,np.full_like(roi,(29,29,24)),.75,0,dst=roi)
-        panel(0,0,round(320*scale),round(114*scale))
-        for i,row in enumerate(self.rows):
-            label(row,10,19+21*i)
-        left = w/scale-222
-        panel(round(left*scale),0,w-round(left*scale),round(150*scale))
+        cv2.line(image, xy(14, 21), xy(29, 21), INCOMING, max(1, round(2 * scale)), cv2.LINE_AA)
+        label(self.stroke, 35, 25, .43, WHITE)
+        number_width = label(self.speed, 13, 62, 1.22, WHITE, 2)
+        label("km/h avg", 20 + number_width, 60, .41, muted)
+        label("SPIN  top / left", 15, 85, .37, muted)
+        label(self.spin, 120, 85, .43)
+        label("NET   center", 15, 104, .37, muted)
+        label(self.net, 120, 104, .43)
+
+        # Give the court its own surface; inset the linework from its edge so
+        # shots just beyond a baseline are still visible.
+        left = w / scale - 208
+        x0, y0 = xy(left, 12)
+        x1, y1 = xy(left + 196, 149)
+        board = image[y0:y1, x0:x1]
+        if board.size:
+            cv2.addWeighted(board, .08, np.full_like(board, (50, 50, 25)), .92, 0, dst=board)
+        label("BOUNCE", left + 10, 28, .34, muted)
+        label(self.mode, left + 75, 29, .43)
+
         def mini(p):
-            return pixel(((left+17+p[0]*7.8)*scale,(110-p[1]*7.8)*scale))
-        for a,b in court.LINES.values():
-            cv2.line(image,mini(court.LANDMARKS[a]),mini(court.LANDMARKS[b]),WHITE,1,cv2.LINE_AA)
-        cv2.line(image,mini((court.LENGTH/2,0)),mini((court.LENGTH/2,court.DOUBLES_WIDTH)),WHITE,2)
-        for path,color in zip(self.paths,(INCOMING,OUTGOING)):
-            pts = [mini(p) for t,p in path if t <= now+1e-5]
-            if len(pts)>1:
-                cv2.polylines(image,[np.array(pts,np.int32)],False,color,2,cv2.LINE_AA)
+            return xy(left + 14 + p[0] * 7, 115 - p[1] * 7)
+
+        cv2.rectangle(image, mini((0, court.DOUBLES_WIDTH)), mini((court.LENGTH, 0)),
+                      (78, 81, 34), -1)
+        for a, b in court.LINES.values():
+            cv2.line(image, mini(court.LANDMARKS[a]), mini(court.LANDMARKS[b]),
+                     (157, 175, 142), max(1, round(.65 * scale)), cv2.LINE_AA)
+        cv2.line(image, mini((court.LENGTH/2, 0)), mini((court.LENGTH/2, court.DOUBLES_WIDTH)),
+                 WHITE, max(1, round(scale)), cv2.LINE_AA)
+        for path, color in zip(self.paths, (INCOMING, OUTGOING)):
+            pts = [mini(p) for t, p in path if t <= now + 1e-5]
+            if len(pts) > 1:
+                cv2.polylines(image, [np.array(pts, np.int32)], False, color,
+                              max(1, round(1.6 * scale)), cv2.LINE_AA)
         if landed:
-            cv2.circle(image,mini(self.contact),round(4*scale),OUTGOING,2)
-            label(f"Landing  ({self.contact[0]:.2f}, {self.contact[1]:.2f}) m",left+10,139)
+            cv2.circle(image, mini(self.contact), max(2, round(3 * scale)), OUTGOING,
+                       max(1, round(scale)), cv2.LINE_AA)
+        label("LANDING", left + 10, 138, .34, muted)
+        coordinates = f"({self.contact[0]:.2f}, {self.contact[1]:.2f}) m" if landed else "--"
+        label(coordinates, left + 69, 138, .40, OUTGOING if landed else muted)
 
 
 def render_analysis(video, inputs, result, output, html=False):
