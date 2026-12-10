@@ -15,6 +15,16 @@ XY_MAX = np.array([34., 23.])
 VELOCITY_MIN = np.array([-65., -65., 0.])
 VELOCITY_MAX = np.array([65., 65., 30.])
 REBOUND_MIN = np.array([0., -65., 0.])
+REBOUND_HEADING_SD = np.deg2rad(20.)  # Engineering prior; not a measured surface distribution.
+REBOUND_HEADING_WEIGHT = .001
+
+
+def rebound_heading_prior(local):
+    forward, lateral = local[0] + .001, local[1]
+    scale = np.sqrt(REBOUND_HEADING_WEIGHT) / REBOUND_HEADING_SD
+    residual = scale * np.arctan2(lateral, forward)
+    derivative = scale * np.array([-lateral, forward, 0.]) / (forward**2 + lateral**2)
+    return residual, derivative
 
 
 def rebound_frame(before):
@@ -294,7 +304,8 @@ class IncomingProblem:
             controls, p, b, db, mapping, dt = decode(x)
             if not jac:
                 timing = [(p[5] - self.marked) / self.sigma] if free_time else []
-                return np.r_[self.objective(controls, False), out.residual(p), timing]
+                return np.r_[self.objective(controls, False), out.residual(p),
+                             rebound_heading_prior(x[n:n+3])[0], timing]
             n_params = len(x)
             dc = np.zeros((18, n_params))
             dc[:, :n] = mapping
@@ -311,6 +322,9 @@ class IncomingProblem:
                                     + db @ dt.reshape(6, 3))
                 dp[5, -1] = 1.
             j = np.vstack((self.objective(controls, True) @ dc, out.jacobian(p) @ dp))
+            heading = np.zeros((1, n_params))
+            heading[0, n:n+3] = rebound_heading_prior(x[n:n+3])[1]
+            j = np.vstack((j, heading))
             if free_time:
                 timing = np.zeros((1, n_params))
                 timing[0, -1] = 1./self.sigma

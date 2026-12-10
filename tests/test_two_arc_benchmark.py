@@ -6,7 +6,7 @@ from scipy.optimize import approx_fprime, least_squares
 
 from benchmarks.trajectory.two_arc.fit import (
     BASIS, RADIUS, IncomingProblem, ReboundProblem, forward_rebound, integrate,
-    rebound_velocity,
+    rebound_heading_prior, rebound_velocity,
 )
 
 
@@ -49,12 +49,12 @@ class ReboundBenchmarkTests(unittest.TestCase):
                 local, lambda v: rebound_velocity(before, v)[0], 1e-6), atol=1e-6)
         self.assertFalse(forward_rebound(np.array([0., 0., -7.]), np.array([17., 0., 5.])))
 
-    def shared_problem(self, direction, reverse=False, jitter=False):
+    def shared_problem(self, direction, reverse=False, jitter=False, sideways=4.):
         camera = dict(position_m=[0., -9., 3.], world_to_camera=[[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]],
                       focal_px=[900., 900.], principal_px=[960., 540.])
         contact = np.array([11., 5., RADIUS])
         before = np.array([20.*direction, 3.*direction, -6.])
-        after = np.array([16.*direction, 4.*direction, 4.])
+        after = np.array([16.*direction, sideways*direction, 4.])
         if reverse:
             after[:2] *= -1
         span, bounce, drag = (0., .35), .35, .04504524528467302
@@ -105,6 +105,38 @@ class ReboundBenchmarkTests(unittest.TestCase):
 
         with patch("benchmarks.trajectory.two_arc.fit.least_squares", side_effect=checked_solve):
             self.assertIsNotNone(problem.shared(outgoing, contact[:2]))
+
+    def test_heading_prior_prefers_alignment_without_fixing_speed(self):
+        for speed in (5., 20., 50.):
+            self.assertEqual(rebound_heading_prior([speed, 0., 4.])[0], 0.)
+        local = np.array([16., 5., 4.])
+        residual, derivative = rebound_heading_prior(local)
+        self.assertGreater(residual, 0.)
+        np.testing.assert_allclose(derivative, approx_fprime(
+            local, lambda v: rebound_heading_prior(v)[0], 1e-6), atol=1e-7)
+        self.assertTrue(np.isfinite(rebound_heading_prior([0., 0., 0.])[1]).all())
+
+    def test_rebound_observations_can_override_heading_prior(self):
+        for direction in (1., -1.):
+            problem, outgoing, contact, _ = self.shared_problem(direction, sideways=10.)
+            fit = problem.shared(outgoing, contact[:2])[0]
+            before = fit.incoming.at(fit.time)[1][:2]
+            after = fit.rebound.velocity[:2]
+            angle = np.arctan2(before[0]*after[1]-before[1]*after[0], before @ after)
+            self.assertGreater(angle, np.deg2rad(15.))
+
+    def test_heading_prior_gently_reduces_turn_when_depth_is_ambiguous(self):
+        problem, outgoing, contact, _ = self.shared_problem(1., jitter=True)
+        fit = problem.shared(outgoing, contact[:2])[0]
+        with patch("benchmarks.trajectory.two_arc.fit.REBOUND_HEADING_WEIGHT", 0.):
+            unregularized = problem.shared(outgoing, contact[:2])[0]
+
+        def turn(f):
+            before = f.incoming.at(f.time)[1][:2]
+            after = f.rebound.velocity[:2]
+            return abs(np.arctan2(before[0]*after[1]-before[1]*after[0], before @ after))
+
+        self.assertLess(turn(fit), turn(unregularized))
 
 
 if __name__ == "__main__":

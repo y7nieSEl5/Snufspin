@@ -17,6 +17,9 @@ const PRIOR_SD: f64 = 1.328497718589004;
 const VELOCITY: [(f64, f64); 3] = [(-65., 65.), (-65., 65.), (0., 30.)];
 // Shared-fit velocity is [forward, left, up] in the incoming impact frame.
 const REBOUND_VELOCITY: [(f64, f64); 3] = [(0., 65.), (-65., 65.), (0., 30.)];
+// Weak engineering prior, not a measured surface-specific distribution.
+const REBOUND_HEADING_SD: f64 = 20. * std::f64::consts::PI / 180.;
+const REBOUND_HEADING_WEIGHT: f64 = 0.001;
 const XY: [(f64, f64); 2] = [(-10., 34.), (-12., 23.)];
 const UNBOUNDED: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
 type V = [f64; 3];
@@ -59,6 +62,11 @@ fn rebound_velocity(before: V, local: V) -> V {
         local[0] * forward[1] + local[1] * forward[0],
         local[2],
     ]
+}
+
+fn rebound_heading_prior(local: V) -> f64 {
+    // The small offset keeps atan2 and its derivatives defined at zero speed.
+    REBOUND_HEADING_WEIGHT.sqrt() * local[1].atan2(local[0] + 0.001) / REBOUND_HEADING_SD
 }
 
 fn forward_rebound(before: V, after: V) -> bool {
@@ -727,6 +735,7 @@ pub fn fit(input: &RefineInput<'_>) -> Result<SharedFit, &'static str> {
             let (t, c, p, _, v) = unpack(x);
             incoming.residual(&c, &camera, false, r);
             outgoing.residual(p, v, t, r);
+            r.push(rebound_heading_prior(x[17..20].try_into().unwrap()));
             if movable_time {
                 r.push((t - marked) / f64::from(input.mark.sigma_s));
             }
@@ -811,6 +820,19 @@ mod tests {
             ));
         }
         assert!(!forward_rebound([0., 0., -7.], [17., 0., 5.]));
+    }
+
+    #[test]
+    fn heading_prior_prefers_alignment_without_fixing_speed() {
+        for speed in [5., 20., 50.] {
+            assert_eq!(rebound_heading_prior([speed, 0., 4.]), 0.);
+        }
+        assert!(rebound_heading_prior([16., 5., 4.]) > 0.);
+        assert_eq!(rebound_heading_prior([0., 0., 0.]), 0.);
+        assert_eq!(
+            rebound_heading_prior([16., 5., 4.]),
+            -rebound_heading_prior([16., -5., 4.])
+        );
     }
 
     fn synthetic(direction: f64, reverse: bool, jitter: bool) -> (Fixture, V) {
@@ -898,6 +920,29 @@ mod tests {
         for direction in [1., -1.] {
             let (fixture, _) = synthetic(direction, true, false);
             assert!(fixture.fit().is_err());
+        }
+    }
+
+    #[test]
+    fn rebound_observations_can_override_heading_prior() {
+        for direction in [1., -1.] {
+            let (mut fixture, _) = synthetic(direction, false, false);
+            let camera = Camera64::from(&fixture.camera);
+            for detection in &mut fixture.selected {
+                let elapsed = f64::from(detection.time_s) - 0.35;
+                let p = offset(
+                    [11., 5., RADIUS],
+                    integrate([16. * direction, 10. * direction, 4.], elapsed, 4).0,
+                    1.,
+                );
+                detection.pixel = camera.project(p).0.map(|x| x as f32);
+            }
+            let fit = fixture.fit().expect("observed sideways kick should fit");
+            let before = fit.incoming_velocity_m_s.map(f64::from);
+            let after = fit.outgoing_velocity_m_s.map(f64::from);
+            let angle = (before[0] * after[1] - before[1] * after[0])
+                .atan2(before[0] * after[0] + before[1] * after[1]);
+            assert!(angle > 15_f64.to_radians());
         }
     }
 }
