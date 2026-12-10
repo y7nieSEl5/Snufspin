@@ -241,7 +241,7 @@ pub fn time_features(time_s: f32) -> [f32; TIME_WIDTH] {
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Trajectory {
     pub times_s: Vec<f32>,
     pub positions_m: Vec<Vec3>,
@@ -421,11 +421,14 @@ impl Augment {
         })
     }
 
-    fn gaps(&self, pixels: &mut [Option<Detection>], rng: &mut impl Rng) {
+    pub(crate) fn gaps(&self, pixels: &mut [Option<Detection>], fps: f32, rng: &mut impl Rng) {
+        if pixels.len() < 3 {
+            return;
+        }
         let pattern = &self.gaps[rng.random_range(0..self.gaps.len())];
         let n = pixels.len();
         for &[first, last] in &pattern.missing {
-            let length = (last + 1 - first).min(n - 2);
+            let length = (((last + 1 - first) as f32 * fps / FPS).round() as usize).clamp(1, n - 2);
             let start = if first == 0 {
                 0
             } else if last + 1 == pattern.frames {
@@ -439,14 +442,15 @@ impl Augment {
         }
     }
 
-    fn wrong(
+    pub(crate) fn wrong(
         &self,
         pixels: &mut [Option<Detection>],
         camera: &Camera,
+        fps: f32,
         rng: &mut impl Rng,
     ) -> Option<std::ops::Range<usize>> {
         let pattern = &self.wrong[rng.random_range(0..self.wrong.len())];
-        let length = (pattern.duration_ms * FPS / 1000.0).round() as usize;
+        let length = ((pattern.duration_ms * fps / 1000.0).round() as usize).max(2);
         let mut starts: Vec<_> = pixels
             .windows(length)
             .enumerate()
@@ -659,10 +663,10 @@ pub fn prepare_view(
             Corruption::Mixed => (rng.random_bool(0.5), rng.random_bool(0.3)),
         };
         if gaps && pixels.len() >= 3 {
-            augment.gaps(&mut pixels, &mut rng);
+            augment.gaps(&mut pixels, FPS, &mut rng);
         }
         let replaced = if wrong {
-            augment.wrong(&mut pixels, &reference, &mut rng)
+            augment.wrong(&mut pixels, &reference, FPS, &mut rng)
         } else {
             None
         };
@@ -743,7 +747,7 @@ fn sample_window(duration: f32, rng: &mut impl Rng) -> (f32, f32) {
     (start, end)
 }
 
-fn noisy_pixel(camera: &Camera, position: Vec3, rng: &mut impl Rng) -> Option<[f32; 2]> {
+pub(crate) fn noisy_pixel(camera: &Camera, position: Vec3, rng: &mut impl Rng) -> Option<[f32; 2]> {
     let pixel = camera.project(position)?;
     let magnitude = rng.random_range(1.0..=4.0);
     let (dy, dx) = rng.random_range(0.0..std::f32::consts::TAU).sin_cos();
@@ -823,7 +827,7 @@ pub fn training_pair(
     let gaps = rng.random_bool(0.5);
     let wrong = rng.random_bool(0.3);
     if gaps && frames.len() >= 3 {
-        augment.gaps(&mut pixels[0], &mut rng);
+        augment.gaps(&mut pixels[0], FPS, &mut rng);
         let [first, second] = &mut pixels;
         for (a, b) in first.iter().zip(second) {
             if a.is_none() {
@@ -850,7 +854,7 @@ pub fn training_pair(
             .zip(estimates)
             .map(|((mut view, reference), camera)| {
                 let replaced = wrong
-                    .then(|| augment.wrong(&mut view, &reference, &mut rng))
+                    .then(|| augment.wrong(&mut view, &reference, FPS, &mut rng))
                     .flatten();
                 let (detections, clean): (Vec<_>, Vec<_>) = view
                     .into_iter()

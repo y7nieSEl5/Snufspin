@@ -140,7 +140,7 @@ impl Camera {
     }
 }
 
-fn look_at(position: Vec3, aim: Vec3, focal: f32) -> Camera {
+pub(crate) fn look_at(position: Vec3, aim: Vec3, focal: f32) -> Camera {
     let forward = unit(sub(aim, position));
     let right = unit(cross(forward, [0.0, 0.0, 1.0]));
     Camera {

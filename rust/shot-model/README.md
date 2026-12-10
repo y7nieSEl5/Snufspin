@@ -27,6 +27,22 @@ bash rust/shot-model/sc4-pilot.sh data/shots.jsonl runs/pilot
 
 The four-job script uses A100s 0–3, 16 epochs by default, at most 128 examples per batch, AdamW at 3e-4, seed 731 and one checkpoint per job. Within each epoch, batches differ in size by at most one example. Set `SNUFSPIN_EPOCHS` to run a longer matched pass. Each run verifies the checkpoint in a fresh inference process and scores clean, gaps-only and gaps-plus-wrong-track AD inputs. The last epoch is used directly. The checkpoint stores the model and training-set normalization for inference.
 
+## Real-physics synthetic flights
+
+Run the CPU generator on sc4 with the frozen AD export. The output directory must be new.
+
+~~~sh
+cargo build --locked --release --manifest-path rust/shot-model/Cargo.toml
+rust/shot-model/target/release/snufspin-shot generate-real-physics \
+  data/shots.jsonl runs/real-physics-731 --flights 50000 --seed 731
+~~~
+
+Each record depicts one simulated physical flight and one phone view. The generator copies launch position, launch velocity, stroke and split from a supervised AD shot for 80% of records. The remainder are sampled amateur groundstrokes. Both use newly sampled spin and surface coefficients. The shared Rust kernel searches for the first and second court-plane contacts between exposures and caps the rebound at 800 ms. The generator resamples paths that intersect a simplified net with doubles post spacing. [ITF court dimensions](https://itf.uberflip.com/i/623773-rules-of-tennis/5)
+
+Camera heights span 1.2–4.8 m. Views are evenly split between behind-baseline and oblique, with 75% at 60 FPS and 25% at 30 FPS, up to rounding within each split. The renderer applies 1–4 px jitter and reuses the measured WASB gap and distractor templates. A quarter of records expose a truncated incoming track alone.
+
+Each split produces `*-observations.jsonl` and `*-reference.jsonl`, joined one-to-one by `id`. Observations hold cadence, camera type and a `ShotInput` with timestamped detections. Paired examples have a bounce mark at the midpoint of the bracketing detections. For experiments that predict the phase, merge the two detection arrays in timestamp order and omit the mark from model inputs. References hold the original AD shot ID, surface parameters, exact impact time and one-sided states, both metric paths, and clean flags aligned to each detection array. Truth trajectories include their exact endpoints as well as video exposure times. The reference retains the simulated rebound even when the observation is truncated to one arc. `report.json` records counts, coverage and runtime once all output files have been flushed.
+
 ## Marked two-arc inference
 
 Use a ray-spline checkpoint with `infer`. Supply an optional `bounce` object with `time_s`, `sigma_s`, and optional `half_interval_s`. A zero uncertainty fixes the time. `detections` and `duration_s` still describe the incoming track. `outgoing_detections` contains measured pixels with timestamps on the same shot clock. The WASB adapter accepts a reviewed `--bounce-frame` and optionally `--bounce-sigma-ms`.
