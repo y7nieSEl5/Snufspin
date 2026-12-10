@@ -170,3 +170,14 @@ the first fitted sample, and a `metric_track` compatible with the shot observati
 The returned trajectory spans the supporting measurements within the requested interval.
 A single fit covers one flight segment between contacts or bounces. Drag, spin and speed
 validation against independent 3D measurements are future steps.
+
+Review one fitted shot against the source video used for its detections:
+
+    python -m snufspin render-analysis source.mp4 --input shot-input.json --prediction shot-output.json --output review.mp4 --html
+
+Use the shot-model input with absolute source frame indices in `score_frames` and
+shot-relative timestamps. The renderer reads the model's sampled metric track and
+optional bounce/outgoing path. The H.264 clip shows measured detections in solid
+cyan (incoming) and orange (rebound), with dashed model projections. The HUD uses
+mean fitted speed, top/left spin components in rad/s and ball-center clearance
+above a 0.914 m center-net reference. Missing estimates display as unavailable.

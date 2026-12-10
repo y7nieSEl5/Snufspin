@@ -125,3 +125,64 @@ class ShotView:
         if landed:
             cv2.circle(image,mini(self.contact),round(4*scale),OUTGOING,2)
             label(f"Landing  ({self.contact[0]:.2f}, {self.contact[1]:.2f}) m",left+10,139)
+
+
+def render_analysis(video, inputs, result, output, html=False):
+    from bisect import bisect_right
+    from html import escape
+    from pathlib import Path
+    from subprocess import PIPE, Popen
+    from tempfile import TemporaryDirectory
+    from urllib.parse import quote
+
+    if output.resolve() == video.path or output.suffix.lower() != ".mp4":
+        raise ValueError("analysis output must be a separate .mp4 file")
+    w,h = inputs["camera"]["image_size_px"]
+    if (w,h) != (video.width,video.height):
+        raise ValueError("source dimensions differ from the shot camera")
+    frames = inputs["score_frames"]
+    first = frames[0]["frame"]
+    origin = video.time_at(first) - frames[0]["time_s"]
+    times = video.timestamps_s
+    step = float(np.median(np.diff(times)))
+    if any(abs(video.time_at(f["frame"])-origin-f["time_s"]) > step/2 for f in frames):
+        raise ValueError("score frames do not match the source video timestamps")
+    view = ShotView(inputs,result)
+    end = max([inputs["duration_s"], view.bounce_time or 0] +
+              [t for path in view.measured for t,_ in path]) + .55
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as directory:
+        staged = Path(directory,"review.mp4")
+        capture = cv2.VideoCapture(str(video.path))
+        capture.set(cv2.CAP_PROP_ORIENTATION_AUTO,0)
+        capture.set(cv2.CAP_PROP_POS_FRAMES,first)
+        index = first-1
+        try:
+            with Popen(["ffmpeg","-loglevel","error","-y","-f","rawvideo","-pix_fmt","bgr24",
+                        "-s",f"{w}x{h}","-r",str(1/step),"-i","-","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                        "-c:v","libx264","-threads","4","-pix_fmt","yuv420p","-movflags","+faststart",str(staged)],stdin=PIPE) as encoder:
+                for timestamp in np.arange(times[first],min(times[-1],origin+end)+step/2,step):
+                    target = bisect_right(times,timestamp+1e-6)-1
+                    while index < target:
+                        ok, image = capture.read()
+                        if not ok:
+                            raise ValueError(f"could not decode frame {index+1}")
+                        index += 1
+                    annotated = image.copy()
+                    view.draw(annotated,times[target]-origin,step)
+                    encoder.stdin.write(annotated.tobytes())
+                encoder.stdin.close()
+                if encoder.wait():
+                    raise RuntimeError("analysis video encoding failed")
+        finally:
+            capture.release()
+        staged.replace(output)
+    if html:
+        title = escape(output.stem)
+        output.with_suffix(".html").write_text(
+            f'<!doctype html><meta charset="utf-8"><title>{title}</title>'
+            '<style>body{max-width:1100px;margin:3em auto;background:#171b1e;color:white;'
+            'font:16px system-ui}video{width:100%}</style>'
+            f'<h1>{title}</h1><video controls preload="metadata" src="{quote(output.name)}"></video>'
+            '<p>Cyan = incoming · Orange = post-bounce · Solid = detections · Dashed = 3D fit</p>',
+            encoding="utf-8")
