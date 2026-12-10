@@ -172,3 +172,11 @@ the first fitted sample, and a `metric_track` compatible with the shot observati
 The returned trajectory spans the supporting measurements within the requested interval.
 A single fit covers one flight segment between contacts or bounces. Drag, spin and speed
 validation against independent 3D measurements are future steps.
+
+## License
+
+Copyright © 2026 Snufspin contributors.
+
+Snufspin's original source code and documentation, including the written derivations, are licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). See [LICENSE](LICENSE).
+
+Third-party code, model weights, datasets, and footage are subject to their respective terms. See [Credits and upstream notices](CREDITS.md).
