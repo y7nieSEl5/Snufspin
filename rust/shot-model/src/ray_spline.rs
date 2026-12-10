@@ -102,7 +102,7 @@ fn acceleration_controls(p: [f64; CONTROLS]) -> [f64; 4] {
 }
 
 /// A row for each knot interval, where the cubic spline has constant jerk.
-fn jerk_rows() -> [[f32; CONTROLS]; 3] {
+pub(crate) fn jerk_rows() -> [[f32; CONTROLS]; 3] {
     std::array::from_fn(|span| {
         let width = SPLINE_KNOTS[span + 4] - SPLINE_KNOTS[span + 3];
         std::array::from_fn(|i| {
@@ -115,7 +115,7 @@ fn jerk_rows() -> [[f32; CONTROLS]; 3] {
 }
 
 /// First and second derivative rows in normalized time at two interior points per knot interval.
-fn physics_rows() -> [(BasisRow, BasisRow); PHYSICS_SAMPLES] {
+pub(crate) fn physics_rows() -> [(BasisRow, BasisRow); PHYSICS_SAMPLES] {
     let acceleration: [[f64; 4]; CONTROLS] = std::array::from_fn(|control| {
         let mut p = [0.; CONTROLS];
         p[control] = 1.;
@@ -281,13 +281,14 @@ pub fn evaluate_basis(basis: &Tensor<3>, controls: Tensor<3>) -> Tensor<3> {
 
 /// Modified Gram–Schmidt QR avoids squaring the condition number of the
 /// design matrix. The three coordinate solves use the same Q and R.
-fn least_squares(mut matrix: Tensor<3>, mut rhs: Tensor<3>) -> Tensor<3> {
-    let mut factors = Vec::with_capacity(CONTROLS - 1);
+pub(crate) fn least_squares(mut matrix: Tensor<3>, mut rhs: Tensor<3>) -> Tensor<3> {
+    let count = matrix.dims()[2];
+    let mut factors = Vec::with_capacity(count - 1);
     let unit_column = |column: Tensor<3>| {
         let norm = column.clone().square().sum_dim(1).sqrt();
         (column / norm.clone(), norm)
     };
-    for remaining in (2..=CONTROLS).rev() {
+    for remaining in (2..=count).rev() {
         let (unit, diagonal) = unit_column(matrix.clone().narrow(2, 0, 1));
         let rest = matrix.narrow(2, 1, remaining - 1);
         let projection = (unit.clone() * rest.clone()).sum_dim(1);

@@ -108,13 +108,14 @@ pub enum RayInputs {
     #[default]
     Legacy,
     Geometry,
+    Coupled,
 }
 
 impl RayInputs {
     fn camera_width(self) -> usize {
         match self {
             Self::Legacy => 4,
-            Self::Geometry => 3,
+            Self::Geometry | Self::Coupled => 3,
         }
     }
 
@@ -122,7 +123,12 @@ impl RayInputs {
         match self {
             Self::Legacy => 4,
             Self::Geometry => ray_features::WIDTH,
+            Self::Coupled => ray_features::COUPLED_WIDTH,
         }
+    }
+
+    fn width(self) -> usize {
+        if self == Self::Coupled { 160 } else { WIDTH }
     }
 }
 
@@ -149,11 +155,13 @@ struct RayHeads {
     depth: Linear,
     confidence_hidden: Linear,
     confidence: Linear,
+    phase: Option<Linear>,
 }
 
 pub struct RayPrediction {
     pub depth_m: Tensor<2>,
     pub confidence_logit: Tensor<2>,
+    pub phase_logit: Option<Tensor<2>>,
 }
 
 pub struct Prediction {
@@ -169,30 +177,38 @@ impl ShotModel {
     }
 
     pub fn with_ray_inputs(kind: FlightKind, ray_inputs: RayInputs, device: &Device) -> Self {
+        let width = ray_inputs.width();
+        let layers = if ray_inputs == RayInputs::Coupled {
+            4
+        } else {
+            3
+        };
         Self {
             ray_inputs,
-            ray: LinearConfig::new(3, WIDTH).init(device),
-            time: LinearConfig::new(TIME_WIDTH, WIDTH).init(device),
-            camera: LinearConfig::new(ray_inputs.camera_width(), WIDTH).init(device),
+            ray: LinearConfig::new(3, width).init(device),
+            time: LinearConfig::new(TIME_WIDTH, width).init(device),
+            camera: LinearConfig::new(ray_inputs.camera_width(), width).init(device),
             shot_token: Initializer::Normal {
                 mean: 0.,
                 std: 0.02,
             }
-            .init([1, 1, WIDTH], device),
-            encoder: TransformerEncoderConfig::new(WIDTH, 192, 4, 3)
+            .init([1, 1, width], device),
+            encoder: TransformerEncoderConfig::new(width, 2 * width, 4, layers)
                 .with_dropout(0.1)
                 .init(device),
             flight: (kind != FlightKind::RaySpline)
-                .then(|| LinearConfig::new(WIDTH, kind.parameters()).init(device)),
-            spin: LinearConfig::new(WIDTH, 2).init(device),
-            stroke_hidden: LinearConfig::new(WIDTH + CONTEXT_WIDTH, 48).init(device),
+                .then(|| LinearConfig::new(width, kind.parameters()).init(device)),
+            spin: LinearConfig::new(width, 2).init(device),
+            stroke_hidden: LinearConfig::new(width + CONTEXT_WIDTH, 48).init(device),
             stroke: LinearConfig::new(48, STROKES.len()).init(device),
             ray_heads: (kind == FlightKind::RaySpline).then(|| RayHeads {
-                motion: LinearConfig::new(ray_inputs.motion_width(), WIDTH).init(device),
-                depth_hidden: LinearConfig::new(WIDTH, 32).init(device),
+                motion: LinearConfig::new(ray_inputs.motion_width(), width).init(device),
+                depth_hidden: LinearConfig::new(width, 32).init(device),
                 depth: LinearConfig::new(32, 1).init(device),
-                confidence_hidden: LinearConfig::new(WIDTH, 32).init(device),
+                confidence_hidden: LinearConfig::new(width, 32).init(device),
                 confidence: LinearConfig::new(32, 1).init(device),
+                phase: (ray_inputs == RayInputs::Coupled)
+                    .then(|| LinearConfig::new(width, 1).init(device)),
             }),
         }
     }
@@ -203,6 +219,7 @@ impl ShotModel {
 
     pub fn forward(&self, batch: &Batch) -> Prediction {
         let count = batch.durations.dims()[0];
+        let width = self.ray_inputs.width();
         let mut observations =
             self.ray.forward(batch.rays.clone()) + self.time.forward(batch.times.clone());
         if let Some(heads) = &self.ray_heads {
@@ -215,14 +232,14 @@ impl ShotModel {
             + self
                 .camera
                 .forward(batch.camera.clone())
-                .reshape([count, 1, WIDTH]);
+                .reshape([count, 1, width]);
         let tokens = Tensor::cat(vec![query, observations], 1);
         let mut encoder = TransformerEncoderInput::new(tokens).mask_pad(batch.padding.clone());
         if let Some(attention) = &batch.arc_attention {
             encoder = encoder.mask_attn(attention.clone());
         }
         let encoded = self.encoder.forward(encoder);
-        let shot = encoded.clone().narrow(1, 0, 1).reshape([count, WIDTH]);
+        let shot = encoded.clone().narrow(1, 0, 1).reshape([count, width]);
         let stroke_features = Tensor::cat(vec![shot.clone(), batch.context.clone()], 1);
         Prediction {
             flight: self.flight.as_ref().map(|head| head.forward(shot.clone())),
@@ -231,12 +248,17 @@ impl ShotModel {
                 let depth = heads
                     .depth
                     .forward(gelu(heads.depth_hidden.forward(observations.clone())));
+                let phase_logit = heads
+                    .phase
+                    .as_ref()
+                    .map(|phase| phase.forward(observations.clone()).squeeze_dim::<2>(2));
                 let confidence = heads
                     .confidence
                     .forward(gelu(heads.confidence_hidden.forward(observations)));
                 RayPrediction {
                     depth_m: (softplus(depth + 2., 1.) * 8. + 1.0e-4).squeeze_dim::<2>(2),
                     confidence_logit: confidence.squeeze_dim::<2>(2),
+                    phase_logit,
                 }
             }),
             spin: self.spin.forward(shot),
@@ -477,6 +499,9 @@ impl Batch {
                     0.
                 }
                 RayInputs::Geometry => input.detections.first().map_or(0., |d| d.time_s),
+                RayInputs::Coupled => input
+                    .span()
+                    .map_or(0., |(first, last)| (first + last) * 0.5),
             };
             let rebound = if kind == FlightKind::RaySpline {
                 &input.outgoing_detections[input.rebound_range()]
@@ -537,6 +562,14 @@ impl Batch {
                                 let row = (start + j) * motion_width;
                                 motion[row..row + motion_width].copy_from_slice(
                                     &ray_features::token(detections, row_rays, &camera, j),
+                                );
+                            }
+                        }
+                        RayInputs::Coupled => {
+                            for j in 0..row_rays.len() {
+                                let row = (start + j) * motion_width;
+                                motion[row..row + motion_width].copy_from_slice(
+                                    &ray_features::coupled_token(detections, row_rays, &camera, j),
                                 );
                             }
                         }

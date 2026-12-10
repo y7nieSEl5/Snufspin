@@ -455,6 +455,7 @@ pub fn run(args: ContinueArgs, device: &Device) -> Result<()> {
             let snapshot = (probe || log_norms).then(|| {
                 let ray = prediction.ray.as_ref().unwrap();
                 RayPrediction {
+                    phase_logit: None,
                     depth_m: ray.depth_m.clone().detach(),
                     confidence_logit: ray.confidence_logit.clone().detach(),
                 }

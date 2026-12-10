@@ -4,6 +4,7 @@ use crate::{
 };
 
 pub const WIDTH: usize = 22;
+pub const COUPLED_WIDTH: usize = WIDTH + 4;
 const MIN_CURVATURE_INTERVAL_S: f32 = 0.045;
 const MAX_CURVATURE_INTERVAL_S: f32 = 0.20;
 
@@ -65,6 +66,24 @@ pub fn token(detections: &[Detection], rays: &[Vec3], camera: &Camera, i: usize)
     }
     features[10..13].copy_from_slice(&camera_position(camera));
     features[13..].copy_from_slice(camera.world_to_camera.as_flattened());
+    features
+}
+
+/// Append the forward finite difference and its interval to the backward-ray features.
+pub fn coupled_token(
+    detections: &[Detection],
+    rays: &[Vec3],
+    camera: &Camera,
+    i: usize,
+) -> [f32; COUPLED_WIDTH] {
+    let mut features = [0.0; COUPLED_WIDTH];
+    features[..WIDTH].copy_from_slice(&token(detections, rays, camera, i));
+    if let Some(next) = detections.get(i + 1) {
+        let dt = next.time_s - detections[i].time_s;
+        let velocity = scale(sub(rays[i + 1], rays[i]), dt.max(1e-6).recip());
+        features[WIDTH..WIDTH + 3].copy_from_slice(&velocity.map(|v| v.clamp(-4., 4.)));
+        features[WIDTH + 3] = (60. * dt).min(12.);
+    }
     features
 }
 
