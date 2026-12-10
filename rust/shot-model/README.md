@@ -34,16 +34,17 @@ Run the CPU generator on sc4 with the frozen AD export. The output directory mus
 ~~~sh
 cargo build --locked --release --manifest-path rust/shot-model/Cargo.toml
 rust/shot-model/target/release/snufspin-shot generate-real-physics \
-  data/shots.jsonl runs/real-physics-v2-731 --flights 50000 --seed 731
+  data/shots.jsonl runs/real-physics-v3-731 --flights 50000 --seed 731
 ~~~
 
-Each record depicts one simulated physical flight and one phone view. The generator copies launch position, launch velocity, stroke and split from a supervised AD shot for 80% of records. The remaining 20% mix recreational groundstrokes and serves with competitive flat, slice, and kick serves. All profiles sample new spin and surface coefficients. The launch spin envelope is −2,000 to +3,000 RPM along the topspin axis and ±3,000 RPM along the sidespin axis. A quarter of AD seed attempts sample both full ranges. Most AD samples and the recreational profiles use narrower spin bands.
+Each record depicts one simulated physical flight and one phone view. The generator copies launch position, launch velocity, stroke and split from a supervised AD shot for 80% of records. The remaining 20% include recreational and competitive shot profiles. Groundstroke and serve launches are capped at 80 and 130 mph respectively. AD seeds above either ceiling are excluded before sampling. All profiles sample new spin and surface coefficients. The launch spin envelope is −2,000 to +3,000 RPM along the topspin axis and ±3,000 RPM along the sidespin axis. A quarter of AD seed attempts sample both full ranges. Most AD samples and the recreational profiles use narrower spin bands.
 
 | Procedural profile | Launch speed (km/h) | Share of all flights |
 | --- | ---: | ---: |
-| Recreational groundstroke | 35–130, weighted toward 35–75 | 10% |
+| Recreational groundstroke | 35–95, weighted toward 35–75 | 7% |
+| Competitive groundstroke | 90–128.75 (80 mph) | 3% |
 | Recreational serve | 55–115 | 4% |
-| Competitive flat serve | 150–205 | 2% |
+| Competitive flat serve | 150–209.21 (130 mph) | 2% |
 | Competitive slice serve | 105–175 | 2% |
 | Competitive kick serve | 95–160 | 2% |
 

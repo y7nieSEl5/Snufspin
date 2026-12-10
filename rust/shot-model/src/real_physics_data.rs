@@ -38,7 +38,10 @@ const SINGLES_WIDTH_M: f64 = 8.23;
 const MIN_TOPSPIN_RPM: f64 = -2000.0;
 const MAX_TOPSPIN_RPM: f64 = 3000.0;
 const MAX_SIDESPIN_RPM: f64 = 3000.0;
-const FORMAT_VERSION: u32 = 2;
+const MPH_TO_M_S: f64 = 0.44704;
+pub(crate) const MAX_GROUNDSTROKE_M_S: f64 = 80.0 * MPH_TO_M_S;
+pub(crate) const MAX_SERVE_M_S: f64 = 130.0 * MPH_TO_M_S;
+const FORMAT_VERSION: u32 = 3;
 
 #[derive(Args)]
 pub struct GenerateArgs {
@@ -201,6 +204,7 @@ impl Parameters {
 enum LaunchProfile {
     Ad,
     RecreationalGroundstroke,
+    CompetitiveGroundstroke,
     RecreationalServe,
     CompetitiveFlatServe,
     CompetitiveSliceServe,
@@ -209,7 +213,10 @@ enum LaunchProfile {
 
 impl LaunchProfile {
     fn is_serve(self) -> bool {
-        !matches!(self, Self::Ad | Self::RecreationalGroundstroke)
+        !matches!(
+            self,
+            Self::Ad | Self::RecreationalGroundstroke | Self::CompetitiveGroundstroke
+        )
     }
 
     fn stroke(self) -> &'static str {
@@ -228,6 +235,7 @@ impl LaunchProfile {
             ),
             Self::Ad => (-1500.0..=2200.0, -850.0..=850.0),
             Self::RecreationalGroundstroke => (-800.0..=1100.0, -500.0..=500.0),
+            Self::CompetitiveGroundstroke => (MIN_TOPSPIN_RPM..=MAX_TOPSPIN_RPM, -1500.0..=1500.0),
             Self::RecreationalServe => (-450.0..=850.0, -800.0..=800.0),
             Self::CompetitiveFlatServe => (-250.0..=1000.0, -700.0..=700.0),
             Self::CompetitiveSliceServe => (100.0..=1200.0, 1100.0..=MAX_SIDESPIN_RPM),
@@ -248,14 +256,19 @@ impl LaunchProfile {
     }
 }
 
-fn recreational_groundstroke(rng: &mut impl Rng) -> (Vector3, Vector3) {
+fn groundstroke_launch(profile: LaunchProfile, rng: &mut impl Rng) -> (Vector3, Vector3) {
     let position: Vector3 = [
         rng.random_range(-0.7..=5.5),
         rng.random_range(0.6..=10.4),
         rng.random_range(0.65..=2.25),
     ];
-    let slow = rng.random_bool(0.55);
-    let speed = rng.random_range(if slow { 35.0..=75.0 } else { 75.0..=130.0 }) / 3.6;
+    let slow = profile == LaunchProfile::RecreationalGroundstroke && rng.random_bool(0.72);
+    let speed_kmh = match profile {
+        LaunchProfile::CompetitiveGroundstroke => 90.0..=3.6 * MAX_GROUNDSTROKE_M_S,
+        _ if slow => 35.0..=75.0,
+        _ => 75.0..=95.0,
+    };
+    let speed = rng.random_range(speed_kmh) / 3.6;
     let dx = rng.random_range(if slow { 14.5..=20.0 } else { 16.5..=23.0 }) - position[0];
     let dy = rng.random_range(0.8..=10.17) - position[1];
     let distance = dx.hypot(dy);
@@ -279,7 +292,7 @@ fn serve_launch(
 ) -> (Vector3, Vector3) {
     let (speed_kmh, contact_height) = match profile {
         LaunchProfile::RecreationalServe => (55.0..=115.0, 1.95..=2.65),
-        LaunchProfile::CompetitiveFlatServe => (150.0..=205.0, 2.50..=3.15),
+        LaunchProfile::CompetitiveFlatServe => (150.0..=3.6 * MAX_SERVE_M_S, 2.50..=3.15),
         LaunchProfile::CompetitiveSliceServe => (105.0..=175.0, 2.30..=3.05),
         LaunchProfile::CompetitiveKickServe => (95.0..=160.0, 2.25..=3.00),
         _ => unreachable!("serve launch requires a serve profile"),
@@ -344,10 +357,10 @@ fn procedural_launch(
     aero: AeroParams,
     rng: &mut impl Rng,
 ) -> (Vector3, Vector3) {
-    let (mut position, mut velocity) = if profile == LaunchProfile::RecreationalGroundstroke {
-        recreational_groundstroke(rng)
-    } else {
+    let (mut position, mut velocity) = if profile.is_serve() {
         serve_launch(profile, spin_rad_s, aero, rng)
+    } else {
+        groundstroke_launch(profile, rng)
     };
     if rng.random_bool(0.5) {
         position = [
@@ -665,12 +678,14 @@ fn launch_schedule(n: usize, rng: &mut impl Rng) -> Vec<LaunchProfile> {
     let procedural = n / 5;
     let rec_serves = procedural / 5;
     let per_competitive_serve = procedural / 10;
+    let competitive_groundstrokes = 3 * procedural / 20;
     let counts = [
         (Ad, n - procedural),
         (
             RecreationalGroundstroke,
-            procedural - rec_serves - 3 * per_competitive_serve,
+            procedural - rec_serves - 3 * per_competitive_serve - competitive_groundstrokes,
         ),
+        (CompetitiveGroundstroke, competitive_groundstrokes),
         (RecreationalServe, rec_serves),
         (CompetitiveFlatServe, per_competitive_serve),
         (CompetitiveSliceServe, per_competitive_serve),
@@ -811,7 +826,21 @@ pub fn generate(args: GenerateArgs) -> Result<()> {
     let seeds = |split| {
         records
             .iter()
-            .filter(|shot| shot.split == split && shot.flight().is_some())
+            .filter(|shot| {
+                shot.split == split
+                    && shot.flight().is_some_and(|flight| {
+                        let ceiling = match shot.stroke.as_deref() {
+                            Some("groundstroke") => MAX_GROUNDSTROKE_M_S,
+                            Some("serve") => MAX_SERVE_M_S,
+                            _ => f64::INFINITY,
+                        };
+                        flight.velocity_m_s[0]
+                            .iter()
+                            .map(|v| f64::from(*v).powi(2))
+                            .sum::<f64>()
+                            <= ceiling.powi(2)
+                    })
+            })
             .collect::<Vec<_>>()
     };
     let [train, validation, test] = [Split::Train, Split::Validation, Split::Test].map(seeds);
