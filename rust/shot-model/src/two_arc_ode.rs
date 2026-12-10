@@ -22,6 +22,8 @@ const MAX_FLIGHT_SPEED_M_S: f64 = 100.0;
 const RAD_PER_RPM: f64 = std::f64::consts::TAU / 60.0;
 const TOP_RANGE: (f64, f64) = (-2000.0 * RAD_PER_RPM, 3000.0 * RAD_PER_RPM);
 const SIDE_LIMIT: f64 = 3000.0 * RAD_PER_RPM;
+const TOP_SPIN_PRIOR_RAD_S: f64 = 200.0;
+const SIDE_SPIN_PRIOR_RAD_S: f64 = 80.0;
 
 type Params = [f64; DIM];
 type Matrix = [[f64; DIM]; DIM];
@@ -102,6 +104,16 @@ fn cadence(raw: &[Pixel]) -> f64 {
         .get(steps.len().saturating_sub(1) / 2)
         .copied()
         .unwrap_or(1.0 / 60.0)
+}
+
+fn spin_prior_residual(spin_rad_s: f64, scale_rad_s: f64) -> f64 {
+    let normalized = spin_rad_s / scale_rad_s;
+    if normalized.abs() <= 1.0 {
+        normalized
+    } else {
+        // Half the squared residual is the Huber loss with a unit transition.
+        (2.0 * normalized.abs() - 1.0).sqrt().copysign(normalized)
+    }
 }
 
 impl Problem {
@@ -260,8 +272,8 @@ impl Problem {
             vl.atan2(vf) / 7.0_f64.to_radians(),
             (vf - (fx * prediction[0] + fy * prediction[1])) / 1.8,
             (-vz / impact.incoming_m_s[2] - 0.74) / 0.08,
-            impact.spin_rad_s[0] / 200.0,
-            impact.spin_rad_s[1] / 80.0,
+            spin_prior_residual(impact.spin_rad_s[0], TOP_SPIN_PRIOR_RAD_S),
+            spin_prior_residual(impact.spin_rad_s[1], SIDE_SPIN_PRIOR_RAD_S),
             self.depth_anchor.map_or(0.0, |(t, depth)| {
                 let p = aero()
                     .integrate(impact.incoming(), t - impact.time_s)
@@ -593,6 +605,17 @@ pub(crate) fn run(cases: &Path, output: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use crate::geometry::look_at;
+
+    #[test]
+    fn spin_prior_is_quadratic_near_zero_and_linear_in_the_tail() {
+        assert_eq!(spin_prior_residual(100.0, TOP_SPIN_PRIOR_RAD_S), 0.5);
+        assert_eq!(spin_prior_residual(-80.0, SIDE_SPIN_PRIOR_RAD_S), -1.0);
+        for spin in [160.0, -160.0] {
+            let residual = spin_prior_residual(spin, SIDE_SPIN_PRIOR_RAD_S);
+            assert_eq!(residual.signum(), spin.signum());
+            assert!((0.5 * residual.powi(2) - 1.5).abs() < 1e-12);
+        }
+    }
 
     fn case() -> (Impact, Case) {
         let mut truth = Impact {
