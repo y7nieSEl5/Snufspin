@@ -2,6 +2,7 @@
 
 pub const BALL_MASS_KG: f64 = 0.057;
 pub const BALL_RADIUS_M: f64 = 0.033;
+pub const BALL_INERTIA_FACTOR: f64 = 0.55;
 pub const AIR_AREA_OVER_TWICE_MASS_PER_M: f64 = 0.03676;
 pub const GRAVITY_M_S2: f64 = 9.80665;
 pub const MAX_FLIGHT_STEP_S: f64 = 0.02;
@@ -92,6 +93,66 @@ impl AeroParams {
             position: state.velocity_m_s,
             velocity: self.acceleration(state.velocity_m_s, state.spin_rad_s),
             spin: state.spin_rad_s.map(|spin| -self.spin_decay_per_s * spin),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BounceParams {
+    /// Normal coefficient of restitution, typically 0.68–0.80.
+    pub normal_restitution: f64,
+    /// Contact-patch restitution when the ball grips, typically 0.0–0.18.
+    pub tangential_restitution: f64,
+    /// Coefficient of sliding friction, typically 0.55–0.80.
+    pub friction: f64,
+}
+
+impl Default for BounceParams {
+    fn default() -> Self {
+        Self {
+            normal_restitution: 0.74,
+            tangential_restitution: 0.10,
+            friction: 0.70,
+        }
+    }
+}
+
+impl BounceParams {
+    /// Apply the [Cross (2002)] contact-patch restitution law with a Coulomb
+    /// cap on the tangential impulse. The caller supplies the state at court
+    /// contact. Non-descending states pass through unchanged.
+    ///
+    /// [Cross (2002)]: https://www.physics.usyd.edu.au/~cross/PUBLICATIONS/GripSlip.pdf
+    pub fn bounce(self, impact: FlightState) -> FlightState {
+        let [vx, vy, vz] = impact.velocity_m_s;
+        if vz >= 0.0 {
+            return impact;
+        }
+
+        // The bottom point moves at v + omega × [0, 0, -R]. In the incoming
+        // impact frame its horizontal velocity is [v_forward - R*top, R*spiral].
+        // World axes also cover vertical impacts, where there is no heading.
+        let [wx, wy, wz] = impact.spin_rad_s;
+        let slip_x = vx - BALL_RADIUS_M * wy;
+        let slip_y = vy + BALL_RADIUS_M * wx;
+        let slip_speed = slip_x.hypot(slip_y);
+
+        let normal_impulse_per_mass = -(1.0 + self.normal_restitution) * vz;
+        let grip_scale =
+            BALL_INERTIA_FACTOR * (1.0 + self.tangential_restitution) / (1.0 + BALL_INERTIA_FACTOR);
+        let impulse_scale = if slip_speed > 0.0 {
+            grip_scale.min(self.friction * normal_impulse_per_mass / slip_speed)
+        } else {
+            0.0
+        };
+        let dvx = -impulse_scale * slip_x;
+        let dvy = -impulse_scale * slip_y;
+        // Angular impulse is r × J with r pointing down from the ball center.
+        let spin_scale = 1.0 / (BALL_INERTIA_FACTOR * BALL_RADIUS_M);
+        FlightState {
+            position_m: impact.position_m,
+            velocity_m_s: [vx + dvx, vy + dvy, -self.normal_restitution * vz],
+            spin_rad_s: [wx + spin_scale * dvy, wy - spin_scale * dvx, wz],
         }
     }
 }
@@ -235,6 +296,96 @@ mod tests {
             near(recovered.position_m[i], start.position_m[i], 1e-8);
             near(recovered.velocity_m_s[i], start.velocity_m_s[i], 1e-8);
             near(recovered.spin_rad_s[i], start.spin_rad_s[i], 1e-10);
+        }
+    }
+
+    #[test]
+    fn cross_nominal_rebound_ratios() {
+        let court = BounceParams::default();
+        for (rpm, expected) in [(2400, 0.7715403802), (0, 0.6096774194), (-1900, 0.5128)] {
+            let spin = f64::from(rpm) * std::f64::consts::TAU / 60.0;
+            let impact = FlightState {
+                position_m: [5.0, 6.0, BALL_RADIUS_M],
+                velocity_m_s: [20.0, 0.0, -8.0],
+                spin_rad_s: [0.0, spin, 0.0],
+            };
+            let rebound = court.bounce(impact);
+            let ratio = rebound.velocity_m_s[0] / impact.velocity_m_s[0];
+            near(ratio, expected, 1e-9);
+            near(rebound.velocity_m_s[1], 0.0, 1e-12);
+            near(rebound.velocity_m_s[2], 5.92, 1e-12);
+            assert_eq!(rebound.position_m, impact.position_m);
+            println!("{rpm:+} RPM: forward rebound ratio {ratio:.5}");
+        }
+    }
+
+    #[test]
+    fn grip_reverses_both_components_of_patch_slip() {
+        let court = BounceParams::default();
+        let impact = FlightState {
+            position_m: [0.0, 0.0, BALL_RADIUS_M],
+            velocity_m_s: [20.0, 0.0, -8.0],
+            spin_rad_s: [60.0, 240.0, 50.0],
+        };
+        let rebound = court.bounce(impact);
+        let [vx, vy, _] = rebound.velocity_m_s;
+        let [wx, wy, wz] = rebound.spin_rad_s;
+        near(vx - 0.033 * wy, -0.10 * (20.0 - 0.033 * 240.0), 1e-12);
+        near(vy + 0.033 * wx, -0.10 * 0.033 * 60.0, 1e-12);
+        assert!(vy < 0.0 && wx < 60.0 && wy > 240.0);
+        assert_eq!(wz, 50.0);
+    }
+
+    #[test]
+    fn slide_caps_impulse_in_an_oblique_impact_frame() {
+        let court = BounceParams {
+            normal_restitution: 0.77,
+            tangential_restitution: 0.13,
+            friction: 0.61,
+        };
+        let forward = [0.6, 0.8];
+        let left = [-0.8, 0.6];
+        let impact = FlightState {
+            position_m: [0.0, 0.0, BALL_RADIUS_M],
+            velocity_m_s: [12.0, 16.0, -8.0],
+            spin_rad_s: [
+                75.0 * forward[0] - 199.0 * left[0],
+                75.0 * forward[1] - 199.0 * left[1],
+                40.0,
+            ],
+        };
+        let rebound = court.bounce(impact);
+        let [vx, vy, vz] = rebound.velocity_m_s;
+        let slip_forward: f64 = 20.0 + 0.033 * 199.0;
+        let slip_left = 0.033 * 75.0;
+        let normal_cap = 0.61 * (1.0 + 0.77) * 8.0;
+        let impulse_scale = normal_cap / slip_forward.hypot(slip_left);
+        near(
+            vx * forward[0] + vy * forward[1],
+            20.0 - impulse_scale * slip_forward,
+            1e-12,
+        );
+        near(
+            vx * left[0] + vy * left[1],
+            -impulse_scale * slip_left,
+            1e-12,
+        );
+        near(vz, 0.77 * 8.0, 1e-12);
+    }
+
+    #[test]
+    fn zero_slip_has_no_horizontal_impulse() {
+        let court = BounceParams::default();
+        for spin in [[30.0, 100.0, 90.0], [0.0, 0.0, 90.0]] {
+            let impact = FlightState {
+                position_m: [0.0, 0.0, BALL_RADIUS_M],
+                velocity_m_s: [BALL_RADIUS_M * spin[1], -BALL_RADIUS_M * spin[0], -8.0],
+                spin_rad_s: spin,
+            };
+            let rebound = court.bounce(impact);
+            assert_eq!(&rebound.velocity_m_s[..2], &impact.velocity_m_s[..2]);
+            assert_eq!(rebound.spin_rad_s, spin);
+            assert_eq!(court.bounce(rebound), rebound);
         }
     }
 }
