@@ -14,6 +14,7 @@ mod ray_spline;
 mod real_physics_data;
 mod spin_class;
 mod stage2;
+mod stage2_inference;
 mod two_arc;
 mod two_arc_ode;
 mod two_arc_train;
@@ -72,6 +73,8 @@ enum Operation {
     VerifyCoupledSpline,
     /// Train the expanded two-arc encoder from fresh weights.
     TrainRealPhysics(stage2::TrainArgs),
+    /// Run unmarked neural phase detection and the two-arc ODE refiner.
+    InferRealPhysics(stage2_inference::InferArgs),
     /// Fit marked two-arc pixel tracks using CPU RK4 and Cross bounce constraints.
     RefineTwoArcOde {
         cases: PathBuf,
@@ -714,6 +717,10 @@ fn train(args: TrainArgs, device: &Device) -> Result<()> {
         RayInputs::Legacy
     };
     ensure!(
+        ray_inputs != RayInputs::Coupled,
+        "use train-real-physics for the coupled encoder"
+    );
+    ensure!(
         ray || ray_inputs == RayInputs::Legacy,
         "geometry ray inputs require the ray-spline head"
     );
@@ -1326,6 +1333,7 @@ fn main() -> Result<()> {
         Operation::GenerateRealPhysics(args) => real_physics_data::generate(args),
         Operation::VerifyCoupledSpline => coupled_spline::verify(&device),
         Operation::TrainRealPhysics(args) => stage2::train(args, &device),
+        Operation::InferRealPhysics(args) => stage2_inference::infer(args, &device),
         Operation::RefineTwoArcOde { cases, output } => two_arc_ode::run(&cases, &output),
         Operation::TrainTwoArc(args) => two_arc_train::train(args, &device),
         Operation::EvaluateTwoArc(args) => two_arc_train::evaluate(args, &device),

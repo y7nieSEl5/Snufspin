@@ -109,6 +109,13 @@ mod tests {
         let b = token(&detections, &rays, &camera, 2);
         let dc = scale(sub(rays[1], rays[0]), 1. / 0.08);
         assert!(norm(sub(a[..3].try_into().unwrap(), dc)) < 1e-6);
+        let both = coupled_token(&detections, &rays, &camera, 1);
+        let forward = scale(sub(rays[2], rays[1]), 1. / 0.11);
+        assert!(norm(sub(both[WIDTH..WIDTH + 3].try_into().unwrap(), forward)) < 1e-6);
+        assert_eq!(
+            &coupled_token(&detections, &rays, &camera, 3)[WIDTH..],
+            &[0.; 4]
+        );
         assert_eq!(a[7], 1.);
         let curvature: Vec3 = a[4..7].try_into().unwrap();
         assert!(dot(curvature, rays[1]).abs() < 1e-6);

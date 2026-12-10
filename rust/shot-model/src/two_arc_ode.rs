@@ -29,38 +29,38 @@ type Params = [f64; DIM];
 type Matrix = [[f64; DIM]; DIM];
 
 #[derive(Clone, Copy, Deserialize)]
-struct Pixel {
-    time_s: f64,
-    pixel: [f64; 2],
-    confidence: f64,
+pub(crate) struct Pixel {
+    pub(crate) time_s: f64,
+    pub(crate) pixel: [f64; 2],
+    pub(crate) confidence: f64,
 }
 
 #[derive(Deserialize)]
-struct View {
-    camera: Camera,
-    incoming: Vec<Pixel>,
-    outgoing: Vec<Pixel>,
+pub(crate) struct View {
+    pub(crate) camera: Camera,
+    pub(crate) incoming: Vec<Pixel>,
+    pub(crate) outgoing: Vec<Pixel>,
 }
 
 #[derive(Deserialize)]
-struct Seed {
-    time_s: f64,
-    landing_xy_m: [f64; 2],
-    incoming_velocity_m_s: Vector3,
-    outgoing_velocity_m_s: Option<Vector3>,
-    spin_rad_s: [f64; 2],
+pub(crate) struct Seed {
+    pub(crate) time_s: f64,
+    pub(crate) landing_xy_m: [f64; 2],
+    pub(crate) incoming_velocity_m_s: Vector3,
+    pub(crate) outgoing_velocity_m_s: Option<Vector3>,
+    pub(crate) spin_rad_s: [f64; 2],
     /// Range from the first camera to the ball at its incoming midpoint.
-    depth_m: Option<f64>,
+    pub(crate) depth_m: Option<f64>,
 }
 
 #[derive(Deserialize)]
-struct Case {
-    id: String,
-    views: Vec<View>,
-    seed: Seed,
+pub(crate) struct Case {
+    pub(crate) id: String,
+    pub(crate) views: Vec<View>,
+    pub(crate) seed: Seed,
     /// The caller cuts tracks at the next hit or bounce. The refiner also
     /// stops at a gap or the requested 300–600 ms elapsed-time limit.
-    rebound_window_s: Option<f64>,
+    pub(crate) rebound_window_s: Option<f64>,
 }
 
 #[derive(Clone, Copy)]
@@ -463,14 +463,14 @@ fn covariance(problem: &Problem, impact: Impact) -> (Option<Matrix>, Option<f64>
 }
 
 #[derive(Serialize)]
-struct SpinReport {
+pub(crate) struct SpinReport {
     status: &'static str,
     class: Option<&'static str>,
     rpm: Option<f64>,
     sigma_top_rad_s: Option<f64>,
 }
 
-fn spin_report(top_rad_s: f64, sigma_top_rad_s: Option<f64>) -> SpinReport {
+pub(crate) fn spin_report(top_rad_s: f64, sigma_top_rad_s: Option<f64>) -> SpinReport {
     let rpm = top_rad_s / RAD_PER_RPM;
     let class = if rpm > 300.0 {
         "topspin"
@@ -515,22 +515,43 @@ fn sample_output(problem: &Problem, state: FlightState, obs: Measurement) -> Sam
 }
 
 #[derive(Serialize)]
-struct Fit {
-    time_s: f64,
-    contact_m: Vector3,
+pub(crate) struct Fit {
+    pub(crate) time_s: f64,
+    pub(crate) contact_m: Vector3,
     incoming_velocity_m_s: Vector3,
     outgoing_velocity_m_s: Vector3,
     outgoing_local_m_s: Vector3,
     timing_interval_s: [f64; 2],
-    spin: SpinReport,
+    pub(crate) spin: SpinReport,
     // Coordinates match the 11 physical parameters, including the local velocity.
     covariance: Option<Matrix>,
     cost: f64,
     incoming: Vec<Sample>,
     outgoing: Vec<Sample>,
+    #[serde(skip)]
+    impact: Impact,
 }
 
-fn fit(case: &Case) -> Result<Fit, &'static str> {
+impl Fit {
+    pub(crate) fn support(&self) -> (f64, f64) {
+        (
+            self.incoming[0].time_s,
+            self.outgoing.last().unwrap().time_s,
+        )
+    }
+
+    pub(crate) fn at(&self, time_s: f64) -> Vector3 {
+        let dt = time_s - self.time_s;
+        let state = if dt <= 0.0 {
+            self.impact.incoming()
+        } else {
+            self.impact.outgoing()
+        };
+        aero().integrate(state, dt).position_m
+    }
+}
+
+pub(crate) fn fit(case: &Case) -> Result<Fit, &'static str> {
     let problem = Problem::new(case)?;
     let (seed, bounds) = problem.seed_and_bounds(&case.seed);
     let mut attempts = vec![seed];
@@ -589,6 +610,7 @@ fn fit(case: &Case) -> Result<Fit, &'static str> {
         cost: optimum.cost,
         incoming,
         outgoing,
+        impact,
     })
 }
 

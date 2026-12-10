@@ -75,6 +75,37 @@ On sc4, the Huber tails reduced median kick-serve RPM error from 296 to 258 on 2
 
 The three March 9 single-view fits had incoming path RMSEs of 0.31, 0.46, and 0.07 m against 26 matched stereo points. Two shots had outgoing stereo support, with path RMSEs of 0.47 m on five pairs and 0.14 m on three pairs. The results use hand-marked detections and the reviewed stereo clock offset. [CalTennis outgoing marks](../../benchmarks/trajectory/two_arc/mar9-outgoing-marks.json)
 
+## Fresh two-arc neural front end
+
+The coupled model uses width 160 and four transformer layers. Each token carries both backward and forward ray velocity with its own timestamp interval. Timestamps are centered on the observed clip midpoint. The depth, detection-confidence and bounce-phase heads see one chronological track during training and inference. Joint training fits two six-control splines with a shared control at the bounce. The weighted QR fit has a court-height residual on Z and separate jerk rows for the arcs. Single-arc clips use the incoming six controls. The curve terms supervise position, displacement, average speed, landing, and impact tangents, with the shared aerodynamic equations used for the acceleration residual. The rebound term uses gravity and drag. Detection-confidence weights in the fit are detached.
+
+~~~sh
+snufspin-shot verify-coupled-spline
+snufspin-shot train-real-physics DATASET CHECKPOINT --epochs 12 --warmup-epochs 3 --batch-size 128
+snufspin-shot infer-real-physics CHECKPOINT DATASET/test-observations.jsonl PREDICTIONS.jsonl
+python -m benchmarks.trajectory.two_arc.stage2_benchmark \
+  synthetic DATASET test PREDICTIONS.jsonl SUMMARY.json
+~~~
+
+`train-real-physics` initializes fresh weights and selects a joint epoch by validation loss. The sc4 run used 35,024 training flights, including 8,756 truncated clips and 8,756 clips sampled at 30 FPS. Epoch 12 was selected. `infer-real-physics` accepts JSONL rows containing `id` and `input` with an unmarked, timestamped pixel track, camera and optional `score_frames`. Automatic bounce detection uses the phase and confidence predictions. The coupled curve supplies a seed to the CPU ODE refiner. If that fit fails or the track has one arc, the incoming spline estimates speed and can extrapolate a landing. Spin reporting abstains on the fallback.
+
+| Held-out synthetic test | Two arcs | One arc |
+| --- | ---: | ---: |
+| Clips | 5,620 | 1,873 |
+| Accepted two-arc ODE fits | 5,157 | 0 |
+| Median landing error, where available | 0.078 m (5,513) | 1.35 m (1,842) |
+| Median speed error on matched times | 0.86 km/h (5,618) | 5.32 km/h (1,857) |
+| Wrong detections rejected at confidence 0.45 | 10,645/11,308 | 1,846/1,958 |
+| RPM reports and median absolute error | 3,953 at 86 RPM | 0 |
+
+On two-arc clips, the phase detector proposed 5,418 bounces, with 4,880 within one frame. It proposed two bounces on truncated clips, and both failed ODE refinement. All 1,873 truncated clips abstained from spin reporting. Of the RPM reports, 3,582/3,953 fell within twice the reported uncertainty. Median error increased from 67 to 146 to 178 RPM across the 0–20, 20–30 and 30–40 rad/s uncertainty bins.
+
+On an sc4 A100, warm batch-1 means for 48 clips each at 64, 96 and 128 padded tokens were 5.57, 5.85 and 6.18 ms for the neural forward pass and output transfer. The coupled fit, CPU ODE and output added 5.67, 7.38 and 10.24 ms respectively.
+
+On the three CalTennis Mar 9 WASB tracks, the model detected each bounce within 6.2 ms of its reviewed timestamp. The incoming RMSEs against matched stereo points for Mar 9–02, 03 and 04 were 0.456, 0.533 and 0.149 m. Outgoing RMSE was 0.555 m on Mar 9–03 and 0.325 m on Mar 9–04. CalTennis used known racket-contact windows and the supplied SW camera. The secondary camera and reviewed bounces were used for scoring.
+
+As a separate real-data check, the existing ACE annotations yielded 247 within-one-frame proposals on 385 clips with visible bounce support, and 48 proposals in 100 clips without an annotated bounce. Coarse spin was correct for 86/128 published classes. Verification with confirmed 2.5–3.5 NTRP and D1 players still needs labeled footage from those cohorts. [ACE broadcast annotations](https://huggingface.co/datasets/XSpaceCoderX/ACE-Trajectories_noTosses)
+
 ## Marked two-arc inference
 
 Use a ray-spline checkpoint with `infer`. Supply an optional `bounce` object with `time_s`, `sigma_s`, and optional `half_interval_s`. A zero uncertainty fixes the time. `detections` and `duration_s` still describe the incoming track. `outgoing_detections` contains measured pixels with timestamps on the same shot clock. The WASB adapter accepts a reviewed `--bounce-frame` and optionally `--bounce-sigma-ms`.

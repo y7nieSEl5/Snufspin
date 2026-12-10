@@ -19,7 +19,7 @@ use std::{
 
 use crate::{
     adamw,
-    coupled_spline::{ArcSpans, CONTROLS, TwoArcFitGrid, force_rows, position_row, velocity_row},
+    coupled_spline::{CONTROLS, TwoArcFitGrid, force_rows, position_row, velocity_row},
     data::{Example, STROKES, ShotInput, Trajectory},
     geometry::{Vec3, dot, norm, sub, turn_direction, turn_point},
     model::{Batch, Prediction, RayInputs, ShotModel, huber},
