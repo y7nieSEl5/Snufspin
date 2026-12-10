@@ -89,7 +89,7 @@ python -m benchmarks.trajectory.two_arc.stage2_benchmark \
 
 `train-real-physics` initializes fresh weights and selects a joint epoch by validation loss. The sc4 run used 35,024 training flights, including 8,756 truncated clips and 8,756 clips sampled at 30 FPS. Epoch 12 was selected. `infer-real-physics` accepts JSONL rows containing `id` and `input` with an unmarked, timestamped pixel track, camera and optional `score_frames`. Automatic bounce detection uses the phase and confidence predictions. The coupled curve supplies a seed to the CPU ODE refiner. If that fit fails or the track has one arc, the incoming spline estimates speed and can extrapolate a landing. Spin reporting abstains on the fallback.
 
-| Held-out synthetic test | Two arcs | One arc |
+| Held-out synthetic test before spin calibration | Two arcs | One arc |
 | --- | ---: | ---: |
 | Clips | 5,620 | 1,873 |
 | Accepted two-arc ODE fits | 5,157 | 0 |
@@ -105,6 +105,21 @@ On an sc4 A100, warm batch-1 means for 48 clips each at 64, 96 and 128 padded to
 On the three CalTennis Mar 9 WASB tracks, the model detected each bounce within 6.2 ms of its reviewed timestamp. The incoming RMSEs against matched stereo points for Mar 9–02, 03 and 04 were 0.456, 0.533 and 0.149 m. Outgoing RMSE was 0.555 m on Mar 9–03 and 0.325 m on Mar 9–04. CalTennis used known racket-contact windows and the supplied SW camera. The secondary camera and reviewed bounces were used for scoring.
 
 As a separate real-data check, the existing ACE annotations yielded 247 within-one-frame proposals on 385 clips with visible bounce support, and 48 proposals in 100 clips without an annotated bounce. Coarse spin was correct for 86/128 published classes. Verification with confirmed 2.5–3.5 NTRP and D1 players still needs labeled footage from those cohorts. [ACE broadcast annotations](https://huggingface.co/datasets/XSpaceCoderX/ACE-Trajectories_noTosses)
+
+### Spin uncertainty calibration
+
+~~~sh
+snufspin-shot infer-real-physics CHECKPOINT DATASET/validation-observations.jsonl VALIDATION.jsonl
+python -m benchmarks.trajectory.two_arc.stage2_benchmark \
+  calibrate-spin DATASET VALIDATION.jsonl CHECKPOINT CALIBRATED_CHECKPOINT
+snufspin-shot infer-real-physics CALIBRATED_CHECKPOINT DATASET/test-observations.jsonl PREDICTIONS.jsonl
+~~~
+
+The calibration uses the 95% order statistic at rank `ceil(0.95 * (n + 1))` of absolute impact topspin errors divided by twice their original uncertainty, with both quantities converted to the same units. The new checkpoint copies the neural weights and records the multiplier in its metadata. Inference applies it after the ODE fit and uses the scaled uncertainty at the existing 40 rad/s RPM and 100 rad/s class cutoffs. A checkpoint without calibration metadata uses a multiplier of 1.
+
+The validation split selected a multiplier of 1.419. On the same 3,953 held-out RPM estimates, ±2σ coverage rose from 90.61% to 94.94%. After the reporting cutoffs, coverage was 94.84% on 3,372 published RPM estimates. The cutoffs moved 581 RPM reports to class-only and 219 class-only reports to abstention. Coverage among the published RPM estimates was 97.62% when the proposed bounce was within one frame and 55.80% otherwise. The calibration was measured against simulated spin labels.
+
+Paired replays on sc4 produced identical trajectories and speed estimates for all 7,493 held-out synthetic clips and all three Mar 9 tracks. The retained RPM point estimates also matched exactly.
 
 ## Marked two-arc inference
 

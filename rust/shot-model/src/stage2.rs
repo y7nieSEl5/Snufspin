@@ -539,17 +539,23 @@ pub(crate) struct Metadata {
     seed: u64,
     selected_epoch: usize,
     validation_loss: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spin_sigma_scale: Option<f64>,
 }
 
-pub(crate) fn load_model(root: &Path, device: &Device) -> Result<ShotModel> {
+pub(crate) fn load_model(root: &Path, device: &Device) -> Result<(ShotModel, f64)> {
     let meta: Metadata = read_json(&root.join("stage2.json"))?;
     ensure!(meta.schema_version == 1, "unsupported Stage 2 checkpoint");
-    Ok(
-        ShotModel::with_ray_inputs(FlightKind::RaySpline, RayInputs::Coupled, device)
-            .try_load_file(root.join("weights.bpk"))
-            .map_err(|e| anyhow::anyhow!("load Stage 2 checkpoint: {e:?}"))?
-            .valid(),
-    )
+    let spin_sigma_scale = meta.spin_sigma_scale.unwrap_or(1.0);
+    ensure!(
+        spin_sigma_scale.is_finite() && spin_sigma_scale >= 1.0,
+        "spin_sigma_scale must be finite and at least 1"
+    );
+    let model = ShotModel::with_ray_inputs(FlightKind::RaySpline, RayInputs::Coupled, device)
+        .try_load_file(root.join("weights.bpk"))
+        .map_err(|e| anyhow::anyhow!("load Stage 2 checkpoint: {e:?}"))?
+        .valid();
+    Ok((model, spin_sigma_scale))
 }
 
 pub(crate) fn train(args: TrainArgs, device: &Device) -> Result<()> {
@@ -644,6 +650,7 @@ pub(crate) fn train(args: TrainArgs, device: &Device) -> Result<()> {
                     seed: args.seed,
                     selected_epoch: epoch + 1,
                     validation_loss: val,
+                    spin_sigma_scale: None,
                 },
             )?;
         }

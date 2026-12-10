@@ -458,6 +458,7 @@ fn reconstruct(
     neural: Neural,
     plan: &Plan,
     controls: (Controls, Controls),
+    spin_sigma_scale: f64,
 ) -> ResultRow {
     let input = &example.input;
     let mut row = ResultRow {
@@ -500,7 +501,7 @@ fn reconstruct(
                 row.reason = None;
                 row.refined_bounce_s = Some(fit.time_s);
                 row.landing_m = Some(fit.contact_m.map(|x| x as f32));
-                row.spin = fit.spin;
+                row.spin = fit.spin_with_sigma_scale(spin_sigma_scale);
                 return row;
             }
             Err(reason) => row.reason = Some(reason),
@@ -531,7 +532,7 @@ fn reconstruct(
 
 pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
     ensure!(args.batch_size > 0, "batch size must be positive");
-    let model = load_model(&args.checkpoint, dev)?;
+    let (model, spin_sigma_scale) = load_model(&args.checkpoint, dev)?;
     let inputs = BufReader::new(File::open(&args.inputs)?).lines();
     let mut output = BufWriter::new(File::create_new(&args.output)?);
     let mut examples = Vec::with_capacity(args.batch_size);
@@ -555,7 +556,7 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
         for (((example, prediction), plan), controls) in
             examples.iter().zip(predictions).zip(&plans).zip(controls)
         {
-            let row = reconstruct(example, prediction, plan, controls);
+            let row = reconstruct(example, prediction, plan, controls, spin_sigma_scale);
             serde_json::to_writer(&mut output, &row)?;
             output.write_all(b"\n")?;
         }

@@ -3,7 +3,9 @@
 import argparse
 from collections import Counter
 import json
+import math
 from pathlib import Path
+import shutil
 
 import numpy as np
 
@@ -77,6 +79,37 @@ def synthetic(dataset, split, predictions):
         current.add(error, clean, row["confidence"])
         detailed.append(dict(id=row["id"], paired=paired, **error))
     return {name: stat.summary() for name, stat in stats.items()}, detailed
+
+
+def calibrate_spin(dataset, predictions, checkpoint, output):
+    metadata = read(checkpoint / "stage2.json")
+    if metadata["schema_version"] != 1 or metadata.get("spin_sigma_scale", 1.0) != 1.0:
+        raise ValueError("use an uncalibrated Stage 2 checkpoint")
+    _, rows = synthetic(dataset, "validation", predictions)
+    ratios = []
+    target = 0.95
+    for row in rows:
+        if "reported_rpm" in row:
+            two_sigma_rpm = 2 * row["sigma_rad_s"] * 60 / (2 * np.pi)
+            if not math.isfinite(two_sigma_rpm) or two_sigma_rpm <= 0:
+                raise ValueError(f"invalid spin uncertainty on {row['id']}")
+            ratios.append(row["reported_rpm"] / two_sigma_rpm)
+    ratios.sort()
+    rank = math.ceil((len(ratios) + 1) * target)
+    if rank > len(ratios):
+        raise ValueError("too few validation RPM reports for 95% calibration")
+    scale = max(1.0, ratios[rank - 1])
+    report = dict(
+        split="validation", target_coverage=target, spin_sigma_scale=scale,
+        rpm_reports=len(ratios), within_2sigma_before=sum(r <= 1.0 for r in ratios),
+        within_2sigma_after=sum(r <= scale for r in ratios),
+    )
+    output.mkdir()
+    shutil.copy2(checkpoint / "weights.bpk", output / "weights.bpk")
+    metadata["spin_sigma_scale"] = scale
+    (output / "stage2.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    (output / "spin-calibration.json").write_text(json.dumps(report, indent=2) + "\n")
+    return report
 
 
 class Reporter:
@@ -255,6 +288,11 @@ def main():
     fake.add_argument("split", choices=("validation", "test"))
     fake.add_argument("predictions", type=Path)
     fake.add_argument("summary", type=Path)
+    calibration = sub.add_parser("calibrate-spin", help="fit the spin interval scale on validation")
+    calibration.add_argument("dataset", type=Path)
+    calibration.add_argument("predictions", type=Path, help="uncalibrated validation predictions")
+    calibration.add_argument("checkpoint", type=Path)
+    calibration.add_argument("output", type=Path, help="new calibrated checkpoint directory")
     real = sub.add_parser("prepare-mar9")
     real.add_argument("bundle", type=Path)
     real.add_argument("output", type=Path)
@@ -275,6 +313,10 @@ def main():
         return
     if args.op == "prepare-ace":
         prepare_ace(args.dataset, args.output)
+        return
+    if args.op == "calibrate-spin":
+        print(json.dumps(calibrate_spin(args.dataset, args.predictions, args.checkpoint, args.output),
+                         indent=2))
         return
     if args.op == "synthetic":
         report, detail = synthetic(args.dataset, args.split, args.predictions)

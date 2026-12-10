@@ -522,7 +522,7 @@ pub(crate) struct Fit {
     outgoing_velocity_m_s: Vector3,
     outgoing_local_m_s: Vector3,
     timing_interval_s: [f64; 2],
-    pub(crate) spin: SpinReport,
+    spin: SpinReport,
     // Coordinates match the 11 physical parameters, including the local velocity.
     covariance: Option<Matrix>,
     cost: f64,
@@ -533,6 +533,15 @@ pub(crate) struct Fit {
 }
 
 impl Fit {
+    pub(crate) fn spin_with_sigma_scale(&self, scale: f64) -> SpinReport {
+        let sigma = self
+            .spin
+            .sigma_top_rad_s
+            .map(|sigma| sigma * scale)
+            .filter(|sigma| sigma.is_finite());
+        spin_report(self.impact.spin_rad_s[0], sigma)
+    }
+
     pub(crate) fn support(&self) -> (f64, f64) {
         (
             self.incoming[0].time_s,
@@ -701,6 +710,17 @@ mod tests {
         assert_eq!(result.contact_m[2], BALL_RADIUS_M);
         assert!(result.outgoing.last().unwrap().time_s - result.time_s > 0.45);
         assert!(result.covariance.is_some());
+        let sigma = result.spin.sigma_top_rad_s.unwrap();
+        let unchanged = result.spin_with_sigma_scale(1.0);
+        assert_eq!(unchanged.rpm, result.spin.rpm);
+        assert_eq!(unchanged.sigma_top_rad_s, Some(sigma));
+        let coarse = result.spin_with_sigma_scale(45.0 / sigma);
+        assert_eq!(coarse.status, "class_only");
+        assert!(coarse.class.is_some());
+        assert_eq!(coarse.rpm, None);
+        let abstained = result.spin_with_sigma_scale(110.0 / sigma);
+        assert_eq!(abstained.status, "abstain");
+        assert_eq!(abstained.class, None);
     }
 
     #[test]
