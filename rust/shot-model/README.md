@@ -34,14 +34,24 @@ Run the CPU generator on sc4 with the frozen AD export. The output directory mus
 ~~~sh
 cargo build --locked --release --manifest-path rust/shot-model/Cargo.toml
 rust/shot-model/target/release/snufspin-shot generate-real-physics \
-  data/shots.jsonl runs/real-physics-731 --flights 50000 --seed 731
+  data/shots.jsonl runs/real-physics-v2-731 --flights 50000 --seed 731
 ~~~
 
-Each record depicts one simulated physical flight and one phone view. The generator copies launch position, launch velocity, stroke and split from a supervised AD shot for 80% of records. The remainder are sampled amateur groundstrokes. Both use newly sampled spin and surface coefficients. The shared Rust kernel searches for the first and second court-plane contacts between exposures and caps the rebound at 800 ms. The generator resamples paths that intersect a simplified net with doubles post spacing. [ITF court dimensions](https://itf.uberflip.com/i/623773-rules-of-tennis/5)
+Each record depicts one simulated physical flight and one phone view. The generator copies launch position, launch velocity, stroke and split from a supervised AD shot for 80% of records. The remaining 20% mix recreational groundstrokes and serves with competitive flat, slice, and kick serves. All profiles sample new spin and surface coefficients. The launch spin envelope is −2,000 to +3,000 RPM along the topspin axis and ±3,000 RPM along the sidespin axis. A quarter of AD seed attempts sample both full ranges. Most AD samples and the recreational profiles use narrower spin bands.
+
+| Procedural profile | Launch speed (km/h) | Share of all flights |
+| --- | ---: | ---: |
+| Recreational groundstroke | 35–130, weighted toward 35–75 | 10% |
+| Recreational serve | 55–115 | 4% |
+| Competitive flat serve | 150–205 | 2% |
+| Competitive slice serve | 105–175 | 2% |
+| Competitive kick serve | 95–160 | 2% |
+
+The profiles target differing shot speeds and spin axes. Real-video evaluation with 2.5–3.0 NTRP and D1 players is needed to establish app accuracy at those levels. The synthetic serves land in the diagonal service box. The shared Rust kernel searches for the first and second court-plane contacts between exposures and caps the rebound at 800 ms. The generator resamples paths that intersect a simplified net with doubles post spacing. [USTA NTRP characteristics](https://activenetwork.my.salesforce-sites.com/usta/servlet/fileField?entityId=ka1KV00000111lXYAQ&field=Attachment__Body__s) · [Serve spin measurements](https://pubmed.ncbi.nlm.nih.gov/23724605/) · [ITF court dimensions](https://itf.uberflip.com/i/623773-rules-of-tennis/5)
 
 Camera heights span 1.2–4.8 m. Views are evenly split between behind-baseline and oblique, with 75% at 60 FPS and 25% at 30 FPS, up to rounding within each split. The renderer applies 1–4 px jitter and reuses the measured WASB gap and distractor templates. A quarter of records expose a truncated incoming track alone.
 
-Each split produces `*-observations.jsonl` and `*-reference.jsonl`, joined one-to-one by `id`. Observations hold cadence, camera type and a `ShotInput` with timestamped detections. Paired examples have a bounce mark at the midpoint of the bracketing detections. For experiments that predict the phase, merge the two detection arrays in timestamp order and omit the mark from model inputs. References hold the original AD shot ID, surface parameters, exact impact time and one-sided states, both metric paths, and clean flags aligned to each detection array. Truth trajectories include their exact endpoints as well as video exposure times. The reference retains the simulated rebound even when the observation is truncated to one arc. `report.json` records counts, coverage and runtime once all output files have been flushed.
+Each split produces `*-observations.jsonl` and `*-reference.jsonl`, joined one-to-one by `id`. Observations hold cadence, camera type and a `ShotInput` with timestamped detections. Paired examples have a bounce mark at the midpoint of the bracketing detections. For experiments that predict the phase, merge the two detection arrays in timestamp order and omit the mark from model inputs. References hold the launch profile, original AD shot ID, surface parameters, exact impact time and one-sided states, both metric paths, and clean flags aligned to each detection array. Truth trajectories include their exact endpoints as well as video exposure times. The reference retains the simulated rebound even when the observation is truncated to one arc. `report.json` records profile counts, AD coverage and runtime once all output files have been flushed.
 
 ## Marked two-arc inference
 
