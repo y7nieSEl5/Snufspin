@@ -14,12 +14,19 @@ from snufspin.video import Video
 
 
 def export(track, calibration, start, end, context_start=None, preceding_bounce=None, toss=None,
-           *, bounce_frame=None, bounce_sigma_ms=None, auto_bounce=False):
+           *, bounce_frame=None, bounce_sigma_ms=None, auto_bounce=False,
+           rebound_window_ms=150, rebound_stop_frame=None):
     if calibration["video_sha256"] != track["video_sha256"]:
         raise ValueError("camera and track must refer to the same video")
     if any(track[key] != calibration[key] for key in ("width", "height", "frame_count")):
         raise ValueError("camera and track frame metadata differ")
     times = track["timestamps_s"]
+    if rebound_window_ms not in (150, 300, 450, 600):
+        raise ValueError("rebound window must be 150, 300, 450 or 600 ms")
+    if rebound_window_ms > 150 and (bounce_frame is None or rebound_stop_frame is None):
+        raise ValueError("long rebound export needs a reviewed bounce and an exclusive next-event/track-end frame")
+    if rebound_stop_frame is not None and (bounce_frame is None or not bounce_frame < rebound_stop_frame <= len(times)):
+        raise ValueError("rebound stop frame must follow the bounce and be within the track")
     if not 0 <= start < end < len(times) or (context_start is not None and not 0 <= context_start < start):
         raise ValueError("invalid shot or pre-contact frame range")
     if auto_bounce and bounce_frame is not None:
@@ -83,7 +90,9 @@ def export(track, calibration, start, end, context_start=None, preceding_bounce=
         cadence = (times[last]-times[bounce_frame-1])/(last-bounce_frame+1)
         sigma = cadence*np.sqrt(7/12) if bounce_sigma_ms is None else bounce_sigma_ms/1000
         half_interval = 1.5*cadence if bounce_sigma_ms is None else 2*sigma
-        rebound_end = int(np.searchsorted(times, mark+.150, side="right"))-1
+        rebound_end = int(np.searchsorted(times, mark+rebound_window_ms/1000, side="right"))-1
+        if rebound_stop_frame is not None:
+            rebound_end = min(rebound_end, rebound_stop_frame-1)
         result.update(bounce={"time_s": mark-origin, "sigma_s": float(sigma),
                               "half_interval_s": half_interval},
                       outgoing_detections=detections(bounce_frame+1, rebound_end))
@@ -142,7 +151,11 @@ if __name__ == "__main__":
     bounce.add_argument("--auto-bounce", action="store_true", help="Search through last_frame for the first court bounce after first_frame (racket hit)")
     bounce.add_argument("--bounce-frame", type=int, help="Reviewed first court contact frame")
     parser.add_argument("--bounce-sigma-ms", type=float, help="Contact-time standard deviation in milliseconds")
+    parser.add_argument("--rebound-window-ms", type=int, choices=(150, 300, 450, 600), default=150)
+    parser.add_argument("--rebound-stop-frame", type=int,
+                        help="Exclusive next hit/bounce or track-end frame; required for windows above 150 ms")
     args = parser.parse_args()
     write_json(args.output, export(json.loads(args.track.read_bytes()), json.loads(args.calibration.read_bytes()),
                                    args.first_frame, args.last_frame, args.context_start, args.preceding_bounce, args.toss,
-                                   bounce_frame=args.bounce_frame, bounce_sigma_ms=args.bounce_sigma_ms, auto_bounce=args.auto_bounce))
+                                   bounce_frame=args.bounce_frame, bounce_sigma_ms=args.bounce_sigma_ms, auto_bounce=args.auto_bounce,
+                                   rebound_window_ms=args.rebound_window_ms, rebound_stop_frame=args.rebound_stop_frame))

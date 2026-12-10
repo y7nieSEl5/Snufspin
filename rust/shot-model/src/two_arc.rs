@@ -17,9 +17,9 @@ const PRIOR_SD: f64 = 1.328497718589004;
 const VELOCITY: [(f64, f64); 3] = [(-65., 65.), (-65., 65.), (0., 30.)];
 // Shared-fit velocity is [forward, left, up] in the incoming impact frame.
 const REBOUND_VELOCITY: [(f64, f64); 3] = [(0., 65.), (-65., 65.), (0., 30.)];
-// Weak engineering prior, not a measured surface-specific distribution.
-const REBOUND_HEADING_SD: f64 = 20. * std::f64::consts::PI / 180.;
-const REBOUND_HEADING_WEIGHT: f64 = 0.001;
+// Selected on the matched AD validation window audit; not a universal bounce law.
+const REBOUND_HEADING_SD: f64 = 8. * std::f64::consts::PI / 180.;
+const REBOUND_HEADING_WEIGHT: f64 = 1.;
 const XY: [(f64, f64); 2] = [(-10., 34.), (-12., 23.)];
 const UNBOUNDED: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
 type V = [f64; 3];
@@ -173,6 +173,34 @@ pub fn select(detections: &[Detection], marked: f32, width: f32, cadence: f32) -
         }
     }
     best
+}
+
+/// Extend a supported short arc in overlapping 150 ms blocks. The caller must
+/// supply a single flight ending before the next hit/bounce; gaps cannot be bridged.
+pub fn extend(detections: &[Detection], initial: &[usize], width: f32, cadence: f32) -> Vec<usize> {
+    let mut chosen = initial.to_vec();
+    while chosen.len() >= 4 && chosen[chosen.len() - 1] + 1 < detections.len() {
+        let start = chosen[chosen.len() - 3];
+        let stop =
+            detections.partition_point(|d| d.time_s <= detections[start].time_s + 0.150 + 1e-6);
+        let next: Vec<_> = select(
+            &detections[start..stop],
+            detections[start].time_s,
+            width,
+            cadence,
+        )
+        .into_iter()
+        .map(|j| start + j)
+        .collect();
+        if next.iter().filter(|j| chosen.contains(j)).count() < 2
+            || next.last().is_none_or(|&j| j <= chosen[chosen.len() - 1])
+        {
+            break;
+        }
+        let last = chosen[chosen.len() - 1];
+        chosen.extend(next.into_iter().filter(|&j| j > last));
+    }
+    chosen
 }
 
 pub fn cadence(detections: &[Detection]) -> f32 {
@@ -848,7 +876,7 @@ mod tests {
         let contact = [11., 5., RADIUS];
         let before = [20. * direction, 3. * direction, -6.];
         let sign = if reverse { -direction } else { direction };
-        let after = [16. * sign, 4. * sign, 4.];
+        let after = [16. * sign, 2.4 * sign, 4.];
         let mut normal = vec![vec![0.; 6]; 6];
         let mut rhs = [[0.; 6]; 3];
         for i in 0..60 {
@@ -924,10 +952,24 @@ mod tests {
     }
 
     #[test]
-    fn rebound_observations_can_override_heading_prior() {
+    fn rebound_observations_can_exceed_heading_prior_scale() {
         for direction in [1., -1.] {
             let (mut fixture, _) = synthetic(direction, false, false);
+            // Make the sideways kick visible across the image, rather than along depth.
+            fixture.camera.position_m = [-9., 0., 3.];
+            fixture.camera.world_to_camera = [[0., 1., 0.], [0., 0., -1.], [1., 0., 0.]];
             let camera = Camera64::from(&fixture.camera);
+            let c = fixture.controls.map(|p| p.map(f64::from));
+            for detection in &mut fixture.detections {
+                let p = apply(basis(f64::from(detection.time_s), (0., 0.35)).0, &c);
+                detection.pixel = camera.project(p).0.map(|x| x as f32);
+            }
+            fixture.selected = (1..=18)
+                .map(|i| Detection {
+                    time_s: 0.35 + i as f32 / 60.,
+                    pixel: [0.; 2],
+                })
+                .collect();
             for detection in &mut fixture.selected {
                 let elapsed = f64::from(detection.time_s) - 0.35;
                 let p = offset(
@@ -942,8 +984,27 @@ mod tests {
             let after = fit.outgoing_velocity_m_s.map(f64::from);
             let angle = (before[0] * after[1] - before[1] * after[0])
                 .atan2(before[0] * after[0] + before[1] * after[1]);
-            assert!(angle > 15_f64.to_radians());
+            assert!(angle > REBOUND_HEADING_SD);
         }
+    }
+
+    #[test]
+    fn longer_selection_stops_at_track_gaps() {
+        let detections: Vec<_> = (1..=36)
+            .map(|i| Detection {
+                time_s: i as f32 / 60.,
+                pixel: [500. + 8. * i as f32, 300. + 0.06 * (i * i) as f32],
+            })
+            .collect();
+        let initial = select(&detections[..9], 0., 1920., 1. / 60.);
+        let all = extend(&detections, &initial, 1920., 1. / 60.);
+        assert_eq!(all.last(), Some(&35));
+        let broken: Vec<_> = detections
+            .into_iter()
+            .filter(|d| d.time_s < 0.25 || d.time_s >= 0.4)
+            .collect();
+        let selected = extend(&broken, &initial, 1920., 1. / 60.);
+        assert!(broken[*selected.last().unwrap()].time_s < 0.25);
     }
 }
 

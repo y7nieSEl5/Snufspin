@@ -187,13 +187,18 @@ impl ShotInput {
     }
 
     pub fn rebound_range(&self) -> std::ops::Range<usize> {
+        self.rebound_range_for(REBOUND_WINDOW_S)
+    }
+
+    /// Numerical refiner only: the pretrained encoder retains its 150 ms input window.
+    pub fn rebound_range_for(&self, window_s: f32) -> std::ops::Range<usize> {
         let Some(mark) = self.bounce else { return 0..0 };
         let first = self
             .outgoing_detections
             .partition_point(|d| d.time_s <= mark.time_s);
         let end = self
             .outgoing_detections
-            .partition_point(|d| d.time_s <= mark.time_s + REBOUND_WINDOW_S);
+            .partition_point(|d| d.time_s <= mark.time_s + window_s);
         first..end
     }
 

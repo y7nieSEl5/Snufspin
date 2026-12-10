@@ -49,9 +49,11 @@ class ReboundBenchmarkTests(unittest.TestCase):
                 local, lambda v: rebound_velocity(before, v)[0], 1e-6), atol=1e-6)
         self.assertFalse(forward_rebound(np.array([0., 0., -7.]), np.array([17., 0., 5.])))
 
-    def shared_problem(self, direction, reverse=False, jitter=False, sideways=4.):
+    def shared_problem(self, direction, reverse=False, jitter=False, sideways=2.4, window=.15, along_x=False):
         camera = dict(position_m=[0., -9., 3.], world_to_camera=[[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]],
                       focal_px=[900., 900.], principal_px=[960., 540.])
+        if along_x:
+            camera.update(position_m=[-9., 0., 3.], world_to_camera=[[0., 1., 0.], [0., 0., -1.], [1., 0., 0.]])
         contact = np.array([11., 5., RADIUS])
         before = np.array([20.*direction, 3.*direction, -6.])
         after = np.array([16.*direction, sideways*direction, 4.])
@@ -74,7 +76,7 @@ class ReboundBenchmarkTests(unittest.TestCase):
                     half_interval_s=.016 if jitter else 0.)
         calibration = dict(drag=drag, magnus=.0008209116728806724, magnus_rms=2.511892664909873)
         problem = IncomingProblem(row, mark, (calibration, 10., 1.328497718589004))
-        times = bounce + np.arange(1, 10)/60
+        times = bounce + np.arange(1, int(round(window*60))+1)/60
         selected = [dict(time_s=t, pixel=p, confidence=None)
                     for t, p in zip(times, project(contact + integrate(after, times-bounce, drag)))]
         return problem, ReboundProblem(camera, selected, drag), contact, after
@@ -143,14 +145,15 @@ class ReboundBenchmarkTests(unittest.TestCase):
             local, lambda v: rebound_heading_prior(v)[0], 1e-6), atol=1e-7)
         self.assertTrue(np.isfinite(rebound_heading_prior([0., 0., 0.])[1]).all())
 
-    def test_rebound_observations_can_override_heading_prior(self):
+    def test_rebound_observations_can_exceed_heading_prior_scale(self):
         for direction in (1., -1.):
-            problem, outgoing, contact, _ = self.shared_problem(direction, sideways=10.)
+            # Here the kick is transverse to the viewing ray, not hidden in camera depth.
+            problem, outgoing, contact, _ = self.shared_problem(direction, sideways=10., window=.3, along_x=True)
             fit = problem.shared(outgoing, contact[:2])[0]
             before = fit.incoming.at(fit.time)[1][:2]
             after = fit.rebound.velocity[:2]
             angle = np.arctan2(before[0]*after[1]-before[1]*after[0], before @ after)
-            self.assertGreater(angle, np.deg2rad(15.))
+            self.assertGreater(angle, np.deg2rad(8.))
 
     def test_heading_prior_gently_reduces_turn_when_depth_is_ambiguous(self):
         problem, outgoing, contact, _ = self.shared_problem(1., jitter=True)

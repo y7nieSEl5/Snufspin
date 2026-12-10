@@ -15,15 +15,15 @@ XY_MAX = np.array([34., 23.])
 VELOCITY_MIN = np.array([-65., -65., 0.])
 VELOCITY_MAX = np.array([65., 65., 30.])
 REBOUND_MIN = np.array([0., -65., 0.])
-REBOUND_HEADING_SD = np.deg2rad(20.)  # Engineering prior; not a measured surface distribution.
-REBOUND_HEADING_WEIGHT = .001
+REBOUND_HEADING_SD = np.deg2rad(8.)  # AD validation selection, not a universal surface distribution.
+REBOUND_HEADING_WEIGHT = 1.
 
 
 @dataclass(frozen=True)
 class BouncePolicy:
     """Experimental coupling settings; defaults preserve the deployed refiner."""
     heading_weight: float = REBOUND_HEADING_WEIGHT
-    heading_sd_deg: float = 20.
+    heading_sd_deg: float = 8.
     relative_speed_bounds: bool = False
 
 

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::{
     Decoded, category,
-    data::{Example, STROKES, detection_frames},
+    data::{Detection, Example, STROKES, detection_frames},
     error_summary,
     geometry::{Vec3, norm, sub, turn_point},
     model::{Batch, Normalization, ShotModel},
@@ -217,46 +217,79 @@ pub fn predict(
                     .zip(&weights[end..])
                     .map(|((d, &depth), &confidence)| (d.time_s, depth, confidence))
                     .collect();
-                let (used, confidence): (Vec<_>, Vec<_>) = indices
+                let (mut used, confidence): (Vec<_>, Vec<_>) = indices
                     .iter()
                     .filter_map(|&j| {
                         (weights[end + j] >= settings.confidence)
                             .then(|| (observed[j].clone(), weights[end + j]))
                     })
                     .unzip();
-                let span_s = used
-                    .first()
-                    .zip(used.last())
-                    .map_or(0., |(a, b)| b.time_s - a.time_s);
-                let fit = if used.len() < 4 || span_s < 0.045 {
-                    Err("insufficient_outgoing_evidence")
-                } else {
-                    incoming
-                        .and_then(|curve| {
-                            two_arc::fit(&RefineInput {
-                                camera: &input.camera,
-                                span: curve.span,
-                                controls: curve.controls,
-                                incoming: &input.detections,
-                                incoming_confidence: &weights[i * tokens..end],
-                                outgoing: &used,
-                                outgoing_confidence: &confidence,
-                                mark: input.bounce.unwrap(),
-                                spin,
-                            })
-                        })
-                        .and_then(|fit| {
-                            (fit.outgoing_rms_px
-                                <= f64::from((input.camera.image_size_px[0] / 240.).max(3.)))
-                            .then_some(fit)
-                            .ok_or("outgoing_reprojection_error")
-                        })
+                let span = |points: &[Detection]| {
+                    points
+                        .first()
+                        .zip(points.last())
+                        .map_or(0., |(a, b)| b.time_s - a.time_s)
                 };
+                let refine = |used: &[Detection], confidence: &[f32]| {
+                    if used.len() < 4 || span(used) < 0.045 {
+                        Err("insufficient_outgoing_evidence")
+                    } else {
+                        incoming
+                            .and_then(|curve| {
+                                two_arc::fit(&RefineInput {
+                                    camera: &input.camera,
+                                    span: curve.span,
+                                    controls: curve.controls,
+                                    incoming: &input.detections,
+                                    incoming_confidence: &weights[i * tokens..end],
+                                    outgoing: used,
+                                    outgoing_confidence: confidence,
+                                    mark: input.bounce.unwrap(),
+                                    spin,
+                                })
+                            })
+                            .and_then(|fit| {
+                                (fit.outgoing_rms_px
+                                    <= f64::from((input.camera.image_size_px[0] / 240.).max(3.)))
+                                .then_some(fit)
+                                .ok_or("outgoing_reprojection_error")
+                            })
+                    }
+                };
+                let mut fit = refine(&used, &confidence);
+                let full = &input.outgoing_detections[input.rebound_range_for(0.300)];
+                // Later points are geometric observations only: no untrained long-window
+                // encoder tokens or invented neural confidence values are introduced.
+                if used.len() >= 4 && span(&used) >= 0.045 && full.len() > observed.len() {
+                    let cadence = two_arc::cadence(&input.detections);
+                    let trusted: Vec<_> = indices
+                        .iter()
+                        .copied()
+                        .filter(|&j| weights[end + j] >= settings.confidence)
+                        .collect();
+                    let extended =
+                        two_arc::extend(full, &trusted, input.camera.image_size_px[0], cadence);
+                    let mut longer = used.clone();
+                    let mut longer_weights = confidence.clone();
+                    for j in extended.into_iter().filter(|&j| j >= observed.len()) {
+                        if full[j].time_s - longer.last().unwrap().time_s > 2.05 * cadence {
+                            break;
+                        }
+                        longer.push(full[j].clone());
+                        longer_weights.push(1.); // Equal geometric weight; not model confidence.
+                    }
+                    if span(&longer) >= span(&used) + 0.045 {
+                        if let Ok(extended_fit) = refine(&longer, &longer_weights) {
+                            fit = Ok(extended_fit);
+                            used = longer;
+                        }
+                    }
+                }
                 Rebound {
                     fit,
-                    measured: observed.len(),
+                    measured: full.len(),
                     selected: used.len(),
-                    span_s,
+                    span_s: span(&used),
                     selected_times: used.iter().map(|d| d.time_s).collect(),
                     estimates,
                 }

@@ -99,3 +99,14 @@ class AutomaticBounceTests(unittest.TestCase):
         plain = export(track, self.calibration, self.hit, frame)
         self.assertNotIn("bounce_detection", plain)
         self.assertNotIn("bounce", plain)
+
+    def test_long_rebound_export_requires_and_respects_exclusive_event_boundary(self):
+        track = self.track()
+        frame = int(np.searchsorted(self.time, self.impact))
+        with self.assertRaisesRegex(ValueError, "exclusive"):
+            export(track, self.calibration, self.hit, frame, bounce_frame=frame, rebound_window_ms=300)
+        stop = frame + 14
+        result = export(track, self.calibration, self.hit, frame, bounce_frame=frame,
+                        rebound_window_ms=600, rebound_stop_frame=stop)
+        self.assertGreater(result["outgoing_detections"][-1]["time_s"]-result["bounce"]["time_s"], .15)
+        self.assertTrue(all(d["time_s"] < self.time[stop] for d in result["outgoing_detections"]))

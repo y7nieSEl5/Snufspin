@@ -15,12 +15,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .ad_examples import at, jsonl
+from .ad_examples import jsonl
 from .benchmark import config
 from .fit import BouncePolicy, IncomingProblem, ReboundProblem, XY_MIN, XY_MAX, integrate, select
 
 
-POLICIES = {"weak": BouncePolicy(), "heading8": BouncePolicy(1., 8.),
+POLICIES = {"weak": BouncePolicy(.001, 20.), "heading8": BouncePolicy(1., 8.),
             "heading8_bounds": BouncePolicy(1., 8., True)}
 WINDOWS = ("150", "300", "450", "600")
 
