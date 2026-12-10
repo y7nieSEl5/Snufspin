@@ -1,9 +1,13 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
-from scipy.optimize import approx_fprime
+from scipy.optimize import approx_fprime, least_squares
 
-from benchmarks.trajectory.two_arc.fit import ReboundProblem
+from benchmarks.trajectory.two_arc.fit import (
+    BASIS, RADIUS, IncomingProblem, ReboundProblem, forward_rebound, integrate,
+    rebound_velocity,
+)
 
 
 class ReboundBenchmarkTests(unittest.TestCase):
@@ -29,6 +33,78 @@ class ReboundBenchmarkTests(unittest.TestCase):
         self.assertIsNotNone(fit)
         np.testing.assert_allclose(fit.xy, self.params[:2], atol=1e-5)
         np.testing.assert_allclose(fit.velocity, self.params[2:5], atol=1e-5)
+
+    def test_rebound_frame_derivatives_and_direction(self):
+        for before in ([21., 3., -7.], [-21., -3., -7.], [0., 21., -7.]):
+            before = np.array(before)
+            local = np.array([17., 2., 5.])
+            after, incoming_jac, local_jac = rebound_velocity(before, local)
+            self.assertTrue(forward_rebound(before, after))
+            self.assertFalse(forward_rebound(before, -after))
+            sideways = rebound_velocity(before, np.array([0., 17., 5.]))[0]
+            self.assertFalse(forward_rebound(before, sideways))
+            np.testing.assert_allclose(incoming_jac, approx_fprime(
+                before, lambda v: rebound_velocity(v, local)[0], 1e-6), atol=1e-6)
+            np.testing.assert_allclose(local_jac, approx_fprime(
+                local, lambda v: rebound_velocity(before, v)[0], 1e-6), atol=1e-6)
+        self.assertFalse(forward_rebound(np.array([0., 0., -7.]), np.array([17., 0., 5.])))
+
+    def shared_problem(self, direction, reverse=False, jitter=False):
+        camera = dict(position_m=[0., -9., 3.], world_to_camera=[[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]],
+                      focal_px=[900., 900.], principal_px=[960., 540.])
+        contact = np.array([11., 5., RADIUS])
+        before = np.array([20.*direction, 3.*direction, -6.])
+        after = np.array([16.*direction, 4.*direction, 4.])
+        if reverse:
+            after[:2] *= -1
+        span, bounce, drag = (0., .35), .35, .04504524528467302
+        grid = np.linspace(*span, 60)
+        positions = contact + integrate(before, grid-bounce, drag)
+        controls = np.linalg.lstsq(BASIS(grid/span[1]), positions, rcond=None)[0]
+
+        def project(p):
+            q = (p-camera["position_m"]) @ np.array(camera["world_to_camera"]).T
+            return q[..., :2] / q[..., 2:] * camera["focal_px"] + camera["principal_px"]
+
+        times = np.linspace(0., .33, 21)
+        row = dict(camera=camera, supported=dict(span=span, controls=controls),
+                   detections=[dict(time_s=t, pixel=p) for t, p in zip(times, project(BASIS(times/span[1]) @ controls))],
+                   confidence=np.ones(len(times)), spin_predicted=[0., 0.])
+        mark = dict(time_s=bounce-.004 if jitter else bounce, sigma_s=.008 if jitter else 0.,
+                    half_interval_s=.016 if jitter else 0.)
+        calibration = dict(drag=drag, magnus=.0008209116728806724, magnus_rms=2.511892664909873)
+        problem = IncomingProblem(row, mark, (calibration, 10., 1.328497718589004))
+        times = bounce + np.arange(1, 10)/60
+        selected = [dict(time_s=t, pixel=p, confidence=None)
+                    for t, p in zip(times, project(contact + integrate(after, times-bounce, drag)))]
+        return problem, ReboundProblem(camera, selected, drag), contact, after
+
+    def test_shared_fit_preserves_forward_travel_in_both_directions(self):
+        for direction in (1., -1.):
+            for jitter in (False, True):
+                with self.subTest(direction=direction, jitter=jitter):
+                    problem, outgoing, contact, after = self.shared_problem(direction, jitter=jitter)
+                    result = problem.shared(outgoing, contact[:2])
+                    self.assertIsNotNone(result)
+                    fit = result[0]
+                    self.assertTrue(forward_rebound(fit.incoming.at(fit.time)[1], fit.rebound.velocity))
+                    # Uncertain timing leaves depth/velocity ambiguity in this short arc.
+                    self.assertLess(np.linalg.norm(fit.rebound.velocity-after), 2. if jitter else .3)
+
+    def test_shared_fit_rejects_backward_evidence(self):
+        for direction in (1., -1.):
+            problem, outgoing, contact, _ = self.shared_problem(direction, reverse=True)
+            self.assertIsNone(problem.shared(outgoing, contact[:2]))
+
+    def test_shared_jacobian_includes_heading_and_time_changes(self):
+        problem, outgoing, contact, _ = self.shared_problem(1., jitter=True)
+
+        def checked_solve(fun, x0, *, jac, **kwargs):
+            np.testing.assert_allclose(jac(x0), approx_fprime(x0, fun, 1e-7), atol=2e-3, rtol=2e-4)
+            return least_squares(fun, x0, jac=jac, **kwargs)
+
+        with patch("benchmarks.trajectory.two_arc.fit.least_squares", side_effect=checked_solve):
+            self.assertIsNotNone(problem.shared(outgoing, contact[:2]))
 
 
 if __name__ == "__main__":

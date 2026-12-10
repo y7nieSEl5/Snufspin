@@ -15,6 +15,8 @@ const MAGNUS: f64 = 0.0008209116728806724;
 const ACCEL_RMS: f64 = 2.511892664909873;
 const PRIOR_SD: f64 = 1.328497718589004;
 const VELOCITY: [(f64, f64); 3] = [(-65., 65.), (-65., 65.), (0., 30.)];
+// Shared-fit velocity is [forward, left, up] in the incoming impact frame.
+const REBOUND_VELOCITY: [(f64, f64); 3] = [(0., 65.), (-65., 65.), (0., 30.)];
 const XY: [(f64, f64); 2] = [(-10., 34.), (-12., 23.)];
 const UNBOUNDED: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
 type V = [f64; 3];
@@ -50,11 +52,26 @@ fn unit(a: V) -> V {
     a.map(|x| x / length)
 }
 
+fn rebound_velocity(before: V, local: V) -> V {
+    let forward = unit([before[0], before[1], 0.]);
+    [
+        local[0] * forward[0] - local[1] * forward[1],
+        local[0] * forward[1] + local[1] * forward[0],
+        local[2],
+    ]
+}
+
+fn forward_rebound(before: V, after: V) -> bool {
+    let horizontal = before[0].hypot(before[1]);
+    // Reject a degenerate incoming heading or a solution stuck on the
+    // zero-forward bound; neither supports a forward-travelling rebound.
+    horizontal > 1e-8 && (before[0] * after[0] + before[1] * after[1]) / horizontal > 0.02
+}
+
 fn plausible_rebound_speed(before: V, after: V) -> bool {
     // A passive court can exchange translational and spin energy, so allow
     // modest speed gain, while suppressing unconstrained short-arc estimates.
-    let forward = before[0] * after[0] + before[1] * after[1];
-    forward > 0. && magnitude(after) <= 1.10 * magnitude(before) + 2.
+    forward_rebound(before, after) && magnitude(after) <= 1.10 * magnitude(before) + 2.
 }
 
 struct Camera64 {
@@ -671,7 +688,9 @@ pub fn fit(input: &RefineInput<'_>) -> Result<SharedFit, &'static str> {
         c[pivot][2] = (RADIUS - apply(b, &c)[2]) / b[pivot];
         let mut point = apply(b, &c);
         point[2] = RADIUS;
-        (t, c, point, apply(v, &c), x[17..20].try_into().unwrap())
+        let vin = apply(v, &c);
+        let vout = rebound_velocity(vin, x[17..20].try_into().unwrap());
+        (t, c, point, vin, vout)
     };
     let from_seed = |seed: [f64; 2]| {
         let mut start = soft;
@@ -684,9 +703,22 @@ pub fn fit(input: &RefineInput<'_>) -> Result<SharedFit, &'static str> {
         }
         let mut params = flatten(start).to_vec();
         params.remove(3 * pivot + 2);
-        params.extend(outgoing.initial_velocity([seed[0], seed[1], RADIUS], t0));
+        let vin = apply(basis(t0, incoming.span).1, &start);
+        let forward = unit([vin[0], vin[1], 0.]);
+        let world = outgoing.initial_velocity([seed[0], seed[1], RADIUS], t0);
+        let local = [
+            dot(forward, world),
+            -forward[1] * world[0] + forward[0] * world[1],
+            world[2],
+        ];
+        params.extend(
+            local
+                .into_iter()
+                .zip(REBOUND_VELOCITY)
+                .map(|(v, (lo, hi))| v.clamp(lo + 0.001, hi - 0.001)),
+        );
         let mut limits = vec![UNBOUNDED; 17];
-        limits.extend(VELOCITY);
+        limits.extend(REBOUND_VELOCITY);
         if movable_time {
             params.push((t0 - marked) * 60.);
             limits.push(((first - marked) * 60., (end - marked) * 60.));
@@ -701,9 +733,15 @@ pub fn fit(input: &RefineInput<'_>) -> Result<SharedFit, &'static str> {
         })?;
         let (time, c, p, vin, vout) = unpack(&optimum.x);
         let px = outgoing.check(p, vout, time)?;
-        incoming
-            .visible(&c, &camera, time)
-            .then_some((optimum.cost, time, c, p, vin, vout, px))
+        (incoming.visible(&c, &camera, time) && forward_rebound(vin, vout)).then_some((
+            optimum.cost,
+            time,
+            c,
+            p,
+            vin,
+            vout,
+            px,
+        ))
     };
     let a = from_seed([anchor[0], anchor[1]]);
     let b = outgoing
@@ -751,7 +789,7 @@ pub fn fit(input: &RefineInput<'_>) -> Result<SharedFit, &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::plausible_rebound_speed;
+    use super::*;
 
     #[test]
     fn impact_speed_gate_rejects_large_speed_gain_and_reversed_direction() {
@@ -759,6 +797,108 @@ mod tests {
         assert!(plausible_rebound_speed(before, [17., 1., 5.]));
         assert!(!plausible_rebound_speed(before, [58., 12., 9.]));
         assert!(!plausible_rebound_speed(before, [-17., -1., 5.]));
+    }
+
+    #[test]
+    fn forward_constraint_follows_incoming_heading() {
+        for before in [[21., 3., -7.], [-21., -3., -7.], [0., 21., -7.]] {
+            let after = rebound_velocity(before, [17., 2., 5.]);
+            assert!(forward_rebound(before, after));
+            assert!(!forward_rebound(before, after.map(|x| -x)));
+            assert!(!forward_rebound(
+                before,
+                rebound_velocity(before, [0., 17., 5.])
+            ));
+        }
+        assert!(!forward_rebound([0., 0., -7.], [17., 0., 5.]));
+    }
+
+    fn synthetic(direction: f64, reverse: bool, jitter: bool) -> (Fixture, V) {
+        let camera = Camera {
+            position_m: [0., -9., 3.],
+            world_to_camera: [[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]],
+            focal_px: [900., 900.],
+            principal_px: [960., 540.],
+            image_size_px: [1920., 1080.],
+        };
+        let projection = Camera64::from(&camera);
+        let span = (0., 0.35);
+        let contact = [11., 5., RADIUS];
+        let before = [20. * direction, 3. * direction, -6.];
+        let sign = if reverse { -direction } else { direction };
+        let after = [16. * sign, 4. * sign, 4.];
+        let mut normal = vec![vec![0.; 6]; 6];
+        let mut rhs = [[0.; 6]; 3];
+        for i in 0..60 {
+            let t = span.1 * i as f64 / 59.;
+            let b = basis(t, span).0;
+            let p = offset(contact, integrate(before, t - span.1, 16).0, 1.);
+            for j in 0..6 {
+                for k in 0..6 {
+                    normal[j][k] += b[j] * b[k];
+                }
+                for axis in 0..3 {
+                    rhs[axis][j] += b[j] * p[axis];
+                }
+            }
+        }
+        let axes = rhs.map(|r| cholesky(normal.clone(), r.to_vec()).unwrap());
+        let c: C = std::array::from_fn(|i| std::array::from_fn(|j| axes[j][i]));
+        let detection = |time_s: f64, p| Detection {
+            time_s: time_s as f32,
+            pixel: projection.project(p).0.map(|x| x as f32),
+        };
+        let detections = (0..21)
+            .map(|i| {
+                let t = 0.33 * i as f64 / 20.;
+                detection(t, apply(basis(t, span).0, &c))
+            })
+            .collect();
+        let selected = (1..10)
+            .map(|i| {
+                let dt = i as f64 / 60.;
+                detection(span.1 + dt, offset(contact, integrate(after, dt, 4).0, 1.))
+            })
+            .collect();
+        (
+            Fixture {
+                camera,
+                span: (span.0 as f32, span.1 as f32),
+                controls: c.map(|p| p.map(|x| x as f32)),
+                detections,
+                confidence: vec![1.; 21],
+                selected,
+                mark: BounceMark {
+                    time_s: if jitter { 0.346 } else { 0.35 },
+                    sigma_s: if jitter { 0.008 } else { 0. },
+                    half_interval_s: Some(if jitter { 0.016 } else { 0. }),
+                },
+                spin: [0., 0.],
+            },
+            after,
+        )
+    }
+
+    #[test]
+    fn shared_fit_recovers_forward_rebounds_with_fixed_and_free_time() {
+        for direction in [1., -1.] {
+            for jitter in [false, true] {
+                let (fixture, expected) = synthetic(direction, false, jitter);
+                let fitted = fixture.fit().expect("clean forward rebound should fit");
+                let before = fitted.incoming_velocity_m_s.map(f64::from);
+                let after = fitted.outgoing_velocity_m_s.map(f64::from);
+                assert!(forward_rebound(before, after));
+                assert!(magnitude(sub(after, expected)) < if jitter { 2. } else { 0.3 });
+            }
+        }
+    }
+
+    #[test]
+    fn shared_fit_rejects_backward_evidence() {
+        for direction in [1., -1.] {
+            let (fixture, _) = synthetic(direction, true, false);
+            assert!(fixture.fit().is_err());
+        }
     }
 }
 

@@ -19,6 +19,8 @@ The separate reference files contain true contact time and XY, time-indexed 3D s
 
 ## Results
 
+The current shared fitter, like its Rust counterpart, now optimizes rebound velocity in the incoming impact frame with a nonnegative horizontal forward component and a free lateral component. Accepted fits require forward speed above 0.02 m/s; backward or zero-forward solutions fall back to incoming-only. Independent and locked benchmark arms remain unchanged. The archived results below predate this constraint and have not been rerun with it.
+
 The export retained **5,113 physical shots and 15,339 camera views** across train, validation and test. We ran exact-time validation on 2,209 views before the held-out run. The held-out set contained 2,179 eligible views of 742 physical shots. Masking every outgoing detection reproduced the existing predicted-spin Magnus fit on every eligible view. The incoming path RMSE and speed error matched the archived 0.733075 m and 2.382454 km/h medians, as well as their 90th percentiles. [Archived incoming baseline](../bounce-plane/magnus-weight.json)
 
 **With a clean 150 ms rebound and a jittered bounce mark, 24.1% of shots improved by more than 25 cm and 3.1% worsened by more than 25 cm.** Among shots with a view that initially missed by at least 1 m, 52.8% improved by more than 25 cm and 1.6% worsened by that amount. For views that initially landed within 25 cm, 22.1% of shots worsened by more than 25 cm. Those error groups use withheld XY and can overlap across camera views of the same shot.

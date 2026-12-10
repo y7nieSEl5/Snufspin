@@ -14,6 +14,31 @@ XY_MIN = np.array([-10., -12.])
 XY_MAX = np.array([34., 23.])
 VELOCITY_MIN = np.array([-65., -65., 0.])
 VELOCITY_MAX = np.array([65., 65., 30.])
+REBOUND_MIN = np.array([0., -65., 0.])
+
+
+def rebound_frame(before):
+    """Columns are forward, left and up at the incoming impact, in court axes."""
+    forward = before[:2] / max(np.linalg.norm(before[:2]), 1e-8)
+    return np.array([[forward[0], -forward[1], 0.],
+                     [forward[1], forward[0], 0.], [0., 0., 1.]])
+
+
+def rebound_velocity(before, local):
+    """World velocity and derivatives with respect to incoming and local velocity."""
+    frame = rebound_frame(before)
+    speed = np.linalg.norm(before[:2])
+    df = ((np.eye(2) - np.outer(frame[:2, 0], frame[:2, 0])) / speed
+          if speed > 1e-8 else np.eye(2) / 1e-8)
+    jac = np.zeros((3, 3))
+    jac[:2, :2] = np.array([[local[0], -local[1]], [local[1], local[0]]]) @ df
+    return frame @ local, jac, frame
+
+
+def forward_rebound(before, after):
+    horizontal = np.linalg.norm(before[:2])
+    # As in Rust, do not accept a degenerate heading or an active zero-forward bound.
+    return horizontal > 1e-8 and before[:2] @ after[:2] / horizontal > .02
 
 
 @dataclass
@@ -31,6 +56,12 @@ class Incoming:
     def at(self, t):
         basis, derivative = self.basis(t)
         return basis @ self.controls, derivative @ self.controls
+
+    def acceleration_basis(self, t):
+        start, end = self.span
+        if t < start or t > end:
+            return np.zeros(6)  # The endpoint tangent extrapolation is linear.
+        return BASIS((t-start)/(end-start), 2) / (end-start)**2
 
 
 @dataclass
@@ -247,13 +278,16 @@ class IncomingProblem:
         b = self.frozen.basis(t0)[0]
         start[:, :2] += np.outer(b / (b@b), seed_xy - b @ start[:, :2])
         n = int(self.free.sum())
-        velocity = out.velocity_seed(seed_xy, t0)
+        before = self.frozen.basis(t0)[1] @ start
+        velocity = rebound_frame(before).T @ out.velocity_seed(seed_xy, t0)
+        velocity = np.clip(velocity, REBOUND_MIN + .001, VELOCITY_MAX - .001)
 
         def decode(x):
             t = x[-1] if free_time else t0
             controls, b, db, mapping, dt = self.incoming_controls(t, x[:n])
             c = controls.reshape(6, 3)
-            params = np.r_[b @ c[:, :2], x[n:n+3], t]
+            velocity, _, _ = rebound_velocity(db @ c, x[n:n+3])
+            params = np.r_[b @ c[:, :2], velocity, t]
             return controls, params, b, db, mapping, dt
 
         def residual(x, jac=False):
@@ -266,10 +300,15 @@ class IncomingProblem:
             dc[:, :n] = mapping
             dp = np.zeros((6, n_params))
             dp[:2, :n] = np.kron(b, np.eye(3))[:2] @ mapping
-            dp[2:5, n:n+3] = np.eye(3)
+            c = controls.reshape(6, 3)
+            _, dv, frame = rebound_velocity(db @ c, x[n:n+3])
+            dp[2:5, :n] = dv @ np.kron(db, np.eye(3)) @ mapping
+            dp[2:5, n:n+3] = frame
             if free_time:
                 dc[:, -1] = dt
                 dp[:2, -1] = db @ controls.reshape(6, 3)[:, :2]
+                dp[2:5, -1] = dv @ (self.frozen.acceleration_basis(p[5]) @ c
+                                    + db @ dt.reshape(6, 3))
                 dp[5, -1] = 1.
             j = np.vstack((self.objective(controls, True) @ dc, out.jacobian(p) @ dp))
             if free_time:
@@ -279,7 +318,7 @@ class IncomingProblem:
             return j
 
         x0 = np.r_[start.ravel()[self.free], velocity]
-        lower = np.r_[np.full(n, -np.inf), VELOCITY_MIN]
+        lower = np.r_[np.full(n, -np.inf), REBOUND_MIN]
         upper = np.r_[np.full(n, np.inf), VELOCITY_MAX]
         if free_time:
             x0, lower, upper = np.r_[x0, t0], np.r_[lower, low], np.r_[upper, high]
@@ -287,7 +326,8 @@ class IncomingProblem:
                                x_scale="jac", max_nfev=70)
         c, p, *_ = decode(result.x)
         fitted = Incoming(self.frozen.span, c.reshape(6, 3))
-        if not out.accepted(p, result) or not self.plausible(fitted, p[5]):
+        if (not out.accepted(p, result) or not self.plausible(fitted, p[5])
+                or not forward_rebound(fitted.at(p[5])[1], p[2:5])):
             return None
         delta = out.prediction(p)[2] - out.pixels
         incoming_pixels = self.objective(c, False)[:2*len(self.inputs["b"])]
