@@ -13,6 +13,7 @@ mod ray_spline;
 mod real_physics_data;
 mod spin_class;
 mod two_arc;
+mod two_arc_ode;
 mod two_arc_train;
 
 use anyhow::{Context, Result, ensure};
@@ -65,6 +66,11 @@ struct Arguments {
 enum Operation {
     /// Generate annotated two-arc phone tracks with the shared physics kernel.
     GenerateRealPhysics(real_physics_data::GenerateArgs),
+    /// Fit marked two-arc pixel tracks using CPU RK4 and Cross bounce constraints.
+    RefineTwoArcOde {
+        cases: PathBuf,
+        output: PathBuf,
+    },
     /// Compare the numerical 150 ms refiner with fixed Python reference cases.
     VerifyTwoArc {
         fixture: PathBuf,
@@ -1312,6 +1318,7 @@ fn main() -> Result<()> {
     let device = Device::cuda(args.gpu);
     match args.operation {
         Operation::GenerateRealPhysics(args) => real_physics_data::generate(args),
+        Operation::RefineTwoArcOde { cases, output } => two_arc_ode::run(&cases, &output),
         Operation::TrainTwoArc(args) => two_arc_train::train(args, &device),
         Operation::EvaluateTwoArc(args) => two_arc_train::evaluate(args, &device),
         Operation::VerifyTwoArc { fixture, output } => {

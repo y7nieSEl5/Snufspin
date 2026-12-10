@@ -55,7 +55,7 @@ fn unit(a: V) -> V {
     a.map(|x| x / length)
 }
 
-fn rebound_velocity(before: V, local: V) -> V {
+pub(crate) fn rebound_velocity(before: V, local: V) -> V {
     let forward = unit([before[0], before[1], 0.]);
     [
         local[0] * forward[0] - local[1] * forward[1],
@@ -82,7 +82,7 @@ fn plausible_rebound_speed(before: V, after: V) -> bool {
     forward_rebound(before, after) && magnitude(after) <= 1.10 * magnitude(before) + 2.
 }
 
-struct Camera64 {
+pub(crate) struct Camera64 {
     origin: V,
     rotation: [V; 3],
     focal: [f64; 2],
@@ -101,7 +101,7 @@ impl From<&Camera> for Camera64 {
 }
 
 impl Camera64 {
-    fn project(&self, xyz: V) -> ([f64; 2], f64) {
+    pub(crate) fn project(&self, xyz: V) -> ([f64; 2], f64) {
         let v = sub(xyz, self.origin);
         let z = dot(self.rotation[2], v);
         (
@@ -110,6 +110,10 @@ impl Camera64 {
             }),
             z,
         )
+    }
+
+    pub(crate) fn distance(&self, xyz: V) -> f64 {
+        magnitude(sub(xyz, self.origin))
     }
 
     fn ray(&self, pixel: [f64; 2]) -> V {
@@ -507,7 +511,7 @@ impl Outgoing<'_> {
     }
 }
 
-fn cholesky(mut a: Vec<Vec<f64>>, mut rhs: Vec<f64>) -> Option<Vec<f64>> {
+pub(crate) fn cholesky(mut a: Vec<Vec<f64>>, mut rhs: Vec<f64>) -> Option<Vec<f64>> {
     for i in 0..a.len() {
         for j in 0..i {
             let terms = (0..j).map(|k| a[i][k] * a[j][k]).sum::<f64>();
@@ -526,13 +530,13 @@ fn cholesky(mut a: Vec<Vec<f64>>, mut rhs: Vec<f64>) -> Option<Vec<f64>> {
     Some(rhs)
 }
 
-struct Minimum {
-    x: Vec<f64>,
-    cost: f64,
+pub(crate) struct Minimum {
+    pub(crate) x: Vec<f64>,
+    pub(crate) cost: f64,
 }
 
 /// Small diagonally scaled damped least squares, with projected box bounds.
-fn minimize(
+pub(crate) fn minimize(
     mut x: Vec<f64>,
     limits: &[(f64, f64)],
     residual: impl Fn(&[f64], &mut Vec<f64>),

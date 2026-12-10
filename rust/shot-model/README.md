@@ -54,6 +54,25 @@ Camera heights span 1.2–4.8 m. Views are evenly split between behind-baseline 
 
 Each split produces `*-observations.jsonl` and `*-reference.jsonl`, joined one-to-one by `id`. Observations hold cadence, camera type and a `ShotInput` with timestamped detections. Paired examples have a bounce mark at the midpoint of the bracketing detections. For experiments that predict the phase, merge the two detection arrays in timestamp order and omit the mark from model inputs. References hold the launch profile, original AD shot ID, surface parameters, exact impact time and one-sided states, both metric paths, and clean flags aligned to each detection array. Truth trajectories include their exact endpoints as well as video exposure times. The reference retains the simulated rebound even when the observation is truncated to one arc. `report.json` records profile counts, AD coverage and runtime once all output files have been flushed.
 
+## Two-arc RK4 refiner
+
+The CPU refiner takes marked pixel tracks and a metric seed. It fits continuous contact time between the adjoining inliers, a shared court-plane contact, two one-sided velocities, and two signed spin components. It integrates the incoming arc backward and the rebound forward with the shared physics kernel. The robust reprojection fit uses confidence weights and a 2.5 px noise scale, an optional incoming range prior, and soft priors for rebound heading, Cross forward speed, and normal restitution. The rebound velocity bounds scale with the fitted incoming velocity. The caller ends its track at the next hit or bounce. The fitter stops at a gap or the elapsed-time window, which defaults to 600 ms and can be set between 300 and 600 ms.
+
+~~~sh
+snufspin-shot refine-two-arc-ode CASES.json FITS.json
+python -m benchmarks.trajectory.two_arc.ode_benchmark \
+  DATASET rust/shot-model/target/release/snufspin-shot RESULTS \
+  --per-profile 80 --stereo-marks benchmarks/trajectory/two_arc
+~~~
+
+The benchmark writes runnable `cases.json` fixtures. Each view carries a camera and ordered `incoming` and `outgoing` detections with confidence in `[0, 1]`. The seed uses seconds, meters, world velocities in m/s, and signed topspin and sidespin in rad/s. Optional `depth_m` is the range from the first camera at the midpoint of its selected incoming observations. The output can give a fallback reason when an arc lacks support. Accepted fits include sampled positions and velocities and an approximate covariance in physical parameter order `[t_b, x_b, y_b, v_in_xyz, v_out_forward_left_up, top, side]`.
+
+The spin report uses the marginal topspin uncertainty recomputed without the range and zero-centered spin priors. Below 40 rad/s it reports RPM and class. From 40 to below 100 rad/s it reports class. At 100 rad/s or above, with singular covariance, or on one-arc fallback, it abstains. The benchmark evaluates clean oracle seeds, perturbed metric seeds, and retained WASB-style outliers. On CalTennis it fits the primary camera alone and uses the time-aligned secondary marks to score matched stereo points. The CalTennis marks provide metric trajectory checks and lack independent spin labels.
+
+In the seed-731 sc4 benchmark, the refiner accepted 518/560 oracle-seed and 512/560 noisy-seed cases. On accepted noisy-seed cases, median landing error fell from 1.01 m to 0.056 m. Median incoming and outgoing impact-velocity errors were 0.41 and 0.36 m/s. On 511 matched fits, increasing the window from 300 to 600 ms reduced median landing error from 6.7 to 5.6 cm and outgoing impact-velocity error from 0.42 to 0.36 m/s. All 112 one-arc cases abstained. Of 367 noisy-seed fits that reported RPM, median absolute error was 82 RPM overall and 354 RPM for competitive kick serves.
+
+The three March 9 single-view fits had incoming path RMSEs of 0.31, 0.46, and 0.07 m against 26 matched stereo points. Two shots had outgoing stereo support, with path RMSEs of 0.47 m on five pairs and 0.14 m on three pairs. The results use hand-marked detections and the reviewed stereo clock offset. [CalTennis outgoing marks](../../benchmarks/trajectory/two_arc/mar9-outgoing-marks.json)
+
 ## Marked two-arc inference
 
 Use a ray-spline checkpoint with `infer`. Supply an optional `bounce` object with `time_s`, `sigma_s`, and optional `half_interval_s`. A zero uncertainty fixes the time. `detections` and `duration_s` still describe the incoming track. `outgoing_detections` contains measured pixels with timestamps on the same shot clock. The WASB adapter accepts a reviewed `--bounce-frame` and optionally `--bounce-sigma-ms`.
