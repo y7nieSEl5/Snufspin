@@ -105,7 +105,9 @@ def evaluate(item, config, clocks):
                 if condition == "wrong_track" and not view["wrong_frames"]:
                     continue
                 observed, selected = select(observations, mark["time_s"], window, width)
-                assert len(observed) == row["windows"][clock][window]
+                # Older frozen exports predate the explicit 300/450/600 ms arms.
+                if window in row["windows"][clock]:
+                    assert len(observed) == row["windows"][clock][window]
                 corrupted = set(view["wrong_frames"]).intersection(d["frame"] for d in observed)
                 if condition == "wrong_track" and not corrupted:
                     continue

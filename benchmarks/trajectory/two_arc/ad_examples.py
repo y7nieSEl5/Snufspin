@@ -18,7 +18,8 @@ sys.path.insert(0, str(BOUNCE_PLANE))
 from refinement import Curve, RADIUS
 from score import DT, frame_times, visible_event
 
-WINDOWS = {"50": .050, "100": .100, "150": .150, "full": np.inf}
+WINDOWS = {"50": .050, "100": .100, "150": .150, "300": .300,
+           "450": .450, "600": .600, "full": np.inf}
 G = np.array([0., 0., -9.80665])
 
 

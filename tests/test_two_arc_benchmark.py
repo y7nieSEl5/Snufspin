@@ -6,7 +6,7 @@ from scipy.optimize import approx_fprime, least_squares
 
 from benchmarks.trajectory.two_arc.fit import (
     BASIS, RADIUS, IncomingProblem, ReboundProblem, forward_rebound, integrate,
-    rebound_heading_prior, rebound_velocity,
+    BouncePolicy, local_rebound, rebound_heading_prior, rebound_velocity, select,
 )
 
 
@@ -105,6 +105,33 @@ class ReboundBenchmarkTests(unittest.TestCase):
 
         with patch("benchmarks.trajectory.two_arc.fit.least_squares", side_effect=checked_solve):
             self.assertIsNotNone(problem.shared(outgoing, contact[:2]))
+            self.assertIsNotNone(problem.shared(outgoing, contact[:2], BouncePolicy(1., 8., True)))
+
+    def test_relative_velocity_bounds_follow_current_incoming_velocity(self):
+        parameters = np.array([.8, .3, .65])
+        for before in (np.array([20., 3., -6.]), np.array([-20., -3., -6.])):
+            local, jac, parameter_jac = local_rebound(before, parameters, True)
+            np.testing.assert_allclose(jac, approx_fprime(
+                before, lambda v: local_rebound(v, parameters, True)[0], 1e-6), atol=1e-6)
+            np.testing.assert_allclose(parameter_jac, approx_fprime(
+                parameters, lambda v: local_rebound(before, v, True)[0], 1e-6), atol=1e-6)
+            h = np.linalg.norm(before[:2])
+            self.assertAlmostEqual(local[0], .8*h)
+            self.assertAlmostEqual(local[1], .3*(.35*h+1.5))
+            self.assertAlmostEqual(local[2], .65*6.)
+
+    def test_long_windows_extend_but_stop_at_event_or_track_break(self):
+        observations = [dict(frame=i, time_s=i/60., pixel=[500.+8*i, 300.+.06*i*i],
+                             provenance="measured", confidence=None) for i in range(1, 40)]
+        for window in ("150", "300", "450", "600"):
+            _, chosen = select(observations, 0., window, 1920)
+            self.assertGreater(len(chosen), 0)
+            self.assertAlmostEqual(chosen[-1]["time_s"], int(window)/1000.)
+        _, chosen = select(observations, 0., "600", 1920, stop_time=.36)
+        self.assertLess(chosen[-1]["time_s"], .36)
+        broken = [d for d in observations if d["frame"] not in range(15, 24)]
+        _, chosen = select(broken, 0., "600", 1920)
+        self.assertLess(chosen[-1]["frame"], 15)
 
     def test_heading_prior_prefers_alignment_without_fixing_speed(self):
         for speed in (5., 20., 50.):

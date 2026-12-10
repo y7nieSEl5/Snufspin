@@ -19,9 +19,33 @@ REBOUND_HEADING_SD = np.deg2rad(20.)  # Engineering prior; not a measured surfac
 REBOUND_HEADING_WEIGHT = .001
 
 
-def rebound_heading_prior(local):
+@dataclass(frozen=True)
+class BouncePolicy:
+    """Experimental coupling settings; defaults preserve the deployed refiner."""
+    heading_weight: float = REBOUND_HEADING_WEIGHT
+    heading_sd_deg: float = 20.
+    relative_speed_bounds: bool = False
+
+
+def local_rebound(before, parameters, relative):
+    """Local velocity and its derivatives; optional ratios track the fitted incoming velocity."""
+    if not relative:
+        return parameters, np.zeros((3, 3)), np.eye(3)
+    h = max(np.linalg.norm(before[:2]), 1e-6)
+    z = max(abs(before[2]), 1e-6)
+    scale = np.array([h, .35*h + 1.5, z])
+    ds = np.zeros((3, 3))
+    if np.linalg.norm(before[:2]) > 1e-6:
+        ds[:2, :2] = np.outer([1., .35], before[:2]/h)
+    if abs(before[2]) > 1e-6:
+        ds[2, 2] = np.sign(before[2])
+    return parameters * scale, parameters[:, None] * ds, np.diag(scale)
+
+
+def rebound_heading_prior(local, policy=None):
     forward, lateral = local[0] + .001, local[1]
-    scale = np.sqrt(REBOUND_HEADING_WEIGHT) / REBOUND_HEADING_SD
+    scale = (np.sqrt(REBOUND_HEADING_WEIGHT) / REBOUND_HEADING_SD if policy is None else
+             np.sqrt(policy.heading_weight) / np.deg2rad(policy.heading_sd_deg))
     residual = scale * np.arctan2(lateral, forward)
     derivative = scale * np.array([-lateral, forward, 0.]) / (forward**2 + lateral**2)
     return residual, derivative
@@ -93,9 +117,11 @@ class Fit:
     status: str = "accepted"
 
 
-def select(detections, marked, window, width):
+def select(detections, marked, window, width, *, stop_time=None):
+    """Select within one flight; stop_time is an optional observed next-hit/bounce boundary."""
     observed = [d for d in detections if d["provenance"] in {"manual", "measured"}
-                and 1e-8 < d["time_s"] - marked <= WINDOWS[window] + 1e-8]
+                and 1e-8 < d["time_s"] - marked <= WINDOWS[window] + 1e-8
+                and (stop_time is None or d["time_s"] < stop_time)]
     if not observed:
         return observed, []
     elapsed = np.array([d["time_s"] - marked for d in observed])
@@ -106,7 +132,7 @@ def select(detections, marked, window, width):
     chosen = coherent_run(frames[:limit], elapsed[:limit], pixels[:limit], width,
                           min_points=3 if short else 4, min_span_s=.025 if short else .045,
                           latest_start_s=.025 if short else .075)
-    if window == "full" and len(chosen):
+    if WINDOWS[window] > .150 and len(chosen):
         # Extend the short linear gate in local overlapping runs, allowing the
         # long track to curve. Two shared detections must connect each run.
         while chosen[-1] < len(frames)-1:
@@ -277,7 +303,7 @@ class IncomingProblem:
         q = np.vstack((self.inputs["b"] @ incoming.controls, p)) - self.inputs["center"]
         return v[2] < 0 and np.linalg.norm(v) < 85. and np.all(q @ self.inputs["rot"][2] > .05)
 
-    def shared(self, out, seed_xy):
+    def shared(self, out, seed_xy, policy=None):
         low = max(self.marked - self.half_interval, self.last_detection)
         high = min(self.marked + self.half_interval, out.t[0])
         if self.half_interval and high < low:
@@ -290,40 +316,48 @@ class IncomingProblem:
         n = int(self.free.sum())
         before = self.frozen.basis(t0)[1] @ start
         velocity = rebound_frame(before).T @ out.velocity_seed(seed_xy, t0)
-        velocity = np.clip(velocity, REBOUND_MIN + .001, VELOCITY_MAX - .001)
+        relative = policy is not None and policy.relative_speed_bounds
+        vlow, vhigh = (np.array([.25, -1., .40]), np.array([1.05, 1., .95])) if relative else (REBOUND_MIN, VELOCITY_MAX)
+        if relative:
+            velocity /= local_rebound(before, np.ones(3), True)[0]
+        velocity = np.clip(velocity, vlow + .001, vhigh - .001)
 
         def decode(x):
             t = x[-1] if free_time else t0
             controls, b, db, mapping, dt = self.incoming_controls(t, x[:n])
             c = controls.reshape(6, 3)
-            velocity, _, _ = rebound_velocity(db @ c, x[n:n+3])
+            local, _, _ = local_rebound(db @ c, x[n:n+3], relative)
+            velocity, _, _ = rebound_velocity(db @ c, local)
             params = np.r_[b @ c[:, :2], velocity, t]
             return controls, params, b, db, mapping, dt
 
         def residual(x, jac=False):
             controls, p, b, db, mapping, dt = decode(x)
+            c = controls.reshape(6, 3)
+            local, dl_before, dl_parameters = local_rebound(db @ c, x[n:n+3], relative)
             if not jac:
                 timing = [(p[5] - self.marked) / self.sigma] if free_time else []
                 return np.r_[self.objective(controls, False), out.residual(p),
-                             rebound_heading_prior(x[n:n+3])[0], timing]
+                             rebound_heading_prior(local, policy)[0], timing]
             n_params = len(x)
             dc = np.zeros((18, n_params))
             dc[:, :n] = mapping
             dp = np.zeros((6, n_params))
             dp[:2, :n] = np.kron(b, np.eye(3))[:2] @ mapping
-            c = controls.reshape(6, 3)
-            _, dv, frame = rebound_velocity(db @ c, x[n:n+3])
-            dp[2:5, :n] = dv @ np.kron(db, np.eye(3)) @ mapping
-            dp[2:5, n:n+3] = frame
             if free_time:
                 dc[:, -1] = dt
                 dp[:2, -1] = db @ controls.reshape(6, 3)[:, :2]
-                dp[2:5, -1] = dv @ (self.frozen.acceleration_basis(p[5]) @ c
-                                    + db @ dt.reshape(6, 3))
                 dp[5, -1] = 1.
+            d_before = np.kron(db, np.eye(3)) @ dc
+            if free_time:
+                d_before[:, -1] += self.frozen.acceleration_basis(p[5]) @ c
+            d_local = dl_before @ d_before
+            d_local[:, n:n+3] += dl_parameters
+            _, dv, frame = rebound_velocity(db @ c, local)
+            dp[2:5] = dv @ d_before + frame @ d_local
             j = np.vstack((self.objective(controls, True) @ dc, out.jacobian(p) @ dp))
             heading = np.zeros((1, n_params))
-            heading[0, n:n+3] = rebound_heading_prior(x[n:n+3])[1]
+            heading[0] = rebound_heading_prior(local, policy)[1] @ d_local
             j = np.vstack((j, heading))
             if free_time:
                 timing = np.zeros((1, n_params))
@@ -332,8 +366,8 @@ class IncomingProblem:
             return j
 
         x0 = np.r_[start.ravel()[self.free], velocity]
-        lower = np.r_[np.full(n, -np.inf), REBOUND_MIN]
-        upper = np.r_[np.full(n, np.inf), VELOCITY_MAX]
+        lower = np.r_[np.full(n, -np.inf), vlow]
+        upper = np.r_[np.full(n, np.inf), vhigh]
         if free_time:
             x0, lower, upper = np.r_[x0, t0], np.r_[lower, low], np.r_[upper, high]
         result = least_squares(residual, x0, jac=lambda x: residual(x, True), bounds=(lower, upper),
@@ -351,7 +385,7 @@ class IncomingProblem:
         return Fit(fitted, p[5], Rebound(p[5], p[:2], p[2:5], self.drag)), float(result.cost), errors, boundary
 
 
-def fit_tracks(row, problem, hard, selected):
+def fit_tracks(row, problem, hard, selected, policy=None):
     """Fit all three arms. No 3D reference is accepted at this entry point."""
     time = problem.marked
     frozen = problem.frozen_fit
@@ -363,9 +397,9 @@ def fit_tracks(row, problem, hard, selected):
     external_xy = out.xy_seed(time)
     locked = out.fit(baseline_xy, time, movable_xy=False)
     independent = out.fit(external_xy if external_xy is not None else baseline_xy, time, movable_xy=True)
-    starts = {"incoming": problem.shared(out, baseline_xy)}
+    starts = {"incoming": problem.shared(out, baseline_xy, policy)}
     if external_xy is not None:
-        starts["outgoing"] = problem.shared(out, np.clip(external_xy, XY_MIN, XY_MAX))
+        starts["outgoing"] = problem.shared(out, np.clip(external_xy, XY_MIN, XY_MAX), policy)
     valid = {name: result for name, result in starts.items() if result is not None}
     shared, diagnostics = Fit(frozen.incoming, time, status="unresolved"), {
         "starts": {name: None if result is None else dict(xy_m=result[0].rebound.xy.tolist(),
