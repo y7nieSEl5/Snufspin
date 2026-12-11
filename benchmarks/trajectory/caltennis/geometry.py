@@ -5,7 +5,7 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
-from snufspin.court import LANDMARKS, LENGTH, LINES
+from snufspin.court import DOUBLES_WIDTH, LANDMARKS, LENGTH, LINES
 from snufspin.court_paint import _ridge_strength, _sample_segment
 
 SEGMENTS = np.array([[LANDMARKS[key] for key in ends] for ends in LINES.values()])
@@ -232,12 +232,20 @@ def observe_crossing(gray, camera, key, *, segments=SEGMENTS, arms=None):
     return intersection(measured)
 
 
+def half_turn_camera(camera):
+    """Rotate world coordinates around the center of the court. Pixels stay fixed."""
+    signs = np.array([-1., -1., 1.])
+    return dict(camera, position_m=np.array([LENGTH, DOUBLES_WIDTH, 0.]) + signs * camera["position_m"],
+                world_to_camera=signs * camera["world_to_camera"])
+
+
 def sideline_calibration(images, raw, name):
     """Net-side cameras face a single baseline. Reserve the service T for stereo QA."""
     gray = np.median(list(images.values()), axis=0).astype(np.uint8)
     seed = nominal_camera(raw, gray)
-    if seed["world_to_camera"][2, 0] >= 0:
-        raise ValueError("expected a sideline pair facing baseline A")
+    turned = seed["world_to_camera"][2, 0] > 0
+    if turned:
+        seed = half_turn_camera(seed)
     # The opposite half is behind these cameras. Exclude those two lines and
     # shorten the longitudinal ridges at the net before perspective projection.
     key = "service_a_center"
@@ -247,16 +255,25 @@ def sideline_calibration(images, raw, name):
     if (error > 2 or crossing is None or
             np.linalg.norm(crossing - project(camera, np.array(LANDMARKS[key]))) > 10):
         raise ValueError(f"failed service T check for {name}")
-    side = "doubles_high" if camera["position_m"][1] > 5.485 else "doubles_low"
+    near = "high" if camera["position_m"][1] > DOUBLES_WIDTH / 2 else "low"
+    # A tight crop can exclude the doubles corner. Select the visible baseline
+    # intersection by geometry, before testing it against the paint.
+    outer = np.array(LANDMARKS[f"baseline_a_doubles_{near}"])
+    x, y = project(camera, outer)
+    visible = 0 <= x < gray.shape[1] and 0 <= y < gray.shape[0]
+    side = f"doubles_{near}" if visible else f"singles_{near}"
     corner = f"baseline_a_{side}"
     xyz = np.array(LANDMARKS[corner])
     checks = {}
     for t, frame in images.items():
         point = observe_crossing(frame, camera, corner, segments=HALF_SEGMENTS, arms=("baseline_a", side))
         if point is None or np.linalg.norm(point - project(camera, xyz)) > 8:
-            raise ValueError(f"failed doubles corner check for {name} at {t}")
+            raise ValueError(f"failed baseline crossing check for {name} at {t}")
         checks[t] = dict(nominal_px=np.linalg.norm(point - project(seed, xyz)),
-                         fitted_px=np.linalg.norm(point - project(camera, xyz)))
+                         fitted_px=np.linalg.norm(point - project(camera, xyz)),
+                         baseline_line="doubles" if visible else "singles")
+    if turned:
+        camera = half_turn_camera(camera)
     return camera, error, crossing, checks
 
 

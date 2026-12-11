@@ -7,12 +7,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .geometry import HALF_SEGMENTS, HIDDEN_LINES, LINES, SEGMENTS, project
+from .geometry import HALF_SEGMENTS, HIDDEN_LINES, LINES, SEGMENTS, half_turn_camera, project
 from .sessions import ALL_SESSIONS, SIDELINE
 
 
 def overlay(image, camera, sideline=False):
     output = image.copy()
+    if sideline and camera["world_to_camera"][2][0] > 0:
+        camera = half_turn_camera(camera)
     segments = HALF_SEGMENTS if sideline else SEGMENTS
     for name, (start, end) in zip(LINES, project(camera, segments)):
         if sideline and name in HIDDEN_LINES:

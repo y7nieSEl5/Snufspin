@@ -21,6 +21,8 @@ SIDELINE = {
     "23": ("01_23", "02", "01"),
     "03": ("03_03", "03", "01"),
     "26": ("02_26", "02", "03"),
+    "24": ("02_24", "01", "03"),
+    "25": ("02_25", "02", "04"),
 }
 HOLDOUT = {
     "23": ("holdout", 30, tuple(range(300, 2200, 100))),
@@ -28,7 +30,12 @@ HOLDOUT = {
     "26": ("holdout", -850, (900, 1000, 1100, 1350, 1450, 1600, 1700, 1850, 1950, 2100,
                              2200, 2350, 2450, 2600, 2700, 3000, 3100, 3350)),
 }
-ALL_SESSIONS = SESSIONS | HOLDOUT
+# Separate recordings reserved before looking at any v5 predictions.
+BLIND = {
+    "24": ("blind", -94, (135, *range(240, 2641, 160), 2740)),
+    "25": ("blind", -156, tuple(range(3440, 5721, 95))),
+}
+ALL_SESSIONS = SESSIONS | HOLDOUT | BLIND
 
 # Frozen paint survey before adding more rally windows from the same mounts.
 SURVEY = {
@@ -37,6 +44,13 @@ SURVEY = {
     "06": (620, 1020, 1550),
     "22": (185, 350, 580, 970, 1720),
 }
+
+
+def select_sessions(parser):
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--holdout", dest="sessions", action="store_const", const=HOLDOUT)
+    subset.add_argument("--blind", dest="sessions", action="store_const", const=BLIND)
+    parser.set_defaults(sessions=SESSIONS)
 
 
 def video(root, day, side):
@@ -83,6 +97,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--holdout", action="store_true")
+    select_sessions(parser)
     args = parser.parse_args()
-    survey(args.dataset, args.output, HOLDOUT if args.holdout else SESSIONS)
+    survey(args.dataset, args.output, args.sessions)

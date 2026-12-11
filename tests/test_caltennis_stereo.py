@@ -9,12 +9,12 @@ from benchmarks.trajectory.caltennis.alignment import (
 )
 from benchmarks.trajectory.caltennis.geometry import (
     HALF_SEGMENTS, HIDDEN_LINES, LINES, SEGMENTS, calibration, check_frames, near_corner,
-    project, sideline_calibration, triangulate,
+    half_turn_camera, project, sideline_calibration, triangulate,
 )
 from benchmarks.trajectory.caltennis.reference import segments
 from benchmarks.trajectory.caltennis.prepare import truncated_pair
 from benchmarks.trajectory.caltennis.score import score_view, summarize
-from benchmarks.trajectory.caltennis.sessions import HOLDOUT, SESSIONS, SIDELINE, SURVEY
+from benchmarks.trajectory.caltennis.sessions import BLIND, HOLDOUT, SESSIONS, SIDELINE, SURVEY
 
 
 def camera(y):
@@ -66,8 +66,13 @@ class StereoTests(unittest.TestCase):
         self.assertAlmostEqual(score_view(ref, obs, pred, None)["incoming_depth_bias_m"], 1.)
 
     def test_half_court_survey_reserves_service_t(self):
+        for y, line in ((0.66, "doubles"), (0.88, "singles")):
+            with self.subTest(line=line):
+                self.check_half_court_survey(y, line)
+
+    def check_half_court_survey(self, y, line):
         center = np.array([11., -3.4, 1.68])
-        forward = np.array([-0.75, 0.66, -0.02])
+        forward = np.array([-0.75, y, -0.02])
         forward /= np.linalg.norm(forward)
         right = np.cross(forward, [0., 0., 1.])
         right /= np.linalg.norm(right)
@@ -81,8 +86,15 @@ class StereoTests(unittest.TestCase):
         raw = dict(C=center, R_w2c=rotation, K=[[1650.]])
         _, error, point, checks = sideline_calibration({0: gray}, raw, "test")
         self.assertLess(error, 1.)
+        self.assertEqual(checks[0]["baseline_line"], line)
         self.assertLess(checks[0]["fitted_px"], 3.)
         self.assertLess(np.linalg.norm(point - project(c, np.array([5.485, 5.485, 0.]))), 3.)
+        flipped = half_turn_camera(c)
+        back = dict(raw, C=flipped["position_m"], R_w2c=flipped["world_to_camera"])
+        fitted, _, other_point, _ = sideline_calibration({0: gray}, back, "test")
+        np.testing.assert_allclose(point, other_point, atol=0.01)
+        self.assertGreater(fitted["world_to_camera"][2, 0], 0.)
+        self.assertLess(np.linalg.norm(other_point - project(fitted, np.array([18.285, 5.485, 0.]))), 3.)
         gray[round(point[1])-115:round(point[1])+115, round(point[0])-115:round(point[0])+115] = 95
         with self.assertRaises(ValueError):
             sideline_calibration({0: gray}, raw, "test")
@@ -164,9 +176,10 @@ class StereoTests(unittest.TestCase):
 
     def test_frozen_survey_and_disjoint_windows(self):
         self.assertFalse(HOLDOUT.keys() & SESSIONS.keys())
-        self.assertEqual(SIDELINE.keys(), HOLDOUT.keys())
-        for split, offset, windows in HOLDOUT.values():
-            self.assertEqual(split, "holdout")
+        self.assertFalse(BLIND.keys() & (HOLDOUT.keys() | SESSIONS.keys()))
+        self.assertEqual(SIDELINE.keys(), HOLDOUT.keys() | BLIND.keys())
+        for day, (split, offset, windows) in (HOLDOUT | BLIND).items():
+            self.assertEqual(split, "blind" if day in BLIND else "holdout")
             self.assertGreaterEqual(min(windows) + offset, 0)
             self.assertTrue(np.all(np.diff(windows) >= 90))
         self.assertEqual(SESSIONS["09"][0], "validation")

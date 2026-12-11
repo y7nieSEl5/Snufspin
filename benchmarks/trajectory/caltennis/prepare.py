@@ -12,7 +12,7 @@ from .alignment import lock_clock, retime, source_clock
 from .geometry import (background_features, calibration, camera_shift, check_frames,
                        sideline_calibration, triangulate)
 from .reference import airborne, matched, segments
-from .sessions import ALL_SESSIONS, SIDELINE, SURVEY
+from .sessions import ALL_SESSIONS, SIDELINE, SURVEY, select_sessions
 from ..two_arc.ode_benchmark import measured
 
 
@@ -77,7 +77,7 @@ def export_shot(day, start, tracks, cameras, params, pre, post):
     origin = pre[0, 0] - 0.009
     points = np.vstack((pre, post))
     end = points[-1, 0] + 0.009
-    month = {"23": "jan", "26": "feb", "27": "feb"}.get(day, "mar")
+    month = {"23": "jan", "24": "feb", "25": "feb", "26": "feb", "27": "feb"}.get(day, "mar")
     key = f"{month}{day}-{round(1000 * origin)}"
     timeline = [dict(frame=i, time_s=t - origin) for i, t in enumerate(points[:, 0])]
     inputs, views = [], []
@@ -170,15 +170,15 @@ def main():
     parser.add_argument("survey", type=Path)
     parser.add_argument("tracks", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--holdout", action="store_true")
+    select_sessions(parser)
     args = parser.parse_args()
     cv2.setNumThreads(1)
     args.output.mkdir()
     audits = {}
     splits = {}
-    for split in (("holdout",) if args.holdout else ("validation", "test")):
+    for split in dict.fromkeys(partition for partition, _, _ in args.sessions.values()):
         shots = []
-        for day, (partition, _, _) in ALL_SESSIONS.items():
+        for day, (partition, _, _) in args.sessions.items():
             if partition != split:
                 continue
             entries, audit = prepare_session(day, args.survey, args.tracks)
@@ -196,7 +196,7 @@ def main():
             "".join(dumps(row) + "\n" for inputs, _, _ in shots for row in inputs))
         (args.output / f"{split}-joint.json").write_text(
             dumps([joint for _, _, joint in shots if joint is not None]))
-        if split == "holdout":
+        if split in ("holdout", "blind"):
             partial = [pair for inputs, ref, _ in shots if "bounce_s" in ref
                        if (pair := truncated_pair(inputs, ref)) is not None]
             (args.output / "truncated-reference.json").write_text(

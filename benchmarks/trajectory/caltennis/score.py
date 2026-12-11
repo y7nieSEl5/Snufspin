@@ -138,9 +138,19 @@ def score(root, split):
                               for day in sorted({r["day"] for r in rows})},
                   by_view={side: summarize([r for r in rows if r["id"].endswith(side)]) for side in "WE"})
     for subset in (("truncated",) if split == "truncated" else ("bounce", "airborne")):
-        report[subset] = summarize([r for r in rows if r["subset"] == subset])
+        selected = [r for r in rows if r["subset"] == subset]
+        report[subset] = summarize(selected)
+        # When ODE coverage crosses 50%, the overall median may switch between
+        # two very different error distributions. Keep both visible.
+        report[subset]["by_method"] = {
+            method: summarize([r for r in selected if r["method"] == method])
+            for method in sorted({r["method"] for r in selected})
+        }
+        report[subset]["by_view"] = {
+            side: summarize([r for r in selected if r["id"].endswith(side)]) for side in "WE"
+        }
         report[subset + "_1750_1820"] = summarize(
-            [r for r in rows if r["subset"] == subset and 1750 <= r["focal_px"] <= 1820])
+            [r for r in selected if 1750 <= r["focal_px"] <= 1820])
     (root / f"{split}-summary.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     (root / f"{split}-rows.json").write_text(json.dumps(rows, allow_nan=False) + "\n")
     return report
@@ -149,6 +159,6 @@ def score(root, split):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("split", choices=("validation", "test", "holdout", "truncated"))
+    parser.add_argument("split", choices=("validation", "test", "holdout", "blind", "truncated"))
     args = parser.parse_args()
     print(json.dumps(score(args.root, args.split)["all_views"], indent=2))
