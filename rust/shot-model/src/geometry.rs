@@ -75,7 +75,10 @@ impl Camera {
     }
 
     pub fn opposite_end(&self) -> bool {
-        self.position_m[0] < COURT_LENGTH / 2.0
+        // Canonical rays look toward decreasing X. A sideline tripod can
+        // cross the net plane without changing which baseline it faces.
+        let [x, y, _] = self.world_to_camera[2];
+        x > 0. || (x == 0. && y > 0.)
     }
 
     pub fn half_turn(&self) -> Self {
@@ -239,6 +242,23 @@ fn calibrated_pair(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn net_plane_does_not_flip_half_court_views() {
+        for x in [
+            COURT_LENGTH / 2. - 0.01,
+            COURT_LENGTH / 2.,
+            COURT_LENGTH / 2. + 0.01,
+        ] {
+            for y in [-3.4, 14.] {
+                for target in [4., 20., x] {
+                    let c = look_at([x, y, 1.7], [target, 5.5, 1.], 1750.);
+                    assert_eq!(c.opposite_end(), target > x || (target == x && y < 0.));
+                    assert_ne!(c.opposite_end(), c.half_turn().opposite_end());
+                }
+            }
+        }
+    }
 
     #[test]
     fn opposite_court_labels_preserve_pixels_and_rotate_rays() {
