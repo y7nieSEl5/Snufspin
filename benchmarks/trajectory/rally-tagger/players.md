@@ -4,7 +4,7 @@ The [player commands](../../../README.md#track-and-review-players) use the same 
 
 ## Coverage
 
-Each count is the number of frames with at least one visible slot on that half. Frame counts include pauses. The two-slot Mar 9 row reuses the detections with the doubles capacity.
+The following counts come from the original tracking run. Each count is the number of frames with at least one visible slot on that half. Frame counts include pauses. The two-slot Mar 9 row reuses the detections with the doubles capacity.
 
 | Clip | Slots per half | Camera end | Near | Far | Measured ball tokens |
 | --- | ---: | --- | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ There are no reviewed player coordinates or identity labels here. These counts m
 
 ## Interpreting positions
 
-The tracker projects the midpoint of both ankles when both score at least 0.5 and have usable pixels. A full camera lets it intersect the ray at an assumed ankle height of 9 cm, then take the XY of the point vertically below it on the court. A plane-only mapping uses the ground directly. The correction reduces the geometric bias of treating ankles as shoes at low viewing angles. Jumps, raised feet, lens errors and low camera angles still amplify depth error. Weak or cropped ankles use the box bottom. A box within 1% of the short image dimension of an edge (minimum 2 px) is flagged as clipped.
+The tracker projects the midpoint of both ankles when both score at least 0.5 and have usable pixels. A full camera lets it intersect the ray at an assumed ankle height of 9 cm, then take the XY of the point vertically below it on the court. A plane-only mapping uses the ground directly. The correction reduces the geometric bias of treating ankles as shoes at low viewing angles. Jumps, raised feet, lens errors and low camera angles still amplify depth error. For a bottom-cut box and two hips with confidence of at least 0.5, the tracker intersects the hip midpoint ray at 0.95 m and reports the court point below it as `hips`. Other weak or cropped ankles use the box bottom. Hips and box estimates are excluded from zone and speed summaries. A box within 1% of the short image dimension of an edge (minimum 2 px) is flagged as clipped.
 
 The envelope extends 5 m behind the baselines and 1.5 m beyond the doubles sidelines. This allows players to return deep and wide shots. A bystander inside that area may still be selected. Assignment uses motion, relative box height, confidence and an internal torso color sample. A missed detection produces an empty observation. No positions or joints are filled across a gap.
 
@@ -27,7 +27,7 @@ Only unclipped ankle observations contribute to the three court zones or foot sp
 
 ## Full-body scale and the rally token
 
-Wrist and box proximity use exp(-2d/h) with d in source pixels. Unclipped players use box height h. For clipped players with reliable ankle depth, project a 1.75 m vertical segment through the calibrated camera at the player's XY. For an unreliable foot estimate, prefer three times the distance between the shoulder and hip midpoints when all four joint confidences reach 0.5. A plane-only mapping also uses that torso estimate. If the torso is unavailable, use the projected height when possible. The visible box height is a lower bound and the last fallback. A projected height based on the box bottom still has uncertain depth.
+Wrist and box proximity use exp(-2d/h) with d in source pixels. Unclipped players use box height h. For clipped players with ankle or hip depth, project a 1.75 m vertical segment through the calibrated camera at the player's XY. For an unreliable foot estimate, prefer three times the distance between the shoulder and hip midpoints when all four joint confidences reach 0.5. A plane-only mapping also uses that torso estimate. If the torso is unavailable, use the projected height when possible. The visible box height is a lower bound and the last fallback. A projected height based on the box bottom still has uncertain depth.
 
 Wrist speed uses the average of the two endpoint scales, in body heights per second. It uses same-wrist differences at 35–100 ms spacing within ±80 ms of the token, split at weak joints or missing observations. Clipped poses and box-based foot estimates still have no normalized position or foot speed in the token.
 
@@ -58,3 +58,19 @@ To reproduce, place each clip's players.json and context.json under its clip nam
 python benchmarks/trajectory/rally-tagger/player_audit.py outputs/players
 python benchmarks/trajectory/rally-tagger/player_audit.py outputs/players --two-slots mar9
 ```
+
+## Six-clip tracking review
+
+The three pilot videos were replayed from the original detections. Auto selected 2+2 for Mar 4, 1+1 for Oct 2, and 1+2 for Mar 9. Oct 2 uses hip projection on 287 frames of the camera-side player. Compared with the original box-bottom estimates on those frames, the median absolute change in court depth was 0.30 m. All 287 were already detected before the fix. This measures the size of the correction without a surveyed ground reference.
+
+Three additional 24-second excerpts use dates and camera angles from [the split manifest](caltennis-split.jsonl). Pose ran on an A100. The clips were used for qualitative review only, and the test split was left untouched.
+
+| Clip | Manifest split | Start in source | Angle | Auto slots |
+| --- | --- | ---: | --- | --- |
+| Feb 27 | reserve | 900 s | Northwest corner | 1+1 |
+| Mar 6 | reserve | 740 s | Northeast corner | 2+2 |
+| Mar 18 | validation | 475 s | Southeast corner | 2+2 |
+
+Use the read-only player view to step through each clip. Keep an eye on whether slot colors stay with the same people as players cross or disappear. Check for boxes assigned to other people within the expanded court envelope and minimap moves without corresponding motion in the video.
+
+The viewer flags depth changes of 0.75 m or more within 100 ms and box-center changes of at least 0.6 player box heights within 250 ms. It shows up to eight separated timestamps per clip, prioritizing large changes. These are screening thresholds for review. They do not measure metric position accuracy or identity-swap rates. Start with Mar 18 at 7.875 s. F1’s hip barely moves in the image, but the detected box loses the lower legs and the switch from ankles to box bottom moves the court dot by 10.3 m in depth. This is a separate failure from clipping at the image bottom. Mar 6 at 10.360 s shows a 5.6 m depth jump in N1 from an ankle estimate that changes for one frame. The clip review does not yet establish how often bystanders take a slot or how often IDs swap.

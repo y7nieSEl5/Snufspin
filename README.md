@@ -55,22 +55,33 @@ python -m pip install -r requirements-players.txt
 curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11m-pose.pt \
   -o data/players/yolo11m-pose.pt
 python -m snufspin track-players input.mp4 --calibration input.camera.json \
-  --mode doubles --device cuda --batch-size 12 > outputs/players.json
+  --device cuda --batch-size 12 --cache outputs/players.json > /dev/null
 python -m snufspin review-players input.mp4 --calibration input.camera.json \
   --players outputs/players.json --review-dir outputs/player-review
 python -m snufspin player-context input.mp4 --calibration input.camera.json \
   --players outputs/players.json --ball-track outputs/ball-track.json > outputs/context.json
 ```
 
-Choose `--mode singles` for one slot per half or `--mode doubles` for two. The default device is CPU with batch size one. Use `--device mps` on supported Macs. The default inference size is 1920. Lowering `--image-size` can lose distant players. The loader verifies checkpoint SHA-256 `29b17eaf3a3117cbea906090dbedf9159f7c6a49db58ec8b99ed2dfde1cf6eb2` before loading.
+Auto mode keeps a second slot on each half independently when two tracks are visible together for at least 5% of the frames. Use `--near-slots 1 --far-slots 2` for an explicit 1+2 setup. Use `--mode singles` or `--mode doubles` for symmetric counts. The default device is CPU with batch size one. Use `--device mps` on supported Macs. The default inference size is 1920. Lowering `--image-size` can lose distant players. The loader verifies checkpoint SHA-256 `29b17eaf3a3117cbea906090dbedf9159f7c6a49db58ec8b99ed2dfde1cf6eb2` before loading. A matching `--cache` sidecar is read before model initialization. The cache checks the video and calibration hashes, frame metadata, tracker schema, slot settings and detector options.
 
 * **Track** stores a row for every presentation frame, the video and calibration file hashes, exact timestamps and detector settings. A full camera enables a second pass over the distant service line and baseline. Detections touching artificial crop edges are discarded before merging. A plane-only calibration uses the full image alone.
-* **Review** writes seven sampled JPEGs with skeletons, slot IDs and a minimap. Repeat `--frame INDEX` to select exact frames instead. Hollow markers indicate clipped or box-based estimates.
+* **Review** writes seven sampled JPEGs with skeletons, slot IDs and a minimap. Repeat `--frame INDEX` to select exact frames instead. Hollow markers indicate clipped poses or positions estimated from hips or the box.
 * **Context** reports court-zone time, position coverage and estimated median speed over the clip, including pauses. Omit `--ball-track` to compute only these summaries. With a ball track, each measured detection also gets per-slot wrist and box proximity, local wrist speed, foot speed, normalized court position and visibility. The export includes signed ray elevation when available and a 5% image-border flag. Missing evidence is null. Every measured ball token is retained.
 
 In `players.json`, `frames[i].near` and `frames[i].far` contain the numbered player slots. `near` uses calibrated x < 11.885 m. Check `camera_end` for which half is in the foreground. Each visible slot includes `x_m`, `y_m`, `position_source`, `edge_clipped`, `box_xyxy_px`, detector confidence and 17 [COCO keypoints](https://docs.ultralytics.com/tasks/pose/) as source-pixel `[x, y, confidence]` triples. Missing slots keep their IDs with `visible=false` and null observations. IDs describe short-term continuity within a court half. Occlusions, similar clothing and changes of ends can still break identity.
 
 The [pilot notes](benchmarks/trajectory/rally-tagger/players.md) explain the court envelope, position estimates, movement windows, measured coverage and limits of wrist evidence. With an undistorted pinhole camera and ball track, the context file also serves as one input row for the Rust rally tagger. Set `--rally-id` to choose its ID. [Schema 3](benchmarks/trajectory/rally-tagger/players.md#full-body-scale-and-the-rally-token) uses a fixed 55-feature token with nine pooled features per half. Older checkpoints continue to use 35 features.
+
+Shot analysis can pass verified player observations to its classifiers and reconstructors with `analyze --players outputs/players.json --calibration input.camera.json`.
+
+The rally reviewer also has a separate read-only player view with synchronized skeletons, a court minimap and frame stepping. Open it from the repo root:
+
+```sh
+PYTHONPATH=. python benchmarks/trajectory/rally-tagger/annotate.py \
+  --player-manifest outputs/player-review/manifest.json --port 8766 --open
+```
+
+The manifest maps clip IDs to objects with `title`, `video`, `calibration` and `players` paths. Paths may be relative to the manifest. For browser-incompatible sources, also specify `playback` and `playback_sha256` for a browser-encoded copy with the same pixel grid and frame timings. The viewer checks hashes and frame alignment on startup. See the [CalTennis tracking review](benchmarks/trajectory/rally-tagger/players.md#six-clip-tracking-review) for the manual checks.
 
 ## Import existing tennis-vision results
 

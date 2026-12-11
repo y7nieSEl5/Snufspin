@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Player tracking review · Snufspin</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/players.css">
+  <script defer src="/players.js"></script>
+</head>
+<body>
+<header class="tracking-header">
+  <div class="brand">Player tracking review</div>
+  <nav id="review-clips" aria-label="Review clips"></nav>
+</header>
+<main class="tracking">
+  <section class="playback">
+    <h1 id="clip-title">Loading review…</h1>
+    <p id="clip-detail" class="muted"></p>
+    <div class="tracking-stage">
+      <video playsinline preload="auto" aria-label="Tennis video"></video>
+      <canvas id="skeleton" aria-hidden="true"></canvas>
+    </div>
+    <div class="tracking-tools">
+      <button type="button" id="play" aria-label="Play or pause">Play</button>
+      <button type="button" id="prev" title="Back one frame (←)">← Frame</button>
+      <button type="button" id="next" title="Forward one frame (→)">Frame →</button>
+      <label><span class="sr-only">Playback speed</span><select id="rate">
+        <option value=".25">¼×</option><option value=".5">½×</option>
+        <option value="1" selected>1×</option>
+      </select></label>
+      <label><input type="checkbox" id="show-pose" checked> Skeletons</label>
+      <output id="time">0.000 s</output>
+    </div>
+    <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Scrub by frame">
+    <p class="muted">Space plays or pauses. Step with ← and →. Check whether colors stay with the same players, boxes pick up bystanders, or a dot jumps without matching movement.</p>
+    <p id="player-error" role="alert" hidden></p>
+  </section>
+  <aside class="tracking-side">
+    <h2>Court positions</h2>
+    <canvas id="court" width="252" height="395" role="img" aria-label="Player positions on a tennis court"></canvas>
+    <p class="muted">Camera end at the bottom. Hollow dots are clipped or estimated positions.</p>
+    <ul id="player-legend"></ul>
+    <h2>Frames to inspect</h2>
+    <p class="muted">Large frame-to-frame changes flagged for review. These may include normal movement or changes in the projected joint.</p>
+    <div id="flags"></div>
+  </aside>
+</main>
+</body>
+</html>

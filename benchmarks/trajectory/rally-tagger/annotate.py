@@ -261,14 +261,62 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(dict(error=f"Could not write labels: {exc}"), 500)
 
 
+class PlayerHandler(Handler):
+    """Keep tracker overlays separate from prediction-blind rally annotation."""
+
+    def do_GET(self):
+        if not self.local():
+            return self.send_error(403)
+        path = urlsplit(self.path).path
+        if path == "/api/clips":
+            return self.reply(self.server.metadata)
+        assets = {"/": "players.html", "/players.js": "players.js",
+                  "/players.css": "players.css", "/style.css": "style.css"}
+        if path in assets:
+            asset = HERE / "annotator" / assets[path]
+            return self.reply(asset.read_bytes(), content=mimetypes.guess_type(asset.name)[0])
+        for name, video in self.server.videos.items():
+            if path == f"/video/{name}.mp4":
+                return self.video(video)
+            if path == f"/players/{name}.json":
+                return self.reply(self.server.tracks[name])
+        return self.send_error(404)
+
+    do_HEAD = do_GET
+
+    def do_POST(self):
+        return self.send_error(405)
+
+
+def serve_players(manifest, port, open_browser, prepare_only):
+    from player_session import prepare_player_session
+
+    metadata, videos, tracks = prepare_player_session(manifest)
+    if prepare_only:
+        print(f"Verified {len(videos)} player review clips")
+        return
+    with ThreadingHTTPServer(("127.0.0.1", port), PlayerHandler) as server:
+        server.videos, server.tracks, server.metadata = videos, tracks, metadata
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(f"Player review at {url}", flush=True)
+        if open_browser:
+            webbrowser.open(url)
+        server.serve_forever()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pilot", type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--pilot", type=Path)
+    source.add_argument("--player-manifest", type=Path, help="read-only player review")
     parser.add_argument("--output", type=Path, default=ROOT / "outputs/rally-tagger/annotations")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--open", action="store_true")
     parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
+    if args.player_manifest:
+        serve_players(args.player_manifest, args.port, args.open, args.prepare_only)
+        return
     clips, videos = prepare(args.pilot or pilot_directory(), args.output)
     if args.prepare_only:
         return
