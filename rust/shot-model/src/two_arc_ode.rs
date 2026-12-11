@@ -16,6 +16,7 @@ use crate::{
 
 const DIM: usize = 11;
 const PX_SD: f64 = 2.5;
+pub(crate) const DEFAULT_DEPTH_SIGMA_M: f64 = 1.5;
 const HUBER_TRANSITION: f64 = 2.5;
 const MIN_CONFIDENCE: f64 = 0.15;
 // The first outgoing measurement brackets the impact with the last incoming
@@ -66,6 +67,7 @@ pub(crate) struct Case {
     /// The caller cuts tracks at the next hit or bounce. The refiner also
     /// stops at a gap or the requested 300–600 ms elapsed-time limit.
     pub(crate) rebound_window_s: Option<f64>,
+    pub(crate) depth_anchor_sigma_m: Option<f64>,
 }
 
 #[derive(Clone, Copy)]
@@ -80,7 +82,7 @@ struct Problem {
     outgoing: Vec<Measurement>,
     earliest_bounce: f64,
     latest_bounce: f64,
-    depth_anchor: Option<(f64, f64)>,
+    depth_anchor: Option<(f64, f64, f64)>,
 }
 
 fn inliers(camera: &Camera, pixels: &[Pixel]) -> Result<Vec<Pixel>, &'static str> {
@@ -130,7 +132,11 @@ impl Problem {
             if view == 0
                 && let Some(depth) = case.seed.depth_m.filter(|d| d.is_finite() && *d > 0.0)
             {
-                depth_anchor = Some((0.5 * (first.time_s + last.time_s), depth));
+                let sigma = case.depth_anchor_sigma_m.unwrap_or(DEFAULT_DEPTH_SIGMA_M);
+                if !sigma.is_finite() || sigma <= 0.0 {
+                    return Err("invalid_depth_sigma");
+                }
+                depth_anchor = Some((0.5 * (first.time_s + last.time_s), depth, sigma));
             }
             let mut previous = last.time_s;
             let mut max_gap = IMPACT_GAP_S;
@@ -268,11 +274,11 @@ impl Problem {
             (-vz / impact.incoming_m_s[2] - 0.74) / 0.08,
             spin_prior_residual(impact.spin_rad_s[0], TOP_SPIN_PRIOR_RAD_S),
             spin_prior_residual(impact.spin_rad_s[1], SIDE_SPIN_PRIOR_RAD_S),
-            self.depth_anchor.map_or(0.0, |(t, depth)| {
+            self.depth_anchor.map_or(0.0, |(t, depth, sigma)| {
                 let p = aero()
                     .integrate(impact.incoming(), t - impact.time_s)
                     .position_m;
-                (self.cameras[0].distance(p) - depth) / 1.5
+                (self.cameras[0].distance(p) - depth) / sigma
             }),
         ]);
     }
@@ -690,8 +696,22 @@ mod tests {
                 }],
                 seed,
                 rebound_window_s: None,
+                depth_anchor_sigma_m: None,
             },
         )
+    }
+
+    #[test]
+    fn incoming_range_sigma_defaults_and_validates() {
+        let (_, mut case) = case();
+        case.seed.depth_m = Some(15.);
+        assert_eq!(Problem::new(&case).unwrap().depth_anchor.unwrap().2, 1.5);
+        case.depth_anchor_sigma_m = Some(4.);
+        assert_eq!(Problem::new(&case).unwrap().depth_anchor.unwrap().2, 4.);
+        case.depth_anchor_sigma_m = Some(0.);
+        assert_eq!(fit(&case).err(), Some("invalid_depth_sigma"));
+        case.seed.depth_m = None;
+        assert!(Problem::new(&case).unwrap().depth_anchor.is_none());
     }
 
     #[test]

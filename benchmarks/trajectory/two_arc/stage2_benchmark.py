@@ -77,12 +77,18 @@ def synthetic(dataset, split, predictions):
             error["within_2sigma"] = error["reported_rpm"] <= 2 * spin["sigma_top_rad_s"] * 60 / (2*np.pi)
         clean = truth["incoming_clean"] + truth["outgoing_clean"]
         current.add(error, clean, row["confidence"])
-        detailed.append(dict(id=row["id"], paired=paired, **error))
+        detailed.append(dict(id=row["id"], paired=paired, fps=obs["fps"],
+                             focal_px=obs["input"]["camera"]["focal_px"][0],
+                             contact_occluded=truth.get("contact_occluded", False), **error))
     return {name: stat.summary() for name, stat in stats.items()}, detailed
 
 
-def calibrate_spin(dataset, predictions, checkpoint, output):
+def calibrate_spin(dataset, predictions, checkpoint, output, depth_anchor_sigma_m=None):
     metadata = read(checkpoint / "stage2.json")
+    if depth_anchor_sigma_m is not None:
+        if not math.isfinite(depth_anchor_sigma_m) or depth_anchor_sigma_m <= 0:
+            raise ValueError("expected a positive finite depth anchor sigma")
+        metadata["depth_anchor_sigma_m"] = depth_anchor_sigma_m
     if metadata["schema_version"] != 1 or metadata.get("spin_sigma_scale", 1.0) != 1.0:
         raise ValueError("use an uncalibrated Stage 2 checkpoint")
     _, rows = synthetic(dataset, "validation", predictions)
@@ -293,6 +299,8 @@ def main():
     calibration.add_argument("predictions", type=Path, help="uncalibrated validation predictions")
     calibration.add_argument("checkpoint", type=Path)
     calibration.add_argument("output", type=Path, help="new calibrated checkpoint directory")
+    calibration.add_argument("--depth-anchor-sigma-m", type=float,
+                             help="save the range prior used to make the validation predictions")
     real = sub.add_parser("prepare-mar9")
     real.add_argument("bundle", type=Path)
     real.add_argument("output", type=Path)
@@ -315,7 +323,8 @@ def main():
         prepare_ace(args.dataset, args.output)
         return
     if args.op == "calibrate-spin":
-        print(json.dumps(calibrate_spin(args.dataset, args.predictions, args.checkpoint, args.output),
+        print(json.dumps(calibrate_spin(args.dataset, args.predictions, args.checkpoint, args.output,
+                                        args.depth_anchor_sigma_m),
                          indent=2))
         return
     if args.op == "synthetic":

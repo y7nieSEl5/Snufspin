@@ -35,6 +35,9 @@ pub struct InferArgs {
     output: PathBuf,
     #[arg(long, default_value_t = 64)]
     batch_size: usize,
+    /// Override the checkpoint's incoming range prior for a validation sweep.
+    #[arg(long)]
+    depth_anchor_sigma_m: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -425,6 +428,7 @@ fn ode_case(
             depth_m: depth,
         },
         rebound_window_s: None,
+        depth_anchor_sigma_m: None,
     }
 }
 
@@ -543,6 +547,7 @@ fn reconstruct(
     plan: &Plan,
     controls: (Controls, Controls),
     spin_sigma_scale: f64,
+    depth_anchor_sigma_m: Option<f64>,
 ) -> ResultRow {
     let input = &example.input;
     let mut row = ResultRow {
@@ -570,7 +575,9 @@ fn reconstruct(
             controls: controls.0,
             spans: plan.spans,
         };
-        match two_arc_ode::fit(&ode_case(example, &neural, &curve, event, plan.retry)) {
+        let mut case = ode_case(example, &neural, &curve, event, plan.retry);
+        case.depth_anchor_sigma_m = depth_anchor_sigma_m;
+        match two_arc_ode::fit(&case) {
             Ok(fit) => {
                 let (first, last) = fit.support();
                 metric(
@@ -620,7 +627,12 @@ fn reconstruct(
 
 pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
     ensure!(args.batch_size > 0, "batch size must be positive");
-    let (model, spin_sigma_scale) = load_model(&args.checkpoint, dev)?;
+    let (model, spin_sigma_scale, saved_sigma) = load_model(&args.checkpoint, dev)?;
+    let depth_anchor_sigma_m = args.depth_anchor_sigma_m.or(saved_sigma);
+    ensure!(
+        depth_anchor_sigma_m.is_none_or(|s| s.is_finite() && s > 0.0),
+        "depth anchor sigma must be positive and finite"
+    );
     let inputs = BufReader::new(File::open(&args.inputs)?).lines();
     let mut output = BufWriter::new(File::create_new(&args.output)?);
     let mut examples = Vec::with_capacity(args.batch_size);
@@ -644,7 +656,14 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
         for (((example, prediction), plan), controls) in
             examples.iter().zip(predictions).zip(&plans).zip(controls)
         {
-            let row = reconstruct(example, prediction, plan, controls, spin_sigma_scale);
+            let row = reconstruct(
+                example,
+                prediction,
+                plan,
+                controls,
+                spin_sigma_scale,
+                depth_anchor_sigma_m,
+            );
             serde_json::to_writer(&mut output, &row)?;
             output.write_all(b"\n")?;
         }

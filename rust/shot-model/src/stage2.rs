@@ -50,6 +50,9 @@ pub struct TrainArgs {
     limit: Option<usize>,
     #[arg(long, default_value_t = 1024)]
     validation_rows: usize,
+    /// Use the 192-wide, five-layer encoder for the capacity comparison.
+    #[arg(long)]
+    wide: bool,
 }
 
 #[derive(Deserialize)]
@@ -539,11 +542,15 @@ pub(crate) struct Metadata {
     seed: u64,
     selected_epoch: usize,
     validation_loss: f32,
+    #[serde(default)]
+    wide: bool,
+    #[serde(default)]
+    depth_anchor_sigma_m: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     spin_sigma_scale: Option<f64>,
 }
 
-pub(crate) fn load_model(root: &Path, device: &Device) -> Result<(ShotModel, f64)> {
+pub(crate) fn load_model(root: &Path, device: &Device) -> Result<(ShotModel, f64, Option<f64>)> {
     let meta: Metadata = read_json(&root.join("stage2.json"))?;
     ensure!(meta.schema_version == 1, "unsupported Stage 2 checkpoint");
     let spin_sigma_scale = meta.spin_sigma_scale.unwrap_or(1.0);
@@ -551,11 +558,11 @@ pub(crate) fn load_model(root: &Path, device: &Device) -> Result<(ShotModel, f64
         spin_sigma_scale.is_finite() && spin_sigma_scale >= 1.0,
         "spin_sigma_scale must be finite and at least 1"
     );
-    let model = ShotModel::with_ray_inputs(FlightKind::RaySpline, RayInputs::Coupled, device)
+    let model = ShotModel::coupled(meta.wide, device)
         .try_load_file(root.join("weights.bpk"))
         .map_err(|e| anyhow::anyhow!("load Stage 2 checkpoint: {e:?}"))?
         .valid();
-    Ok((model, spin_sigma_scale))
+    Ok((model, spin_sigma_scale, meta.depth_anchor_sigma_m))
 }
 
 pub(crate) fn train(args: TrainArgs, device: &Device) -> Result<()> {
@@ -579,15 +586,19 @@ pub(crate) fn train(args: TrainArgs, device: &Device) -> Result<()> {
     train.sort_by_key(|c| c.clean.len());
     validation.sort_by_key(|c| c.clean.len());
     println!(
-        "fresh width=160 layers=4 (train {}, validation {})",
+        "fresh {} (train {}, validation {})",
+        if args.wide {
+            "width=192 layers=5"
+        } else {
+            "width=160 layers=4"
+        },
         train.len(),
         validation.len()
     );
     let dev = device.clone().autodiff();
     dev.seed(args.seed);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
-    let mut model =
-        ShotModel::with_ray_inputs(FlightKind::RaySpline, RayInputs::Coupled, &dev).train();
+    let mut model = ShotModel::coupled(args.wide, &dev).train();
     let mut optimizer = adamw();
     let mut best = f32::INFINITY;
     let mut steps = 0;
@@ -650,6 +661,8 @@ pub(crate) fn train(args: TrainArgs, device: &Device) -> Result<()> {
                     seed: args.seed,
                     selected_epoch: epoch + 1,
                     validation_loss: val,
+                    wide: args.wide,
+                    depth_anchor_sigma_m: None,
                     spin_sigma_scale: None,
                 },
             )?;

@@ -126,10 +126,6 @@ impl RayInputs {
             Self::Coupled => ray_features::COUPLED_WIDTH,
         }
     }
-
-    fn width(self) -> usize {
-        if self == Self::Coupled { 160 } else { WIDTH }
-    }
 }
 
 #[derive(Module, Debug)]
@@ -177,12 +173,29 @@ impl ShotModel {
     }
 
     pub fn with_ray_inputs(kind: FlightKind, ray_inputs: RayInputs, device: &Device) -> Self {
-        let width = ray_inputs.width();
-        let layers = if ray_inputs == RayInputs::Coupled {
-            4
+        let (width, layers) = if ray_inputs == RayInputs::Coupled {
+            (160, 4)
         } else {
-            3
+            (WIDTH, 3)
         };
+        Self::build(kind, ray_inputs, width, layers, device)
+    }
+
+    pub(crate) fn coupled(wide: bool, device: &Device) -> Self {
+        if wide {
+            Self::build(FlightKind::RaySpline, RayInputs::Coupled, 192, 5, device)
+        } else {
+            Self::with_ray_inputs(FlightKind::RaySpline, RayInputs::Coupled, device)
+        }
+    }
+
+    fn build(
+        kind: FlightKind,
+        ray_inputs: RayInputs,
+        width: usize,
+        layers: usize,
+        device: &Device,
+    ) -> Self {
         Self {
             ray_inputs,
             ray: LinearConfig::new(3, width).init(device),
@@ -219,7 +232,7 @@ impl ShotModel {
 
     pub fn forward(&self, batch: &Batch) -> Prediction {
         let count = batch.durations.dims()[0];
-        let width = self.ray_inputs.width();
+        let width = self.shot_token.val().dims()[2];
         let mut observations =
             self.ray.forward(batch.rays.clone()) + self.time.forward(batch.times.clone());
         if let Some(heads) = &self.ray_heads {
