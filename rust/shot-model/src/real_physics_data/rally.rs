@@ -1,6 +1,8 @@
 //! Continuous rallies on one camera clock. Racket impulses change velocity at
 //! the previous arc's position; ground contacts use the shared bounce kernel.
+mod noise;
 use super::*;
+use noise::Noise;
 use rand::seq::IndexedRandom;
 
 #[derive(clap::Args)]
@@ -73,7 +75,32 @@ fn mirror(p: Vector3) -> Vector3 {
     [COURT_LENGTH_M - p[0], COURT_WIDTH_M - p[1], p[2]]
 }
 
-fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Vec<Sample>)> {
+// A clean observation of an out-of-play ball still has a supervised dead phase.
+// A distractor never supplies a phase or a contact offset.
+fn assign_onsets(events: &[Event], samples: &mut [Sample]) {
+    let mut next = 0;
+    let mut pending = None;
+    for s in samples {
+        while let Some(event) = events.get(next).filter(|e| e.time_s <= f64::from(s.time_s)) {
+            if event.kind == "hit" {
+                pending = Some(event.time_s);
+            }
+            next += 1;
+        }
+        s.onset_offset_s = None;
+        if s.phase == "dead" {
+            pending = None;
+        } else if s.clean {
+            s.onset_offset_s = pending.take().map(|t| (f64::from(s.time_s) - t) as f32);
+        }
+    }
+}
+
+fn rally(
+    hits: usize,
+    noise: &Noise,
+    rng: &mut impl Rng,
+) -> Option<(Camera, u32, Vec<Event>, Vec<Sample>)> {
     let fps = if rng.random_bool(0.5) { 30 } else { 60 };
     let clock = CaptureClock {
         fps,
@@ -100,6 +127,11 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
         LaunchProfile::CompetitiveGroundstroke,
     ]
     .choose(rng)?;
+    let toss_duration = if opener.is_serve() {
+        rng.random_range(0.55..0.85)
+    } else {
+        0.
+    };
     let mut events = Vec::new();
     let mut samples = Vec::new();
     let mut racket: Option<Point> = None;
@@ -112,18 +144,32 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
         } else {
             LaunchProfile::CompetitiveGroundstroke
         };
-        let (launch, incoming, rebound, intercept, to_far) = (0..128).find_map(|_| {
+        let allow_error = shot + 1 == hits && rng.random_bool(0.35);
+        let lob = shot > 0 && rng.random_bool(0.10);
+        let (launch, incoming, rebound, intercept, to_far, out) = (0..128).find_map(|_| {
             let spin = profile.spin_rad_s(rng);
             let (pos, vel) = if let Some(p) = racket {
                 let pos = p.state.position_m;
                 let near = pos[0] < COURT_LENGTH_M / 2.;
-                let v = groundstroke_velocity(if near { pos } else { mirror(pos) }, profile, rng);
+                let local = if near { pos } else { mirror(pos) };
+                let v = if lob {
+                    // High arc with a deep target. Trace and reject with the same RK4 checks.
+                    let flight = rng.random_range(1.7..2.5);
+                    let target = rng.random_range(17.0..23.5);
+                    [
+                        1.25 * (target - local[0]) / flight,
+                        (rng.random_range(2.0..9.0) - local[1]) / flight,
+                        0.55 * GRAVITY_M_S2 * flight - local[2] / flight,
+                    ]
+                } else {
+                    groundstroke_velocity(local, profile, rng)
+                };
                 (pos, if near { v } else { [-v[0], -v[1], v[2]] })
             } else {
                 procedural_launch(profile, spin, aero, rng)
             };
             let launch = Point {
-                time_s: racket.map_or(0., |p| p.time_s),
+                time_s: racket.map_or(toss_duration, |p| p.time_s),
                 state: FlightState {
                     position_m: pos,
                     velocity_m_s: vel,
@@ -144,11 +190,14 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
             } else {
                 mirror(bounce.state.position_m)
             };
+            let out = landing[0] > COURT_LENGTH_M
+                || (landing[1] - COURT_WIDTH_M / 2.).abs() > SINGLES_WIDTH_M / 2.
+                || (profile.is_serve() && !serve_landed_in_box(pos, bounce.state.position_m));
             if !incoming.ends_at_contact
                 || incoming.intersects_net()
-                || !(COURT_LENGTH_M / 2. ..=COURT_LENGTH_M).contains(&landing[0])
-                || (landing[1] - COURT_WIDTH_M / 2.).abs() > SINGLES_WIDTH_M / 2.
-                || (profile.is_serve() && !serve_landed_in_box(pos, bounce.state.position_m))
+                || landing[0] < COURT_LENGTH_M / 2.
+                || landing[0] > COURT_LENGTH_M + 4.
+                || (out && !allow_error)
             {
                 return None;
             }
@@ -191,8 +240,27 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
                     state: aero.integrate(pair[0].state, dt),
                 });
             }
-            Some((launch, incoming, rebound, intercept, far))
+            Some((launch, incoming, rebound, intercept, far, out))
         })?;
+        if shot == 0 && opener.is_serve() {
+            let mut state = launch.state;
+            state.velocity_m_s = [
+                0.,
+                0.,
+                (state.position_m[2] - 1.45) / toss_duration - GRAVITY_M_S2 * toss_duration / 2.,
+            ];
+            state.spin_rad_s = [0.; 3];
+            let toss: Vec<_> = (0..next_frame(clock, toss_duration))
+                .map(|i| {
+                    let time_s = clock.time(i);
+                    Point {
+                        time_s,
+                        state: aero.integrate(state, time_s - toss_duration),
+                    }
+                })
+                .collect();
+            append_samples(&mut samples, &toss, &camera, "dead", rng);
+        }
         events.push(Event::at(launch, "hit"));
         let end = intercept.map_or(f64::INFINITY, |p| p.time_s);
         for (arc, phase) in [
@@ -206,7 +274,9 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
             ),
             (
                 &rebound,
-                if to_far {
+                if out {
+                    "dead"
+                } else if to_far {
                     "rebound_to_far"
                 } else {
                     "rebound_to_near"
@@ -215,13 +285,48 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
         ] {
             let points = arc.exposures();
             let count = points.partition_point(|p| p.time_s < end);
-            append_samples(&mut samples, &points[..count], &camera, phase, rng);
+            if phase.starts_with("rebound") && intercept.is_some() && rng.random_bool(0.12) {
+                continue;
+            }
+            let mut visible = Vec::new();
+            append_samples(&mut visible, &points[..count], &camera, phase, rng);
+            noise.corrupt(&mut visible, &camera, fps, rng);
+            samples.extend(visible);
         }
         if !volley {
             events.push(Event::at(incoming.end(), "bounce"));
         }
         if intercept.is_none() {
-            events.push(Event::at(rebound.end(), "bounce"));
+            let second = rebound.end();
+            events.push(Event::at(second, "bounce"));
+            let tail = trace_arc(
+                aero,
+                Point {
+                    time_s: second.time_s,
+                    state: ground.bounce(second.state),
+                },
+                second.time_s + MAX_INCOMING_S,
+                clock,
+                next_frame(clock, second.time_s),
+            );
+            append_samples(&mut samples, tail.exposures(), &camera, "dead", rng);
+            if tail.ends_at_contact {
+                let third = tail.end();
+                events.push(Event::at(third, "bounce"));
+                let mut roll = Vec::new();
+                let start = next_frame(clock, third.time_s);
+                for i in start..start + rng.random_range(8..=fps as usize) {
+                    let time_s = clock.time(i);
+                    let mut state = third.state;
+                    for axis in 0..2 {
+                        state.position_m[axis] += state.velocity_m_s[axis]
+                            * (1. - (-2. * (time_s - third.time_s)).exp())
+                            / 2.;
+                    }
+                    roll.push(Point { time_s, state });
+                }
+                append_samples(&mut samples, &roll, &camera, "dead", rng);
+            }
         }
         racket = intercept;
     }
@@ -233,15 +338,22 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
             !(hit.time_s - before..hit.time_s + gap - before).contains(&f64::from(s.time_s))
         });
     }
-    for (i, hit) in contacts.iter().enumerate() {
-        let j = samples.partition_point(|s| f64::from(s.time_s) < hit.time_s);
-        if let Some(s) = samples.get_mut(j) {
-            if contacts
-                .get(i + 1)
-                .is_none_or(|next| f64::from(s.time_s) < next.time_s)
+    assign_onsets(&events, &mut samples);
+    // Crop after labeling so a flight already in progress cannot acquire a new onset.
+    if hits > 1 && rng.random_bool(0.25) {
+        let start = rng.random_range(0.0..contacts.last()?.time_s);
+        samples.retain(|s| f64::from(s.time_s) >= start);
+        events.retain(|e| e.time_s >= start);
+        for s in &mut samples {
+            if s.onset_offset_s
+                .is_some_and(|dt| f64::from(s.time_s - dt) < start)
             {
-                s.onset_offset_s = Some((f64::from(s.time_s) - hit.time_s) as f32);
+                s.onset_offset_s = None;
             }
+            s.time_s -= start as f32;
+        }
+        for e in &mut events {
+            e.time_s -= start;
         }
     }
     Some((camera, fps, events, samples))
@@ -249,17 +361,53 @@ fn rally(hits: usize, rng: &mut impl Rng) -> Option<(Camera, u32, Vec<Event>, Ve
 
 pub fn generate(args: Args) -> Result<()> {
     ensure!(args.rallies > 0, "request at least one rally");
+    let noise = Noise::load()?;
     let mut writer = BufWriter::new(File::create_new(&args.output)?);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
     for id in 0..args.rallies {
         let hits = rng.random_range(1..=10);
-        let (camera, fps, events, samples) = (0..100)
-            .find_map(|_| rally(hits, &mut rng))
-            .with_context(|| format!("could not generate rally {id} with {hits} hits"))?;
+        let (camera, fps, events, samples) =
+            (0..100)
+                .find_map(|_| rally(hits, &noise, &mut rng))
+                .with_context(|| format!("could not generate rally {id} with {hits} hits"))?;
         write_line(
             &mut writer,
             &json!({"rally_id":id,"camera":camera,"fps":fps,"events":events,"samples":samples}),
         )?;
     }
     Ok(writer.flush()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missed_shot_does_not_steal_next_onset() {
+        let events = [0., 1., 2.].map(|time_s| Event {
+            time_s,
+            position_m: [0.; 3],
+            kind: "hit",
+        });
+        let mut samples = [
+            (0.1, false),
+            (1.1, false),
+            (1.2, true),
+            (1.3, true),
+            (2.25, true),
+        ]
+        .map(|(time_s, clean)| Sample {
+            time_s,
+            pixel: [0.; 2],
+            phase: "incoming_to_far",
+            clean,
+            onset_offset_s: None,
+        });
+        assign_onsets(&events, &mut samples);
+        assert!(samples[0].onset_offset_s.is_none() && samples[1].onset_offset_s.is_none());
+        assert!((samples[2].onset_offset_s.unwrap() - 0.2).abs() < 1e-6);
+        assert!(samples[3].onset_offset_s.is_none());
+        assert_eq!(samples[4].onset_offset_s, Some(0.25));
+        assert_eq!(events.len(), 3);
+    }
 }

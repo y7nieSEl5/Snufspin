@@ -1,0 +1,164 @@
+{
+  "gaps": [
+    {
+      "clip": "amateur-clay",
+      "frames": [
+        10,
+        12
+      ],
+      "duration_s": 0.12
+    },
+    {
+      "clip": "amateur-clay",
+      "frames": [
+        14,
+        14
+      ],
+      "duration_s": 0.04
+    },
+    {
+      "clip": "amateur-clay",
+      "frames": [
+        22,
+        23
+      ],
+      "duration_s": 0.08
+    },
+    {
+      "clip": "amateur-clay",
+      "frames": [
+        51,
+        52
+      ],
+      "duration_s": 0.08
+    },
+    {
+      "clip": "amateur-clay",
+      "frames": [
+        67,
+        78
+      ],
+      "duration_s": 0.48
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        26,
+        27
+      ],
+      "duration_s": 0.066734
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        30,
+        30
+      ],
+      "duration_s": 0.033367
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        37,
+        37
+      ],
+      "duration_s": 0.033367
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        68,
+        73
+      ],
+      "duration_s": 0.200201
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        103,
+        103
+      ],
+      "duration_s": 0.033367
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        107,
+        107
+      ],
+      "duration_s": 0.033367
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        121,
+        158
+      ],
+      "duration_s": 1.267933
+    },
+    {
+      "clip": "amateur-grass",
+      "frames": [
+        162,
+        163
+      ],
+      "duration_s": 0.066734
+    },
+    {
+      "clip": "amateur-hardcourt",
+      "frames": [
+        89,
+        91
+      ],
+      "duration_s": 0.050049
+    },
+    {
+      "clip": "professional-grass",
+      "frames": [
+        73,
+        76
+      ],
+      "duration_s": 0.16
+    },
+    {
+      "clip": "professional-hardcourt",
+      "frames": [
+        28,
+        28
+      ],
+      "duration_s": 0.04
+    }
+  ],
+  "hand": {
+    "clip": "amateur-grass",
+    "frames": [
+      28,
+      29
+    ],
+    "size_px": [
+      1280,
+      720
+    ],
+    "duration_ms": 66.733,
+    "offsets_px": [
+      [
+        17.955711,
+        -6.593964
+      ],
+      [
+        24.568977,
+        -7.37674
+      ]
+    ],
+    "distractor_motion_px": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.613266,
+        -0.782776
+      ]
+    ]
+  }
+}
