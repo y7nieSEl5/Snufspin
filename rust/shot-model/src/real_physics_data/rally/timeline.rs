@@ -2,6 +2,8 @@
 //! no dummy observations, so the model sees the actual elapsed time.
 use super::*;
 
+mod motion;
+
 pub(super) fn net_drop(mut arc: Arc, aero: AeroParams, clock: CaptureClock) -> Option<(Arc, Arc)> {
     let pair = arc.net_segment()?;
     let (mut a, mut b) = (pair[0], pair[1]);
@@ -165,6 +167,71 @@ impl Background {
     }
 }
 
+// One cycle goes from the player's hand to the court and back. Each tap
+// restores the bounce height. No tap or floor contact is a racket event.
+#[derive(Clone, Copy)]
+pub(super) struct Dribble {
+    height_m: f64,
+    pub(super) duration_s: f64,
+}
+
+fn bounce_height(height_m: f64, t: f64) -> f64 {
+    let fall = (2. * (height_m - BALL_RADIUS_M) / GRAVITY_M_S2).sqrt();
+    let dt = (t + fall).rem_euclid(2. * fall) - fall;
+    (height_m - 0.5 * GRAVITY_M_S2 * dt * dt).max(BALL_RADIUS_M)
+}
+
+impl Dribble {
+    pub(super) fn sample(fps: u32, rng: &mut impl Rng) -> Self {
+        let height_m = rng.random_range(0.62..=1.32);
+        let period = 2. * (2. * (height_m - BALL_RADIUS_M) / GRAVITY_M_S2).sqrt();
+        let max_cycles = (f64::from(MAX_RUN) / f64::from(fps) / period).floor() as u32;
+        let cycles = rng.random_range(1..=max_cycles.clamp(1, 3));
+        Self {
+            height_m,
+            duration_s: f64::from(cycles) * period,
+        }
+    }
+
+    pub(super) fn render(
+        self,
+        samples: &mut Vec<Sample>,
+        camera: &Camera,
+        clock: CaptureClock,
+        [x, y, _]: Vector3,
+        rng: &mut impl Rng,
+    ) -> usize {
+        let end = next_frame(clock, self.duration_s);
+        let scale = jitter_px(rng);
+        for i in 0..end {
+            let t = clock.time(i);
+            let position = [x, y, bounce_height(self.height_m, t)];
+            if let Some(pixel) = camera.project(position.map(|v| v as f32)) {
+                dead_sample(samples, camera, t as f32, jitter(pixel, scale, rng), true);
+            }
+        }
+        end
+    }
+}
+
+fn dead_sample(
+    samples: &mut Vec<Sample>,
+    camera: &Camera,
+    time_s: f32,
+    pixel: [f32; 2],
+    clean: bool,
+) {
+    if camera.contains(pixel) {
+        samples.push(Sample {
+            time_s,
+            pixel,
+            phase: "dead",
+            clean,
+            onset_offset_s: None,
+        });
+    }
+}
+
 fn downtime(
     samples: &mut Vec<Sample>,
     camera: &Camera,
@@ -175,46 +242,45 @@ fn downtime(
 ) -> f32 {
     let length = rng.random_range(4 * fps..=12 * fps);
     let mut frame = rng.random_range(1..fps);
+    let time = |i| start + i as f32 / fps as f32;
     while frame + MIN_RUN <= length {
         let remaining = length - frame;
-        let runs = if remaining >= 3 * MIN_RUN + 10 && rng.random_bool(0.35) {
-            bg.latches(remaining, rng)
-        } else {
-            vec![(
-                0,
-                rng.random_range(MIN_RUN..=MAX_RUN.min(remaining)),
-                bg.distractor(camera, rng),
-            )]
-        };
-        let base = frame;
-        let rolling = runs.len() == 1 && rng.random_bool(0.25);
-        for (first, count, run) in runs {
-            let x = rng.random_range(1.0..21.);
-            let y = rng.random_range(1.0..10.);
-            for i in 0..count {
-                let t = i as f32 / fps as f32;
-                let pixel = if rolling {
-                    let z = BALL_RADIUS_M as f32 + 0.45 * (1. - t).max(0.) * (7. * t).sin().abs();
-                    noisy_pixel(camera, [x + 2. * t, y, z], rng)
-                } else {
-                    let p = run.pixel(t, rng);
-                    camera.contains(p).then_some(p)
-                };
-                if let Some(pixel) = pixel {
-                    samples.push(Sample {
-                        time_s: start + (base + first + i) as f32 / fps as f32,
-                        pixel,
-                        phase: "dead",
-                        clean: rolling,
-                        onset_offset_s: None,
-                    });
+        let choice = rng.random_range(0..10);
+        let count = rng.random_range(MIN_RUN..=MAX_RUN.min(remaining));
+        if choice < 5
+            && let Some(track) = motion::sample(camera, fps, count, rng)
+        {
+            let scale = jitter_px(rng);
+            for (i, point) in track.positions.iter().enumerate() {
+                if let Some(pixel) = camera.project(point.map(|v| v as f32)) {
+                    dead_sample(
+                        samples,
+                        camera,
+                        time(frame + i as u32),
+                        jitter(pixel, scale, rng),
+                        track.clean,
+                    );
                 }
             }
-            frame = base + first + count;
+            frame += count;
+        } else {
+            let runs = if (5..8).contains(&choice) && remaining >= 3 * MIN_RUN + 10 {
+                bg.latches(remaining, rng)
+            } else {
+                vec![(0, count, bg.distractor(camera, rng))]
+            };
+            let base = frame;
+            for (first, n, run) in runs {
+                for i in 0..n {
+                    let pixel = run.pixel(i as f32 / fps as f32, rng);
+                    dead_sample(samples, camera, time(base + first + i), pixel, false);
+                }
+                frame = base + first + n;
+            }
         }
         frame += rng.random_range(1..=fps * 2);
     }
-    start + length as f32 / fps as f32
+    time(length)
 }
 
 pub(super) fn generate(
@@ -342,11 +408,43 @@ mod tests {
     }
 
     #[test]
+    fn dribble_is_vertical_at_the_server_and_never_supplies_an_onset() {
+        let mut rng = ChaCha8Rng::seed_from_u64(71);
+        let camera = look_at([-7., 5., 2.], [10., 5., 1.], 1200.);
+        let server = [0., 5., 2.5];
+        for fps in [30, 60] {
+            let clock = CaptureClock {
+                fps,
+                phase_s: 0.003,
+            };
+            let dribble = Dribble::sample(fps, &mut rng);
+            let mut samples = Vec::new();
+            let end = dribble.render(&mut samples, &camera, clock, server, &mut rng);
+            assert!((5..=90).contains(&end));
+            assert_eq!(samples.len(), end);
+            assert!(
+                clock.time(end - 1) <= dribble.duration_s && clock.time(end) > dribble.duration_s
+            );
+            let mut lowest = f64::INFINITY;
+            for (i, s) in samples.iter().enumerate() {
+                assert!(s.clean && s.phase == "dead" && s.onset_offset_s.is_none());
+                let z = bounce_height(dribble.height_m, clock.time(i));
+                lowest = lowest.min(z);
+                let expected = camera.project([0., 5., z as f32]).unwrap();
+                for (observed, projected) in s.pixel.into_iter().zip(expected) {
+                    assert!((observed - projected).abs() <= 2.0001);
+                }
+            }
+            assert!((BALL_RADIUS_M..0.13).contains(&lowest));
+        }
+    }
+
+    #[test]
     fn extended_timelines_cover_downtime_net_and_clean_onsets() {
         let mut rng = ChaCha8Rng::seed_from_u64(833);
         let noise = Noise::load().unwrap();
         let (mut quiet, mut net, mut multiple) = (false, false, false);
-        let (mut wide, mut zoomed) = (false, false);
+        let (mut wide, mut zoomed, mut routine) = (false, false, false);
         for _ in 0..64 {
             let (camera, _, events, samples) = generate(true, &noise, &mut rng).unwrap();
             let [fx, fy] = camera.focal_px;
@@ -354,6 +452,17 @@ mod tests {
             assert!((850.0..=1850.0).contains(&fx));
             wide |= fx < 920.;
             zoomed |= fx > 1450.;
+            // A single rally without a lead-in pause can only start this
+            // late if its first toss was preceded by a dribble.
+            routine |= events
+                .first()
+                .is_some_and(|e| e.kind == "hit" && (1.2..3.9).contains(&e.time_s))
+                && samples
+                    .iter()
+                    .take_while(|s| f64::from(s.time_s) < events[0].time_s)
+                    .filter(|s| s.clean && s.phase == "dead")
+                    .count()
+                    > 25;
             quiet |= events.is_empty() && samples.iter().all(|s| s.phase == "dead");
             net |= events.iter().any(|e| e.kind == "net");
             multiple |= events.windows(2).any(|w| w[1].time_s - w[0].time_s >= 4.);
@@ -368,6 +477,6 @@ mod tests {
                 }
             }
         }
-        assert!(quiet && net && multiple && wide && zoomed);
+        assert!(quiet && net && multiple && wide && zoomed && routine);
     }
 }

@@ -133,6 +133,9 @@ fn rally(
     } else {
         0.
     };
+    let dribble = (background.is_some() && opener.is_serve() && rng.random_bool(0.6))
+        .then(|| timeline::Dribble::sample(fps, rng));
+    let opening_time = toss_duration + dribble.map_or(0., |d| d.duration_s);
     let mut events = Vec::new();
     let mut samples = Vec::new();
     let mut racket: Option<Point> = None;
@@ -177,7 +180,7 @@ fn rally(
                 vel[2] = (rng.random_range(0.25..0.9) - pos[2]) / dt + 0.5 * GRAVITY_M_S2 * dt;
             }
             let launch = Point {
-                time_s: racket.map_or(toss_duration, |p| p.time_s),
+                time_s: racket.map_or(opening_time, |p| p.time_s),
                 state: FlightState {
                     position_m: pos,
                     velocity_m_s: vel,
@@ -262,12 +265,17 @@ fn rally(
                 (state.position_m[2] - 1.45) / toss_duration - GRAVITY_M_S2 * toss_duration / 2.,
             ];
             state.spin_rad_s = [0.; 3];
-            let toss: Vec<_> = (0..next_frame(clock, toss_duration))
+            // The pre-serve routine runs at the actual server's position,
+            // immediately before the toss, on the very same exposure clock.
+            let first_toss = dribble.map_or(0, |d| {
+                d.render(&mut samples, camera, clock, state.position_m, rng)
+            });
+            let toss: Vec<_> = (first_toss..next_frame(clock, opening_time))
                 .map(|i| {
                     let time_s = clock.time(i);
                     Point {
                         time_s,
-                        state: aero.integrate(state, time_s - toss_duration),
+                        state: aero.integrate(state, time_s - opening_time),
                     }
                 })
                 .collect();
