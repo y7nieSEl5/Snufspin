@@ -100,17 +100,13 @@ fn reliable(neural: &Neural) -> Vec<usize> {
         .collect()
 }
 
-fn max_gap(detections: &[Detection]) -> f32 {
-    (3.5 * two_arc::cadence(detections)).clamp(0.07, 0.15)
-}
-
 fn detect_bounce(detections: &[Detection], neural: &Neural, inliers: &[usize]) -> Option<Bounce> {
     if inliers.len() < 10 {
         return None;
     }
     let time = |index: usize| detections[inliers[index]].time_s;
     let phase = |index: usize| neural.phase[inliers[index]];
-    let gap = max_gap(detections);
+    let ordinary_gap = (3.5 * two_arc::cadence(detections)).clamp(0.07, 0.15);
     let mut suffix = vec![0.; inliers.len() + 1];
     for i in (0..inliers.len()).rev() {
         suffix[i] = suffix[i + 1] + phase(i).clamp(-12., 12.);
@@ -118,22 +114,32 @@ fn detect_bounce(detections: &[Detection], neural: &Neural, inliers: &[usize]) -
     let best = (6..=inliers.len() - 4)
         .filter(|&i| {
             let (a, b) = (time(i - 1), time(i));
-            time(i - 1) - time(0) >= 0.10
+            let (pa, pb) = (phase(i - 1), phase(i));
+            // Never slide the split forward onto two rising observations just
+            // because the preceding phase transition was partially occluded.
+            // A boundary token can be close to zero. Require strong evidence
+            // on both sides of a long gap using the same local voting windows.
+            let wide = b - a > ordinary_gap;
+            pa <= 0.
+                && pb > 0.
+                && a - time(0) >= 0.10
                 && time(i + 3) - b >= 0.045
-                && b - a <= gap
-                && (i..i + 3).all(|k| time(k + 1) - time(k) <= gap)
-                && (i - 3..i).filter(|&k| phase(k) < 0.).count() >= 2
-                && (i..i + 4).filter(|&k| phase(k) > 0.).count() >= 3
+                && b - a <= two_arc_ode::IMPACT_GAP_S as f32
+                && (i..i + 3).all(|k| time(k + 1) - time(k) <= two_arc_ode::REBOUND_GAP_S as f32)
+                && (i - 3..i)
+                    .filter(|&k| if wide { phase(k) <= -1. } else { phase(k) < 0. })
+                    .count()
+                    >= 2
+                && (i..i + 4)
+                    .filter(|&k| if wide { phase(k) >= 1. } else { phase(k) > 0. })
+                    .count()
+                    >= 3
                 && suffix[i] >= 4.
         })
         .max_by(|&i, &j| suffix[i].total_cmp(&suffix[j]))?;
     let (a, b) = (time(best - 1), time(best));
     let (pa, pb) = (phase(best - 1), phase(best));
-    let fraction = if pa < 0. && pb > 0. {
-        -pa / (pb - pa)
-    } else {
-        0.5
-    };
+    let fraction = -pa / (pb - pa);
     Some(Bounce {
         time_s: a + fraction.clamp(0.05, 0.95) * (b - a),
         bracket_s: [a, b],
@@ -151,14 +157,15 @@ fn support(detections: &[Detection], inliers: &[usize], bounce: Option<Bounce>) 
         return [None, None];
     }
     if let Some(event) = bounce {
-        let gap = max_gap(detections);
-        let mut last = event.time_s;
+        let mut gap = two_arc_ode::IMPACT_GAP_S as f32;
+        let mut last = time(inliers[pre - 1]);
         for &i in &inliers[pre..] {
             let t = time(i);
             if t - last > gap || t - event.time_s > 0.60 {
                 break;
             }
             last = t;
+            gap = two_arc_ode::REBOUND_GAP_S as f32;
         }
         [
             Some((time(first), event.time_s)),
@@ -178,7 +185,7 @@ struct Plan {
 
 // Short rebounds sometimes have a strong phase change but only two trusted
 // post-bounce depths. Use the other pixels for an ODE check, retaining their
-// original confidence and the original one-arc fit if refinement fails.
+// original confidence and an incoming-only fallback if refinement fails.
 fn rebound_pixel(neural: &Neural, index: usize) -> bool {
     neural.confidence[index] >= 0.15 && neural.phase[index] >= 1.0
 }
@@ -195,7 +202,8 @@ fn retry_bounce(detections: &[Detection], neural: &Neural) -> Option<(Bounce, Ar
         .filter(|&&i| neural.confidence[i] >= CONFIDENCE)
         .count()
         < 2
-        || detections[first[3]].time_s - detections[first[0]].time_s > 0.14
+        || detections[first[3]].time_s - detections[first[0]].time_s
+            > two_arc_ode::REBOUND_GAP_S as f32 + 2. * two_arc::cadence(detections)
     {
         return None;
     }
@@ -206,35 +214,47 @@ fn retry_bounce(detections: &[Detection], neural: &Neural) -> Option<(Bounce, Ar
     Some((event, spans))
 }
 
+fn fallback_span(
+    detections: &[Detection],
+    neural: &Neural,
+    inliers: &[usize],
+    event: Option<Bounce>,
+) -> Option<(f32, f32)> {
+    // Two consecutive positive phases end the incoming arc even when the
+    // rebound is too short for an ODE fit. Mask isolated positives separately.
+    let limit = event.map_or(f32::INFINITY, |bounce| bounce.time_s);
+    let end = inliers
+        .windows(2)
+        .position(|w| neural.phase[w[0]] > 0. && neural.phase[w[1]] > 0.)
+        .unwrap_or(inliers.len());
+    let incoming: Vec<_> = inliers[..end]
+        .iter()
+        .copied()
+        .take_while(|&i| detections[i].time_s <= limit)
+        .filter(|&i| neural.phase[i] <= 0.)
+        .collect();
+    support(detections, &incoming, None)[0]
+}
+
 fn plan(example: &Example, neural: &Neural) -> Plan {
     let detections = &example.input.detections;
     let inliers = reliable(neural);
-    let event = detect_bounce(detections, neural, &inliers);
-    let spans = support(detections, &inliers, event);
-    let fallback = spans[0].and_then(|(first, end)| {
-        let last = inliers
-            .iter()
-            .map(|&i| detections[i].time_s)
-            .take_while(|&t| t <= end)
-            .last()?;
-        (last - first >= 0.10).then_some((first, last))
-    });
+    let mut event = detect_bounce(detections, neural, &inliers);
+    let mut spans = support(detections, &inliers, event);
+    let mut retry = false;
     if event.is_none()
-        && fallback.is_some()
-        && let Some((bounce, spans)) = retry_bounce(detections, neural)
+        && spans[0].is_some()
+        && let Some((bounce, retry_spans)) = retry_bounce(detections, neural)
     {
-        return Plan {
-            event: Some(bounce),
-            spans,
-            fallback,
-            retry: true,
-        };
+        event = Some(bounce);
+        spans = retry_spans;
+        retry = true;
     }
     Plan {
         event,
         spans,
-        fallback,
-        retry: false,
+        fallback: fallback_span(detections, neural, &inliers, event),
+        retry,
     }
 }
 
@@ -266,7 +286,7 @@ fn fit_controls(
         })
         .collect();
     let mut targets = vec![0.; b * tokens * 3];
-    let mut weights = vec![0.; b * tokens];
+    let mut weights = vec![0.; 2 * b * tokens];
     for (i, ((example, prediction), camera)) in
         examples.iter().zip(neural).zip(&cameras).enumerate()
     {
@@ -278,6 +298,9 @@ fn fit_controls(
                 targets[3 * row..3 * row + 3]
                     .copy_from_slice(&camera.ray(d.pixel).map(|v| v * depth));
                 weights[row] = p;
+                if prediction.phase[j] <= 0. {
+                    weights[b * tokens + row] = p;
+                }
             }
         }
     }
@@ -297,11 +320,8 @@ fn fit_controls(
         device,
     );
     let x = tensor(targets, [b, tokens, 3], device);
-    let w = tensor(weights, [b, tokens], device);
-    let values = values(grid.solve(
-        Tensor::cat(vec![x.clone(), x], 0),
-        Tensor::cat(vec![w.clone(), w], 0),
-    ));
+    let w = tensor(weights, [2 * b, tokens], device);
+    let values = values(grid.solve(Tensor::cat(vec![x.clone(), x], 0), w));
     let rows = values.as_chunks::<{ CONTROLS * 3 }>().0;
     let controls = |i: usize| rows[i].as_chunks::<3>().0.try_into().unwrap();
     (0..b).map(|i| (controls(i), controls(b + i))).collect()
@@ -412,8 +432,16 @@ fn infer_landing(curve: &Curve, spin: [f32; 2]) -> Option<Vec3> {
     let end = curve.spans[0]?.1;
     let pos = curve.point(end, 0).map(f64::from);
     let velocity = curve.velocity(end, 0).map(f64::from);
+    extrapolate_landing(pos, velocity, spin)
+}
+
+fn extrapolate_landing(pos: [f64; 3], velocity: [f64; 3], spin: [f32; 2]) -> Option<Vec3> {
     let h = velocity[0].hypot(velocity[1]);
-    if pos[2] < BALL_RADIUS_M || h <= 0.5 || velocity.iter().any(|v| !v.is_finite()) {
+    if pos[2] < BALL_RADIUS_M
+        || velocity[2] >= -0.5
+        || h <= 0.5
+        || pos.iter().chain(&velocity).any(|v| !v.is_finite())
+    {
         return None;
     }
     let mut state = FlightState {
@@ -426,7 +454,9 @@ fn infer_landing(curve: &Curve, spin: [f32; 2]) -> Option<Vec3> {
         ],
     };
     let aero = AeroParams::default();
-    for _ in 0..75 {
+    // At most 240 ms of unobserved descent. A longer projection can turn
+    // an unobserved rebound into a plausible-looking second landing.
+    for _ in 0..12 {
         let next = aero.integrate(state, 0.02);
         if next.position_m[2] <= BALL_RADIUS_M {
             let fraction =
@@ -434,7 +464,10 @@ fn infer_landing(curve: &Curve, spin: [f32; 2]) -> Option<Vec3> {
             let p = std::array::from_fn(|j| {
                 (state.position_m[j] + fraction * (next.position_m[j] - state.position_m[j])) as f32
             });
-            return p.iter().all(|x| x.is_finite()).then_some(p);
+            return ((-5.0..=29.0).contains(&p[0])
+                && (-4.0..=15.0).contains(&p[1])
+                && p[2].is_finite())
+            .then_some(p);
         }
         state = next;
     }
@@ -662,21 +695,26 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn automatically_brackets_the_phase_change_and_abstains_on_single_arcs() {
+    fn track() -> (Vec<Detection>, Neural) {
         let detections: Vec<_> = (0..24)
             .map(|j| Detection {
                 time_s: j as f32 / 60.0,
                 pixel: [50., 50.],
             })
             .collect();
-        let mut neural = Neural {
+        let neural = Neural {
             depth: vec![10.; 24],
             confidence: vec![0.95; 24],
             phase: [-5.; 12].into_iter().chain([5.; 12]).collect(),
             spin: [0.; 2],
             stroke: 0,
         };
+        (detections, neural)
+    }
+
+    #[test]
+    fn automatically_brackets_the_phase_change_and_abstains_on_single_arcs() {
+        let (detections, mut neural) = track();
         let bounce = detect_bounce(&detections, &neural, &reliable(&neural)).unwrap();
         assert_eq!(
             bounce.bracket_s,
@@ -693,5 +731,68 @@ mod tests {
         assert_eq!(retry.bracket_s, bounce.bracket_s);
         neural.confidence[13] = 0.25;
         assert!(retry_bounce(&detections, &neural).is_none());
+    }
+
+    #[test]
+    fn strong_phase_flip_bridges_occlusions_without_sliding_the_split() {
+        let (mut detections, mut neural) = track();
+        let trusted = reliable(&neural);
+        for d in &mut detections[12..] {
+            d.time_s += 0.20; // 217 ms across impact
+        }
+        for d in &mut detections[14..] {
+            d.time_s += 0.10; // 117 ms after two rebound frames
+        }
+        let event = detect_bounce(&detections, &neural, &trusted).unwrap();
+        assert_eq!(
+            event.bracket_s,
+            [detections[11].time_s, detections[12].time_s]
+        );
+        let spans = support(&detections, &trusted, Some(event));
+        assert_eq!(spans[1], Some((event.time_s, detections[23].time_s)));
+
+        neural.phase[12..16].fill(0.2);
+        assert!(detect_bounce(&detections, &neural, &trusted).is_none());
+        neural.phase[12..].fill(5.);
+        for d in &mut detections[12..] {
+            d.time_s += 0.04;
+        }
+        assert!(detect_bounce(&detections, &neural, &trusted).is_none());
+    }
+
+    #[test]
+    fn cannot_borrow_a_negative_phase_to_make_four_rebound_points() {
+        let (detections, mut neural) = track();
+        neural.phase[..21].fill(-5.);
+        assert!(detect_bounce(&detections, &neural, &reliable(&neural)).is_none());
+    }
+
+    #[test]
+    fn fallback_ends_before_a_short_rebound_even_without_a_proposal() {
+        let (detections, mut neural) = track();
+        neural.phase[4] = 3.; // isolated positive does not end a flight
+        neural.phase[14..].fill(-5.);
+        let trusted = reliable(&neural);
+        assert!(detect_bounce(&detections, &neural, &trusted).is_none());
+        assert_eq!(
+            fallback_span(&detections, &neural, &trusted, None),
+            Some((0., detections[11].time_s))
+        );
+        neural.phase[..6].fill(5.);
+        assert!(fallback_span(&detections, &neural, &trusted, None).is_none());
+    }
+
+    #[test]
+    fn fallback_landing_requires_nearby_descent_and_plausible_coordinates() {
+        let estimate = |x, y, z, vz| extrapolate_landing([x, y, z], [12., 0., vz], [0.; 2]);
+        let p = estimate(18., 5., 0.5, -3.).unwrap();
+        assert!((18.0..21.0).contains(&p[0]));
+        assert!((p[2] - BALL_RADIUS_M as f32).abs() < 1e-6);
+        assert!(estimate(18., 5., 0.05, 0.8).is_none());
+        assert!(estimate(18., 5., 0.05, -0.5).is_none());
+        assert!(estimate(18., 5., 2., -3.).is_none());
+        for (x, y) in [(-9., 5.), (28.9, 5.), (18., -4.1), (18., 15.1)] {
+            assert!(estimate(x, y, 0.5, -3.).is_none());
+        }
     }
 }

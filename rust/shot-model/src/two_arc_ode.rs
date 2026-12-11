@@ -18,6 +18,11 @@ const DIM: usize = 11;
 const PX_SD: f64 = 2.5;
 const HUBER_TRANSITION: f64 = 2.5;
 const MIN_CONFIDENCE: f64 = 0.15;
+// The first outgoing measurement brackets the impact with the last incoming
+// one. Later gaps are occlusions within the same continuous rebound.
+pub(crate) const IMPACT_GAP_S: f64 = 0.225;
+// Nine 59.94 Hz intervals take 150.15 ms.
+pub(crate) const REBOUND_GAP_S: f64 = 0.151;
 const MAX_FLIGHT_SPEED_M_S: f64 = 100.0;
 const RAD_PER_RPM: f64 = std::f64::consts::TAU / 60.0;
 const TOP_RANGE: (f64, f64) = (-2000.0 * RAD_PER_RPM, 3000.0 * RAD_PER_RPM);
@@ -94,18 +99,6 @@ fn inliers(camera: &Camera, pixels: &[Pixel]) -> Result<Vec<Pixel>, &'static str
         .collect())
 }
 
-fn cadence(raw: &[Pixel]) -> f64 {
-    let mut steps: Vec<_> = raw
-        .windows(2)
-        .map(|pair| pair[1].time_s - pair[0].time_s)
-        .collect();
-    steps.sort_unstable_by(f64::total_cmp);
-    steps
-        .get(steps.len().saturating_sub(1) / 2)
-        .copied()
-        .unwrap_or(1.0 / 60.0)
-}
-
 fn spin_prior_residual(spin_rad_s: f64, scale_rad_s: f64) -> f64 {
     let normalized = spin_rad_s / scale_rad_s;
     if normalized.abs() <= 1.0 {
@@ -139,8 +132,8 @@ impl Problem {
             {
                 depth_anchor = Some((0.5 * (first.time_s + last.time_s), depth));
             }
-            let max_gap = (3.5 * cadence(&input.incoming)).clamp(0.07, 0.15);
             let mut previous = last.time_s;
+            let mut max_gap = IMPACT_GAP_S;
             incoming.extend(pre.iter().copied().map(|pixel| Measurement { view, pixel }));
             for pixel in post {
                 if pixel.time_s <= previous {
@@ -150,6 +143,7 @@ impl Problem {
                     break;
                 }
                 previous = pixel.time_s;
+                max_gap = REBOUND_GAP_S;
                 outgoing.push(Measurement { view, pixel });
             }
         }
@@ -721,6 +715,23 @@ mod tests {
         let abstained = result.spin_with_sigma_scale(110.0 / sigma);
         assert_eq!(abstained.status, "abstain");
         assert_eq!(abstained.class, None);
+    }
+
+    #[test]
+    fn brackets_a_missing_contact_and_keeps_the_rebound_after_a_brief_gap() {
+        let (truth, mut case) = case();
+        let view = &mut case.views[0];
+        view.incoming.truncate(25);
+        view.outgoing.drain(..6);
+        view.outgoing.drain(2..8);
+        let problem = Problem::new(&case).unwrap();
+        assert_eq!(problem.earliest_bounce, 24. / 60.);
+        assert_eq!(problem.latest_bounce, 37. / 60.);
+        assert!(problem.outgoing.len() > 10);
+        let result = fit(&case).unwrap();
+        assert!((result.time_s - truth.time_s).abs() < 0.01);
+        case.views[0].incoming.pop();
+        assert_eq!(fit(&case).err(), Some("insufficient_two_arc_support"));
     }
 
     #[test]
