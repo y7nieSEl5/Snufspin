@@ -4,7 +4,13 @@ The Burn tagger trains from fresh weights on procedurally generated rallies. Eac
 
 A clean sample tracks the ball, including an out-of-play ball in the dead state. Distractors receive a negative cleanliness label and no phase loss. The first clean in-play observation after each hit supplies its onset and timing target. An entirely missed shot still contributes a reference event. Cropping a rally preserves the original observation labels.
 
-Each detection contributes 35 features including the calibrated ray, two angular jumps, log gaps, and ground-plane position. Two temporal convolutions with dilations 1 and 3 precede a four-layer, four-head transformer of width 160. The model sees no absolute clock feature. Inference takes the central six seconds of each 12-second window at six-second strides. The global decoder skips distractors, requires four retained incoming detections spanning at least 120 ms, and allows the first flight to start before the clip. Positive loss weights are 5 for distractors and 12 for onsets. Decoding corrects the logits for these weights and charges 2 log-score units for ending a flight.
+With `--timelines`, each example has zero, one or two points with probabilities 10%, 60% and 30%. Quiet spans last 4–12 seconds and can also precede or follow play. Stationary latches, drifting tracks and stray parabolic tracks last 5–30 frames before clipping or missing detections. These longer distractors are simulated. Projected out-of-play balls can bounce or roll through quiet intervals. A low final shot may strike the net. Its simulated speed drops at the mesh and its subsequent fall is dead. Omitting the flag preserves the seeded single-rally generator.
+
+Each detection contributes 35 features including the calibrated ray, angular jumps, log gaps and ground-plane position. Five residual convolutions with dilations 1, 2, 4, 8 and 16 precede four transformer layers of width 160. At each layer, the four attention heads use fixed additive biases for signed separation `d = key time − query time` in seconds. The biases are `−3|d| − 2.5d`, `−3|d| + 2.5d`, `−10|d|` and zero. The first two favor opposite temporal directions, the third favors nearby observations and the fourth has unrestricted range. Schema 1 weights still load with the original two convolutions and standard attention.
+
+Training samples one overlapping window per timeline per epoch. The same 12-second contexts and disjoint six-second interiors are used at training, validation and inference. Context affects attention and convolution but only interior labels contribute to loss. Validation scores every interior. Synthetic validation loss selects the checkpoint. CalTennis is excluded from training and checkpoint selection.
+
+The global decoder scores skipping with `log(1 − p_clean)` and keeping with `log(p_clean) + log p(phase | clean)`. It subtracts the skip score from both alternatives. Only retained incoming detections count toward the four observations spanning at least 120 ms. At the first retained observation a cropped flight competes against an onset using the residual clean probability after accounting for onsets. The decoder corrects positive loss weights of 5 for distractors and 12 for onsets and charges two log-score units for ending a flight.
 
 ## Reproduction on sc4
 
@@ -14,22 +20,27 @@ Run from the checkout root with a CUDA device available. Use new output paths fo
 cargo build --locked --release --manifest-path rust/shot-model/Cargo.toml
 bin=rust/shot-model/target/release/snufspin-shot
 tools=benchmarks/trajectory/rally-tagger
-run=outputs/rally-tagger
+run=outputs/rally-tagger/v2
 mkdir -p "$run"
-"$bin" generate-rallies "$run/train.jsonl" --rallies 6144 --seed 731
-"$bin" generate-rallies "$run/validation.jsonl" --rallies 384 --seed 732
-"$bin" generate-rallies "$run/test.jsonl" --rallies 512 --seed 733
-"$bin" train-rallies "$run" "$run/model" --epochs 8 --batch-size 32 --seed 731
+"$bin" generate-rallies "$run/train.jsonl" --timelines --rallies 15000 --seed 831
+"$bin" generate-rallies "$run/validation.jsonl" --timelines --rallies 480 --seed 832
+"$bin" generate-rallies "$run/test.jsonl" --timelines --rallies 640 --seed 833
+"$bin" train-rallies "$run" "$run/model" --epochs 20 --batch-size 32 --seed 831
 "$bin" infer-rallies "$run/model" "$run/test.jsonl" "$run/synthetic-pred"
 "$bin" infer-real-physics "$STAGE2" "$run/synthetic-pred/shots.jsonl" "$run/synthetic-pred/physics.jsonl"
 python3 "$tools/score.py" "$run/test.jsonl" "$run/synthetic-pred"
+pred="$run/synthetic-pred"
+python3 "$tools/physics.py" "$pred" --prepare "$run/test.jsonl"
+"$bin" infer-real-physics "$STAGE2" "$pred/oracle-shots.jsonl" "$pred/oracle-physics.jsonl"
+python3 "$tools/physics.py" "$pred"
+python3 -m unittest discover -s "$tools"
 ~~~
 
 For a measured clip, supply a JSONL row with a unique string `id`, the same calibrated pinhole `camera` as a ShotInput, and ordered `samples` containing `time_s` and undistorted `pixel` pairs. Use seconds since the start of the clip. The output file `events.jsonl` gives clip-relative racket times. Each row of `shots.jsonl` has the matching shot ID and unmarked physics input with times relative to that hit.
 
 ## CalTennis check
 
-Set CALTENNIS to the snapshot root and PILOT to the directory containing the three cached pilot tracks and their provenance. The [inventory](caltennis-split.jsonl) groups recordings by date, marks duplicate files, and reserves 89 unique videos across 93 files. The [pilot marks](../pilot-flights.json) cover selected flights. The [reviewed intervals](reviewed.json) list all visually identified hits over shorter spans of those same tracks. Frame indices are zero-based and both interval endpoints are inclusive. To score a new review, supply a copy of that file containing only the reviewed clips, each with a continuous frame range and all racket contacts in it. An empty hit list is valid for a quiet interval.
+Set CALTENNIS to the snapshot root and PILOT to the directory containing the three cached pilot tracks and their provenance. The [inventory](caltennis-split.jsonl) groups recordings by date, marks duplicate files, and reserves 89 unique videos across 93 files. The [pilot marks](../pilot-flights.json) cover selected flights. The [reviewed intervals](reviewed.json) list all visually identified hits over shorter spans of those same tracks. Frame indices are zero-based and both interval endpoints are inclusive. To score a new review, supply a copy of that file containing only the reviewed clips, each with a continuous frame range and all racket contacts in it. An empty hit list is valid for a quiet interval. Optional `quiet_frames` pairs add disjoint, fully reviewed stretches without contacts. They contribute calls to combined precision and have a separate calls-per-minute denominator. Gaps between reviewed ranges are unscored.
 
 ~~~sh
 python3 "$tools/pilot.py" "$CALTENNIS" "$PILOT" "$run/short" --reviewed "$tools/reviewed.json"
@@ -38,9 +49,9 @@ python3 "$tools/pilot.py" "$CALTENNIS" "$PILOT" "$run/short" --reviewed "$tools/
 python3 "$tools/score.py" "$run/short/marks.jsonl" "$run/real-pred"
 ~~~
 
-## First run
+## First run (schema 1)
 
-Epoch 8 had the lowest synthetic validation loss (0.48177). The scorer matches events one-to-one within a fixed tolerance, maximizing match count then minimizing total absolute timing error. The median below is conditional on matching. Removing all labels before inference reproduced the synthetic event and shot files byte for byte.
+This historical run used 6,144 training rallies, 384 validation rallies and 512 test rallies with seeds 731, 732 and 733. Epoch 8 had the lowest synthetic validation loss (0.48177). The scorer matches events one-to-one within a fixed tolerance, maximizing match count then minimizing total absolute timing error. The median below is conditional on matching. Removing all labels before inference reproduced the synthetic event and shot files byte for byte.
 
 | Sample | Tolerance | Hits | Calls | Matches | Precision | Recall | Median error |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -51,3 +62,52 @@ Epoch 8 had the lowest synthetic validation loss (0.48177). The scorer matches e
 Six synthetic hits lacked a clean onset. Of 2,584 decoded synthetic shots, 1,455 yielded a two-arc ODE fit, 1,095 used the one-arc fallback, and 34 were unresolved. These counts measure reconstruction coverage. They include incorrect calls.
 
 The short intervals were selected from known active play and reviewed after inference. Racket overlap and occlusion make some frame marks approximate. Mar 4 missed the serve, Oct 2 matched all three hits, and Mar 9 produced three extra calls and one miss at 100 ms. The sample is too small for a general real-world accuracy estimate. Across the full three minutes, 9 of the 15 earlier preliminary marks matched within 100 ms. Most of the 150 calls fall outside fully reviewed footage.
+
+## Timeline run (schema 2)
+
+Epoch 20 of 20 gave the lowest validation loss, 0.20473. The 15,000 training timelines contained 87,988 hits, 87,111 supervised onsets, 1,531 dead-only examples and 2,569 net contacts. The new validation set includes downtime, so its loss is not directly comparable with the first run. The historical test regenerated byte for byte with seed 733. On all 640 new test timelines, removing labels before inference reproduced both prediction files byte for byte. All 3,955 reference hits count toward recall, including 40 without a clean onset.
+
+| Synthetic test | Model and decoder | Tolerance | Calls | Matches | Precision | Recall | Median error |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 historical rallies | New, soft skip | 50 ms | 2,460 | 2,133 | 86.7% | 85.6% | 10.9 ms |
+| 512 historical rallies | New, soft skip | 100 ms | 2,460 | 2,356 | 95.8% | 94.6% | 12.7 ms |
+| 640 timelines | Original, hard cutoff | 100 ms | 5,999 | 3,167 | 52.8% | 80.1% | 18.8 ms |
+| 640 timelines | Original, soft skip | 100 ms | 6,023 | 3,208 | 53.3% | 81.1% | 18.9 ms |
+| 640 timelines | New, hard cutoff | 100 ms | 3,873 | 3,588 | 92.6% | 90.7% | 14.1 ms |
+| 640 timelines | New, soft skip | 100 ms | 3,878 | 3,598 | 92.8% | 91.0% | 14.1 ms |
+| 640 timelines | New, soft skip | 50 ms | 3,878 | 3,214 | 82.9% | 81.3% | 12.2 ms |
+
+The hard-cutoff control used commit `12963ae` with the same weights and inputs as each corresponding soft-skip run. On the 73 dead-only timelines the original model emitted 107 calls with hard filtering and 108 with soft skipping. The new model emitted zero with either decoder. The encoder, training schedule and generator changed together, so this comparison only isolates the decoder change, including its opening rule.
+
+### CalTennis holdout
+
+Four additional visually reviewed quiet spans totaling 34.02 seconds were frozen before training. The active and quiet spans together cover 48.92 seconds. The earlier model had already been run on these clips. These measurements describe the reviewed intervals only.
+
+| At 100 ms | Original, hard cutoff | New, soft skip |
+| --- | ---: | ---: |
+| Active hits matched | 8/10 | 7/10 |
+| Active precision | 8/11 (72.7%) | 7/8 (87.5%) |
+| Median matched timing error | 25.0 ms | 14.5 ms |
+| Quiet calls | 19 (33.5/min) | 11 (19.4/min) |
+| Combined precision | 8/30 (26.7%) | 7/19 (36.8%) |
+| Combined recall | 80.0% | 70.0% |
+| Calls across all three minutes | 150 | 95 |
+| Matches to 15 sparse pilot marks | 9 | 8 |
+
+All 11 remaining quiet calls occurred on Mar 4. Both models missed its opening serve and matched all three Oct 2 hits. The new model lost the Mar 9 match near 36.40 s, emitting a call at 36.02 s. Its two decoders gave the same reviewed counts. With only ten fully reviewed hits, the change of one hit moves recall by ten percentage points. There is no full-minute precision estimate. The synthetic downtime result substantially overstates real-world rejection.
+
+### Downstream landing accuracy
+
+The fixed `stage2-fresh-160x4-731-spin-calibrated` model processed all 3,878 predicted shots. It returned 1,934 two-arc fits, 1,842 single-arc reconstructions and 102 unresolved results. Of 3,598 hits matched at 100 ms, 3,163 had a reference first landing before a volley or net interception. The error is Euclidean distance on the court plane.
+
+The bounds oracle uses the true contact time and all measured pixels until the next hit or second bounce, whichever comes first. The clean oracle also removes distractors and dead observations. Both retain localization noise and missed frames. Neither gets a bounce mark. The predicted, bounds and clean inputs returned landings for 2,928, 2,659 and 2,944 of the 3,163 eligible shots respectively.
+
+| Matched subset | Input | Median | 90th percentile | Within 1 m |
+| --- | --- | ---: | ---: | ---: |
+| Both returned a landing (2,906) | Predicted | 0.170 m | 3.739 m | 2,094 |
+| Both returned a landing (2,906) | Clean oracle | 0.169 m | 3.592 m | 2,082 |
+| All three returned a landing (2,532) | Predicted | 0.143 m | 3.045 m | 1,903 |
+| All three returned a landing (2,532) | Bounds oracle | 0.211 m | 6.959 m | 1,704 |
+| All three returned a landing (2,532) | Clean oracle | 0.141 m | 3.013 m | 1,892 |
+
+The small median difference coexists with long error tails. These are conditional synthetic estimates. The pilot clips lack verified court-plane landing coordinates.

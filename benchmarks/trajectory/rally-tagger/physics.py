@@ -76,7 +76,10 @@ def report(directory):
     if oracle:
         raise ValueError("Unexpected oracle results")
     common = set.intersection(*(set(v) for v in errors.values()))
+    direct = errors["predicted"].keys() & errors["clean"].keys()
     return dict(matched_with_reference_landing=len(labels),
+                predicted_vs_clean={k: summary(errors[k][i] for i in direct)
+                                    for k in ("predicted", "clean")},
                 available={k: summary(v.values()) for k, v in errors.items()},
                 paired={k: summary(v[i] for i in common) for k, v in errors.items()})
 

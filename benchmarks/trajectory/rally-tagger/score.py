@@ -66,12 +66,15 @@ def score(reference, directory):
     selected_ids = []
     quiet = {}
     observed = 0
+    dead_only = []
     synthetic = True
     for row in read_rows(reference):
         if "rally_id" in row:
             key = row["rally_id"]
             # Reference events remain authoritative even for wholly missed shots.
             truth = [e["time_s"] for e in row["events"] if e["kind"] == "hit"]
+            if not row["events"]:
+                dead_only.append(len(predictions[key]["hits"]))
             observed += sum(s["onset_offset_s"] is not None for s in row["samples"])
             complete = True
         else:
@@ -117,6 +120,9 @@ def score(reference, directory):
                                              recall=active["recall"])
     if synthetic:
         report["unobserved_hits"] = report["within_100ms"]["references"] - observed
+        if dead_only:
+            report["dead_only"] = dict(clips=len(dead_only), calls=sum(dead_only),
+                                       clips_with_calls=sum(n > 0 for n in dead_only))
     else:
         report["per_clip_100ms"] = {k: summarize([v], 0.1) for k, v in clips.items()}
     physics = directory / "physics.jsonl"

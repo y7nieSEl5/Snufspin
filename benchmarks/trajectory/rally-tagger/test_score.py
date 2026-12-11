@@ -59,3 +59,13 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(result["matched_with_reference_landing"], 1)
         self.assertEqual(result["available"]["predicted"]["median_m"], 5.)
         self.assertEqual(result["paired"]["predicted"]["count"], 0)
+        self.assertEqual(result["predicted_vs_clean"]["predicted"]["count"], 1)
+
+    def test_dead_only_calls_count_toward_precision(self):
+        ref = self.rows("test.jsonl", dict(rally_id=1, events=[], samples=[]),
+                        dict(rally_id=2, events=[dict(kind="hit", time_s=0.)], samples=[]))
+        self.rows("events.jsonl", dict(id=1, hits=[dict(id="a", time_s=1.)]),
+                  dict(id=2, hits=[dict(id="b", time_s=0.)]))
+        result = score(ref, self.root)
+        self.assertEqual(result["dead_only"], dict(clips=1, calls=1, clips_with_calls=1))
+        self.assertEqual(result["within_100ms"]["precision"], 0.5)
