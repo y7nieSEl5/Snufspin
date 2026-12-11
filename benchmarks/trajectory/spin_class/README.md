@@ -22,6 +22,8 @@ On the real tracks, the automatic detector and confidence checks produced a spin
 
 ## Reproduce
 
+The heads in `heads.json` were trained on Alexandra Göppert's [AD-Trajectories](https://huggingface.co/datasets/XSpaceCoderX/AD-Trajectories). The dataset card lists GPL-3.0.
+
 Run from the repository root with the AD archive from the two-arc benchmark and ACE revision `d9482f72009bc69ba9815126d50103df2ca0a1f7`. The recorded feature exports used Burn 0.23.0-pre.3 with the Metal device on the Mac. The standard project binary uses CUDA. The Python scorer joins by view ID and checks split disjointness.
 
 ~~~sh
