@@ -1,0 +1,112 @@
+"""One-to-one event scoring for synthetic, complete, or sparsely marked clips."""
+
+import argparse
+import json
+import math
+from collections import Counter
+from pathlib import Path
+from statistics import median
+
+
+def match(truth, predicted, tolerance):
+    # For ordered events, maximizing cardinality then minimizing absolute error
+    # has a noncrossing optimum. A call can match at most one reference hit.
+    previous = [(0, 0.0, ())] * (len(predicted) + 1)
+    ordered = sorted(predicted)
+    for t in sorted(truth):
+        row = [(0, 0.0, ())]
+        for j, p in enumerate(ordered, 1):
+            best = max(previous[j], row[-1])
+            error = abs(t - p)
+            if error <= tolerance:
+                n, cost, errors = previous[j - 1]
+                best = max(best, (n + 1, cost - error, errors + (error,)))
+            row.append(best)
+        previous = row
+    return previous[-1][2]
+
+
+def read_rows(path):
+    with path.open() as stream:
+        for line in stream:
+            yield json.loads(line)
+
+
+def index(rows):
+    result = {}
+    for row in rows:
+        if row["id"] in result:
+            raise ValueError(f"Duplicate id {row['id']}")
+        result[row["id"]] = row
+    return result
+
+
+def summarize(clips, tolerance):
+    errors = []
+    total = predicted = 0
+    for truth, calls, complete in clips:
+        errors.extend(match(truth, calls, tolerance))
+        total += len(truth)
+        predicted += len(calls)
+    result = dict(references=total, calls=predicted, matched=len(errors),
+                  median_matched_error_ms=round(1000 * median(errors), 2) if errors else None)
+    if all(c[2] for c in clips):
+        result.update(precision=len(errors) / predicted if predicted else None,
+                      recall=len(errors) / total if total else None)
+    return result
+
+
+def score(reference, directory):
+    predictions = index(read_rows(directory / "events.jsonl"))
+    clips = {}
+    selected_ids = []
+    observed = 0
+    synthetic = True
+    for row in read_rows(reference):
+        if "rally_id" in row:
+            key = row["rally_id"]
+            # Reference events remain authoritative even for wholly missed shots.
+            truth = [e["time_s"] for e in row["events"] if e["kind"] == "hit"]
+            observed += sum(s["onset_offset_s"] is not None for s in row["samples"])
+            complete = True
+        else:
+            synthetic = False
+            key, truth, complete = row["id"], row["hits_s"], row["complete"]
+            if type(complete) is not bool:
+                raise ValueError("Declare whether all hits were annotated")
+        hits = predictions[key]["hits"]
+        if "interval_s" in row:
+            start, stop = row["interval_s"]
+            if not 0 <= start < stop or any(not start <= t < stop for t in truth):
+                raise ValueError(f"Invalid scoring interval for {key}")
+            hits = [h for h in hits if start <= h["time_s"] < stop]
+        calls = [h["time_s"] for h in hits]
+        selected_ids.extend(h["id"] for h in hits)
+        if key in clips or any(not math.isfinite(t) or t < 0 for t in truth + calls):
+            raise ValueError(f"Invalid timestamp or duplicate clip {key}")
+        clips[key] = (truth, calls, complete)
+    if not clips or clips.keys() != predictions.keys():
+        raise ValueError("Provide one reference and prediction per clip, including empty clips")
+    report = dict(clips=len(clips), complete=all(v[2] for v in clips.values()))
+    for ms in (50, 100):
+        report[f"within_{ms}ms"] = summarize(clips.values(), ms / 1000)
+    if synthetic:
+        report["unobserved_hits"] = report["within_100ms"]["references"] - observed
+    else:
+        report["per_clip_100ms"] = {k: summarize([v], 0.1) for k, v in clips.items()}
+    physics = directory / "physics.jsonl"
+    if physics.exists():
+        methods = index(read_rows(physics))
+        ids = [hit["id"] for row in predictions.values() for hit in row["hits"]]
+        if len(ids) != len(methods) or set(ids) != methods.keys():
+            raise ValueError("Every predicted shot needs exactly one physics result")
+        report["physics_methods"] = Counter(methods[key]["method"] for key in selected_ids)
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("predictions", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(score(args.reference, args.predictions), indent=2, allow_nan=False))
