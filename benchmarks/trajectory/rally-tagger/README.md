@@ -80,7 +80,7 @@ It uses Python 3, FFmpeg and FFprobe. It finds `outputs/caltennis-pilot` in the 
 4. **B**, **N** and **M** add optional bounces, net contacts and notes. They do not change play state. Select a mark and step to another frame to move it. The automatic play start follows its hit. Explicit state changes stay where you placed them.
 5. **Finish clip** confirms every hit and state change through the last frame. After confirming all three clips, choose **Export → Export labels**. Editing after export requires another export to update the scoring snapshot.
 
-Drafts autosave to `outputs/rally-tagger/annotations/session.json`. Use **Export → Download draft** for an extra copy. To restore one, stop the server, back up the current session file and put the downloaded JSON in its place before restarting. Final `reviewed.json` and `marks.jsonl` go beside the draft, separate from the older interval review in this repository.
+Drafts autosave to `outputs/rally-tagger/annotations/session.json`. Use **Export → Download draft** for an extra copy. To restore one, stop the server, back up the current session file and put the downloaded JSON in its place before restarting. Final `reviewed.json` and `marks.jsonl` go beside the draft, separate from the committed benchmark snapshots.
 
 ~~~sh
 python3 benchmarks/trajectory/rally-tagger/score.py outputs/rally-tagger/annotations/marks.jsonl outputs/rally-tagger/v2/real-pred
@@ -90,13 +90,15 @@ Full-clip scores include every call once. The additional `downtime_100ms` statis
 
 ## CalTennis check
 
-Set CALTENNIS to the snapshot root and PILOT to the directory containing the three cached pilot tracks and their provenance. The [inventory](caltennis-split.jsonl) groups recordings by date, marks duplicate files, and reserves 89 unique videos across 93 files. The [pilot marks](../pilot-flights.json) cover selected flights. The [reviewed intervals](reviewed.json) list all visually identified hits over shorter spans of those same tracks. Frame indices are zero-based and both interval endpoints are inclusive. To score a new review, supply a copy of that file containing only the reviewed clips, each with a continuous frame range and all racket contacts in it. An empty hit list is valid for a quiet interval. Optional `quiet_frames` pairs add disjoint, fully reviewed stretches without contacts. They contribute calls to combined precision and have a separate calls-per-minute denominator. Gaps between reviewed ranges are unscored.
+Set CALTENNIS to the snapshot root and PILOT to the directory containing the three cached pilot tracks and their provenance. The [inventory](caltennis-split.jsonl) groups recordings by date, marks duplicate files, and reserves 89 unique videos across 93 files. The [pilot marks](../pilot-flights.json) cover selected flights. The [full review](reviewed.json) covers all 3,596 frames of each clip. It contains 63 racket contacts, 62 marked bounces and four net contacts. Only the racket contacts are hit references. The [earlier interval review](reviewed-intervals.json) remains available to reproduce the historical results below. Use one review at a time. The clips overlap.
+
+Frame indices are zero-based and both interval endpoints are inclusive. To score a new review, supply only the reviewed clips, each with a continuous frame range and all marked racket contacts in it. An empty hit list is valid for a quiet interval. Optional `quiet_frames` pairs add disjoint, fully reviewed stretches without contacts. They contribute calls to combined precision and have a separate calls-per-minute denominator. Gaps between reviewed ranges are unscored.
 
 ~~~sh
-python3 "$tools/pilot.py" "$CALTENNIS" "$PILOT" "$run/short" --reviewed "$tools/reviewed.json"
-"$bin" infer-rallies "$run/model" "$run/short/inputs.jsonl" "$run/real-pred"
+python3 "$tools/pilot.py" "$CALTENNIS" "$PILOT" "$run/full" --reviewed "$tools/reviewed.json"
+"$bin" infer-rallies "$run/model" "$run/full/inputs.jsonl" "$run/real-pred"
 "$bin" infer-real-physics "$STAGE2" "$run/real-pred/shots.jsonl" "$run/real-pred/physics.jsonl"
-python3 "$tools/score.py" "$run/short/marks.jsonl" "$run/real-pred"
+python3 "$tools/score.py" "$run/full/marks.jsonl" "$run/real-pred"
 ~~~
 
 ## First run (schema 1)
@@ -111,7 +113,7 @@ This historical run used 6,144 training rallies, 384 validation rallies and 512 
 
 Six synthetic hits lacked a clean onset. Of 2,584 decoded synthetic shots, 1,455 yielded a two-arc ODE fit, 1,095 used the one-arc fallback, and 34 were unresolved. These counts measure reconstruction coverage. They include incorrect calls.
 
-The short intervals were selected from known active play and reviewed after inference. Racket overlap and occlusion make some frame marks approximate. Mar 4 missed the serve, Oct 2 matched all three hits, and Mar 9 produced three extra calls and one miss at 100 ms. The sample is too small for a general real-world accuracy estimate. Across the full three minutes, 9 of the 15 earlier preliminary marks matched within 100 ms. Most of the 150 calls fall outside fully reviewed footage.
+The short intervals were selected from known active play and reviewed after inference. Racket overlap and occlusion make some frame marks approximate. Mar 4 missed the serve, Oct 2 matched all three hits, and Mar 9 produced three extra calls and one miss at 100 ms. The sample is too small for a general real-world accuracy estimate. Across the full three minutes, 9 of the 15 earlier preliminary marks matched within 100 ms. Most of the 150 calls fell outside the intervals reviewed at the time.
 
 ## Original timeline run (schema 2)
 
@@ -146,7 +148,7 @@ Four additional visually reviewed quiet spans totaling 34.02 seconds were frozen
 | Calls across all three minutes | 150 | 95 |
 | Matches to 15 sparse pilot marks | 9 | 8 |
 
-All 11 remaining quiet calls occurred on Mar 4. Both models missed its opening serve and matched all three Oct 2 hits. The new model lost the Mar 9 match near 36.40 s, emitting a call at 36.02 s. Its two decoders gave the same reviewed counts. With only ten fully reviewed hits, the change of one hit moves recall by ten percentage points. There is no full-minute precision estimate. The synthetic downtime result substantially overstates real-world rejection.
+All 11 remaining quiet calls occurred on Mar 4. Both models missed its opening serve and matched all three Oct 2 hits. The new model lost the Mar 9 match near 36.40 s, emitting a call at 36.02 s. Its two decoders gave the same reviewed counts. With only ten fully reviewed hits, the change of one hit moves recall by ten percentage points. That review could not measure full-minute precision. The synthetic downtime result substantially overstates real-world rejection.
 
 ### Downstream landing accuracy
 
@@ -184,4 +186,4 @@ At ±50 ms on the extended test, precision and recall changed from 79.1% / 79.8%
 | Extended test, seed 933 | 62 | 12 (11) | 0 (0) |
 | Original timeline test, seed 833 | 73 | 0 (0) | 4 (4) |
 
-The original downtime subset regressed. The other two checks measure rejection on draws from the new simulator and do not establish real-footage performance. Keep both checkpoints for a paired comparison once the manual review is complete.
+The original downtime subset regressed. The other two checks measure rejection on draws from the new simulator and do not establish real-footage performance. Both checkpoints were frozen before the full review.

@@ -1,0 +1,21 @@
+{
+  "mar4": {
+    "frames": [2700, 3010],
+    "quiet_frames": [[600, 1560], [2205, 2655], [3315, 3595]],
+    "quiet_notes": "Players meet and change positions, wait for the next serve, then walk back after play.",
+    "hit_frames": [2716, 2771, 2860, 2952],
+    "notes": "Doubles serve and three returns. Both far-side contacts are approximate within the racket overlap."
+  },
+  "oct2": {
+    "frames": [1740, 2050],
+    "quiet_frames": [[2505, 2850]],
+    "quiet_notes": "Near player walks back behind the baseline to collect a ball.",
+    "hit_frames": [1790, 1895, 1996],
+    "notes": "Three groundstrokes. Ball changes direction during overlap with the far racket near 1895."
+  },
+  "mar9": {
+    "frames": [2040, 2310],
+    "hit_frames": [2076, 2182, 2270],
+    "notes": "Near racket occluded at 2076, first outbound ball at 2077. Far contact near 2182, then a near backhand."
+  }
+}

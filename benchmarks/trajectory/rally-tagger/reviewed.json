@@ -1,21 +1,656 @@
 {
   "mar4": {
-    "frames": [2700, 3010],
-    "quiet_frames": [[600, 1560], [2205, 2655], [3315, 3595]],
-    "quiet_notes": "Players meet and change positions, wait for the next serve, then walk back after play.",
-    "hit_frames": [2716, 2771, 2860, 2952],
-    "notes": "Doubles serve and three returns. Both far-side contacts are approximate within the racket overlap."
+    "frames": [
+      0,
+      3595
+    ],
+    "hit_frames": [
+      331,
+      385,
+      439,
+      2716,
+      2771,
+      2860,
+      2950,
+      3063,
+      3168,
+      3250
+    ],
+    "downtime_frames": [
+      [
+        0,
+        272
+      ],
+      [
+        544,
+        2310
+      ],
+      [
+        3304,
+        3595
+      ]
+    ],
+    "events": [
+      {
+        "kind": "bounce",
+        "frame": 305
+      },
+      {
+        "kind": "hit",
+        "frame": 331
+      },
+      {
+        "kind": "hit",
+        "frame": 385
+      },
+      {
+        "kind": "bounce",
+        "frame": 430
+      },
+      {
+        "kind": "hit",
+        "frame": 439
+      },
+      {
+        "kind": "bounce",
+        "frame": 478
+      },
+      {
+        "kind": "hit",
+        "frame": 2716
+      },
+      {
+        "kind": "bounce",
+        "frame": 2749
+      },
+      {
+        "kind": "hit",
+        "frame": 2771
+      },
+      {
+        "kind": "bounce",
+        "frame": 2829
+      },
+      {
+        "kind": "hit",
+        "frame": 2860
+      },
+      {
+        "kind": "bounce",
+        "frame": 2925
+      },
+      {
+        "kind": "hit",
+        "frame": 2950
+      },
+      {
+        "kind": "bounce",
+        "frame": 3029
+      },
+      {
+        "kind": "hit",
+        "frame": 3063
+      },
+      {
+        "kind": "bounce",
+        "frame": 3120
+      },
+      {
+        "kind": "hit",
+        "frame": 3168
+      },
+      {
+        "kind": "bounce",
+        "frame": 3223
+      },
+      {
+        "kind": "hit",
+        "frame": 3250
+      },
+      {
+        "kind": "bounce",
+        "frame": 3261
+      }
+    ],
+    "video_sha256": "6911dc53d5b0654257264c96cdc37d133e99f3821f036a184ad01bfc498403e9"
   },
   "oct2": {
-    "frames": [1740, 2050],
-    "quiet_frames": [[2505, 2850]],
-    "quiet_notes": "Near player walks back behind the baseline to collect a ball.",
-    "hit_frames": [1790, 1895, 1996],
-    "notes": "Three groundstrokes. Ball changes direction during overlap with the far racket near 1895."
+    "frames": [
+      0,
+      3595
+    ],
+    "hit_frames": [
+      23,
+      143,
+      221,
+      365,
+      581,
+      717,
+      828,
+      941,
+      1032,
+      1135,
+      1266,
+      1379,
+      1464,
+      1681,
+      1790,
+      1896,
+      1996,
+      2179,
+      2235,
+      2297,
+      2380,
+      2450,
+      2967,
+      3117,
+      3358,
+      3472,
+      3587
+    ],
+    "downtime_frames": [
+      [
+        490,
+        533
+      ],
+      [
+        2674,
+        2940
+      ],
+      [
+        3255,
+        3279
+      ]
+    ],
+    "events": [
+      {
+        "kind": "hit",
+        "frame": 23
+      },
+      {
+        "kind": "bounce",
+        "frame": 98
+      },
+      {
+        "kind": "hit",
+        "frame": 143
+      },
+      {
+        "kind": "hit",
+        "frame": 221
+      },
+      {
+        "kind": "bounce",
+        "frame": 311
+      },
+      {
+        "kind": "hit",
+        "frame": 365
+      },
+      {
+        "kind": "bounce",
+        "frame": 423
+      },
+      {
+        "kind": "net",
+        "frame": 467
+      },
+      {
+        "kind": "bounce",
+        "frame": 490
+      },
+      {
+        "kind": "bounce",
+        "frame": 551
+      },
+      {
+        "kind": "hit",
+        "frame": 581
+      },
+      {
+        "kind": "bounce",
+        "frame": 669
+      },
+      {
+        "kind": "hit",
+        "frame": 717
+      },
+      {
+        "kind": "bounce",
+        "frame": 783
+      },
+      {
+        "kind": "hit",
+        "frame": 828
+      },
+      {
+        "kind": "bounce",
+        "frame": 893
+      },
+      {
+        "kind": "hit",
+        "frame": 941
+      },
+      {
+        "kind": "bounce",
+        "frame": 1003
+      },
+      {
+        "kind": "hit",
+        "frame": 1032
+      },
+      {
+        "kind": "bounce",
+        "frame": 1094
+      },
+      {
+        "kind": "hit",
+        "frame": 1135
+      },
+      {
+        "kind": "bounce",
+        "frame": 1190
+      },
+      {
+        "kind": "bounce",
+        "frame": 1238
+      },
+      {
+        "kind": "hit",
+        "frame": 1266
+      },
+      {
+        "kind": "bounce",
+        "frame": 1334
+      },
+      {
+        "kind": "hit",
+        "frame": 1379
+      },
+      {
+        "kind": "bounce",
+        "frame": 1427
+      },
+      {
+        "kind": "hit",
+        "frame": 1464
+      },
+      {
+        "kind": "bounce",
+        "frame": 1575
+      },
+      {
+        "kind": "bounce",
+        "frame": 1649
+      },
+      {
+        "kind": "hit",
+        "frame": 1681
+      },
+      {
+        "kind": "bounce",
+        "frame": 1746
+      },
+      {
+        "kind": "hit",
+        "frame": 1790
+      },
+      {
+        "kind": "bounce",
+        "frame": 1855
+      },
+      {
+        "kind": "hit",
+        "frame": 1896
+      },
+      {
+        "kind": "bounce",
+        "frame": 1952
+      },
+      {
+        "kind": "hit",
+        "frame": 1996
+      },
+      {
+        "kind": "bounce",
+        "frame": 2083
+      },
+      {
+        "kind": "bounce",
+        "frame": 2141
+      },
+      {
+        "kind": "hit",
+        "frame": 2179
+      },
+      {
+        "kind": "hit",
+        "frame": 2235
+      },
+      {
+        "kind": "hit",
+        "frame": 2297
+      },
+      {
+        "kind": "hit",
+        "frame": 2380
+      },
+      {
+        "kind": "bounce",
+        "frame": 2411
+      },
+      {
+        "kind": "hit",
+        "frame": 2450
+      },
+      {
+        "kind": "bounce",
+        "frame": 2569
+      },
+      {
+        "kind": "hit",
+        "frame": 2967
+      },
+      {
+        "kind": "bounce",
+        "frame": 3035
+      },
+      {
+        "kind": "bounce",
+        "frame": 3092
+      },
+      {
+        "kind": "hit",
+        "frame": 3117
+      },
+      {
+        "kind": "bounce",
+        "frame": 3155
+      },
+      {
+        "kind": "net",
+        "frame": 3172
+      },
+      {
+        "kind": "hit",
+        "frame": 3358
+      },
+      {
+        "kind": "bounce",
+        "frame": 3436
+      },
+      {
+        "kind": "hit",
+        "frame": 3472
+      },
+      {
+        "kind": "bounce",
+        "frame": 3543
+      },
+      {
+        "kind": "hit",
+        "frame": 3587
+      }
+    ],
+    "video_sha256": "49679b899b242bb7be0cfd5b961d40642824346d81cee510c2629ecb5ad0bd1e"
   },
   "mar9": {
-    "frames": [2040, 2310],
-    "hit_frames": [2076, 2182, 2270],
-    "notes": "Near racket occluded at 2076, first outbound ball at 2077. Far contact near 2182, then a near backhand."
+    "frames": [
+      0,
+      3595
+    ],
+    "hit_frames": [
+      38,
+      140,
+      223,
+      341,
+      435,
+      697,
+      810,
+      903,
+      1019,
+      1108,
+      1271,
+      1326,
+      2075,
+      2178,
+      2270,
+      2383,
+      2482,
+      2564,
+      2708,
+      2825,
+      2912,
+      3037,
+      3147,
+      3274,
+      3381,
+      3465
+    ],
+    "downtime_frames": [
+      [
+        620,
+        654
+      ],
+      [
+        1416,
+        2057
+      ],
+      [
+        2641,
+        2656
+      ]
+    ],
+    "events": [
+      {
+        "kind": "hit",
+        "frame": 38
+      },
+      {
+        "kind": "bounce",
+        "frame": 103
+      },
+      {
+        "kind": "hit",
+        "frame": 140
+      },
+      {
+        "kind": "bounce",
+        "frame": 190
+      },
+      {
+        "kind": "hit",
+        "frame": 223
+      },
+      {
+        "kind": "bounce",
+        "frame": 301
+      },
+      {
+        "kind": "hit",
+        "frame": 341
+      },
+      {
+        "kind": "bounce",
+        "frame": 406
+      },
+      {
+        "kind": "hit",
+        "frame": 435
+      },
+      {
+        "kind": "bounce",
+        "frame": 532
+      },
+      {
+        "kind": "bounce",
+        "frame": 608
+      },
+      {
+        "kind": "hit",
+        "frame": 697
+      },
+      {
+        "kind": "bounce",
+        "frame": 767
+      },
+      {
+        "kind": "hit",
+        "frame": 810
+      },
+      {
+        "kind": "bounce",
+        "frame": 884
+      },
+      {
+        "kind": "hit",
+        "frame": 903
+      },
+      {
+        "kind": "bounce",
+        "frame": 983
+      },
+      {
+        "kind": "hit",
+        "frame": 1019
+      },
+      {
+        "kind": "bounce",
+        "frame": 1081
+      },
+      {
+        "kind": "hit",
+        "frame": 1108
+      },
+      {
+        "kind": "bounce",
+        "frame": 1201
+      },
+      {
+        "kind": "hit",
+        "frame": 1271
+      },
+      {
+        "kind": "bounce",
+        "frame": 1320
+      },
+      {
+        "kind": "hit",
+        "frame": 1326
+      },
+      {
+        "kind": "bounce",
+        "frame": 1373
+      },
+      {
+        "kind": "net",
+        "frame": 1395
+      },
+      {
+        "kind": "hit",
+        "frame": 2075
+      },
+      {
+        "kind": "bounce",
+        "frame": 2135
+      },
+      {
+        "kind": "hit",
+        "frame": 2178
+      },
+      {
+        "kind": "bounce",
+        "frame": 2233
+      },
+      {
+        "kind": "hit",
+        "frame": 2270
+      },
+      {
+        "kind": "bounce",
+        "frame": 2348
+      },
+      {
+        "kind": "hit",
+        "frame": 2383
+      },
+      {
+        "kind": "bounce",
+        "frame": 2454
+      },
+      {
+        "kind": "hit",
+        "frame": 2482
+      },
+      {
+        "kind": "hit",
+        "frame": 2564
+      },
+      {
+        "kind": "net",
+        "frame": 2594
+      },
+      {
+        "kind": "bounce",
+        "frame": 2689
+      },
+      {
+        "kind": "hit",
+        "frame": 2708
+      },
+      {
+        "kind": "bounce",
+        "frame": 2788
+      },
+      {
+        "kind": "hit",
+        "frame": 2825
+      },
+      {
+        "kind": "bounce",
+        "frame": 2884
+      },
+      {
+        "kind": "hit",
+        "frame": 2912
+      },
+      {
+        "kind": "bounce",
+        "frame": 2990
+      },
+      {
+        "kind": "hit",
+        "frame": 3037
+      },
+      {
+        "kind": "bounce",
+        "frame": 3109
+      },
+      {
+        "kind": "hit",
+        "frame": 3147
+      },
+      {
+        "kind": "bounce",
+        "frame": 3245
+      },
+      {
+        "kind": "hit",
+        "frame": 3274
+      },
+      {
+        "kind": "hit",
+        "frame": 3381
+      },
+      {
+        "kind": "hit",
+        "frame": 3465
+      },
+      {
+        "kind": "bounce",
+        "frame": 3538
+      }
+    ],
+    "video_sha256": "25453b9e2ef140c60697ddd0e3d01497cf7718eb4b7c104c85c6888840dc6585"
   }
 }
