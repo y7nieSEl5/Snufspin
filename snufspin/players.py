@@ -86,6 +86,7 @@ class _Slot:
         self.last = None
         self.time = None
         self.velocity = np.zeros(2)
+        self.shirt = None
 
     def cost(self, obs, time):
         # Unmatched slots cost 1. Prefer continuity over confidence ordering.
@@ -96,12 +97,17 @@ class _Slot:
         height = max(self.last.height, obs.height)
         expected = self.last.center + self.velocity * min(dt, .25)
         error = np.linalg.norm(expected - obs.center) / height
+        color = 0.
+        if self.shirt is not None and obs.pose.shirt is not None:
+            color = min(.45, math.dist(self.shirt, obs.pose.shirt) * .9)
         if dt > .75:
-            return fresh + min(.1, error * .025)
+            # After a gap, prefer a return at the same edge. Partners may
+            # wear similar shirts and reappear on opposite sidelines.
+            return fresh - .16 + min(.40, .16 * error / dt) + .6 * color
         if error > .36 + 4.5 * dt:
             return 2.
         scale = abs(math.log(self.last.height / obs.height))
-        return .55 * error / (1 + 4 * dt) + .15 * scale + .18 * (1 - obs.pose.confidence)
+        return .55 * error / (1 + 4 * dt) + .15 * scale + .18 * (1 - obs.pose.confidence) + color
 
     def update(self, obs, time):
         row = dict(track_id=self.name, visible=obs is not None, edge_clipped=False,
@@ -115,6 +121,12 @@ class _Slot:
             self.velocity += (1 - math.exp(-dt / .10)) * (v - self.velocity)
         else:
             self.velocity.fill(0.)
+        if obs.pose.shirt is not None:
+            if self.shirt is None:
+                self.shirt = np.array(obs.pose.shirt)
+            else:
+                # Slow adaptation keeps one crossed frame from changing the template.
+                self.shirt += .04 * (np.asarray(obs.pose.shirt) - self.shirt)
         self.last, self.time = obs, time
         row.update(edge_clipped=obs.edge_clipped, x_m=obs.xy[0], y_m=obs.xy[1],
                    position_source=obs.position_source, box_xyxy_px=obs.pose.box,
@@ -123,8 +135,8 @@ class _Slot:
 
 
 def _assign(slots, observations, time):
-    costs = [[slot.cost(obs, time) for obs in observations] + [1.] * len(slots)
-             for slot in slots]
+    costs = [[slot.cost(obs, time) + i * 1e-8 for obs in observations] + [1.] * len(slots)
+             for i, slot in enumerate(slots)]
     _, columns = linear_sum_assignment(costs)
     return [slot.update(observations[j] if j < len(observations) else None, time)
             for slot, j in zip(slots, columns)]

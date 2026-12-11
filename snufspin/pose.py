@@ -1,7 +1,7 @@
 """Batched COCO person detections in the original video pixel grid."""
 
 from contextlib import closing, redirect_stdout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import islice
 from pathlib import Path
 import sys
@@ -21,6 +21,20 @@ class Pose:
     box: list[float]  # x1, y1, x2, y2 in source pixels
     confidence: float
     keypoints: list[list[float]]  # COCO order, (x, y, confidence)
+    shirt: tuple[float, float, float] | None = None  # association only, never serialized
+
+
+def with_shirt(image, p):
+    """Sample the interior of the torso, away from the face and arms."""
+    joints = [p.keypoints[i] for i in (5, 6, 11, 12)]
+    if min(k[2] for k in joints) < .5:
+        return p
+    x, y = [round(sum(k[i] for k in joints) / 4) for i in (0, 1)]
+    radius = max(1, round(.045 * (p.box[3] - p.box[1])))
+    patch = image[max(0, y - radius):y + radius + 1, max(0, x - radius):x + radius + 1]
+    if not patch.size:
+        return p
+    return replace(p, shirt=tuple(map(float, np.median(patch, axis=(0, 1)) / 255)))
 
 
 def _predict_batches(frames, predict, batch_size):
@@ -75,13 +89,15 @@ class PoseDetector:
             while batch := list(islice(images, self.batch_size)):
                 whole = list(_predict_batches(batch, predict, self.batch_size))
                 if crop is None:
-                    yield from whole
+                    for im, poses in zip(batch, whole):
+                        yield [with_shirt(im, p) for p in poses]
                     continue
                 x, y, right, bottom = crop
                 tiles = [im[y:bottom, x:right] for im in batch]
                 zoom = _predict_batches(tiles, predict, self.batch_size)
-                for original, tile in zip(whole, zoom, strict=True):
-                    yield merge_views(original, tile, crop, video)
+                for im, original, tile in zip(batch, whole, zoom, strict=True):
+                    poses = merge_views(original, tile, crop, video)
+                    yield [with_shirt(im, p) for p in poses]
 
 
 def distant_crop(video, camera):

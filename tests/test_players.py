@@ -94,3 +94,26 @@ class PlayerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_players(self.video, report, "abc")
             report["frames"][0]["near"][0] = row
+
+    def test_shirt_color_keeps_slots_when_doubles_partners_cross(self):
+        from dataclasses import replace
+
+        red = (0., 0., .8)
+        black = (.1, .1, .1)
+        clip = [[replace(person(5, a), shirt=black), replace(person(5, b), shirt=red)]
+                for a, b in [(4, 6), (4.6, 5.4), (5.3, 4.7), (6, 4)]]
+        frames = self.report(clip, "doubles")["frames"]
+        self.assertAlmostEqual(frames[-1]["near"][0]["y_m"], 6)
+        self.assertNotIn("shirt", frames[-1]["near"][0])
+
+    def test_long_gap_reacquires_same_sideline_even_with_similar_shirts(self):
+        from dataclasses import replace
+
+        self.video = replace(self.video, timestamps_s=(0., .1, 2., 2.1))
+        a = replace(person(5, 1), shirt=(.2, .2, .2))
+        b = replace(person(5, 10), shirt=(.2, .2, .2))
+        back = replace(a, shirt=(.3, .3, .3))
+        frames = self.report([[a, b], [], [back], [b, back]], "doubles")["frames"]
+        self.assertTrue(frames[2]["near"][0]["visible"])
+        self.assertFalse(frames[2]["near"][1]["visible"])
+        self.assertEqual(frames[3]["near"][1]["y_m"], 10)
