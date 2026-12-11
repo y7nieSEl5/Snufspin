@@ -59,18 +59,17 @@ python benchmarks/trajectory/rally-tagger/player_audit.py outputs/players
 python benchmarks/trajectory/rally-tagger/player_audit.py outputs/players --two-slots mar9
 ```
 
-## Six-clip tracking review
+## Tracking review
 
 The three pilot videos were replayed from the original detections. Auto selected 2+2 for Mar 4, 1+1 for Oct 2, and 1+2 for Mar 9. Oct 2 uses hip projection on 287 frames of the camera-side player. Compared with the original box-bottom estimates on those frames, the median absolute change in court depth was 0.30 m. All 287 were already detected before the fix. This measures the size of the correction without a surveyed ground reference.
 
-Three additional 24-second excerpts use dates and camera angles from [the split manifest](caltennis-split.jsonl). Pose ran on an A100. The clips were used for qualitative review only, and the test split was left untouched.
+Two additional 24-second excerpts use dates and camera angles from [the split manifest](caltennis-split.jsonl). Pose ran on an A100. The clips were used for qualitative review only, and the test split was left untouched.
 
 | Clip | Manifest split | Start in source | Angle | Auto slots |
 | --- | --- | ---: | --- | --- |
 | Feb 27 | reserve | 900 s | Northwest corner | 1+1 |
 | Mar 6 | reserve | 740 s | Northeast corner | 2+2 |
-| Mar 18 | validation | 475 s | Southeast corner | 2+2 |
 
 Use the read-only player view to step through each clip. Keep an eye on whether slot colors stay with the same people as players cross or disappear. Check for boxes assigned to other people within the expanded court envelope and minimap moves without corresponding motion in the video.
 
-The viewer flags depth changes of 0.75 m or more within 100 ms and box-center changes of at least 0.6 player box heights within 250 ms. It shows up to eight separated timestamps per clip, prioritizing large changes. These are screening thresholds for review. They do not measure metric position accuracy or identity-swap rates. Start with Mar 18 at 7.875 s. F1’s hip barely moves in the image, but the detected box loses the lower legs and the switch from ankles to box bottom moves the court dot by 10.3 m in depth. This is a separate failure from clipping at the image bottom. Mar 6 at 10.360 s shows a 5.6 m depth jump in N1 from an ankle estimate that changes for one frame. The clip review does not yet establish how often bystanders take a slot or how often IDs swap.
+The viewer flags depth changes of 0.75 m or more within 100 ms and box-center changes of at least 0.6 player box heights within 250 ms. It shows up to eight separated timestamps per clip, prioritizing large changes. These are screening thresholds for review. They do not measure metric position accuracy or identity-swap rates. Mar 6 at 10.360 s shows a 5.6 m depth jump in N1 from an ankle estimate that changes for one frame. The clip review does not yet establish how often bystanders take a slot or how often IDs swap.

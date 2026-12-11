@@ -81,7 +81,7 @@ PYTHONPATH=. python benchmarks/trajectory/rally-tagger/annotate.py \
   --player-manifest outputs/player-review/manifest.json --port 8766 --open
 ```
 
-The manifest maps clip IDs to objects with `title`, `video`, `calibration` and `players` paths. Paths may be relative to the manifest. For browser-incompatible sources, also specify `playback` and `playback_sha256` for a browser-encoded copy with the same pixel grid and frame timings. The viewer checks hashes and frame alignment on startup. See the [CalTennis tracking review](benchmarks/trajectory/rally-tagger/players.md#six-clip-tracking-review) for the manual checks.
+The manifest maps clip IDs to objects with `title`, `video`, `calibration` and `players` paths. Paths may be relative to the manifest. For browser-incompatible sources, also specify `playback` and `playback_sha256` for a browser-encoded copy with the same pixel grid and frame timings. The viewer checks hashes and frame alignment on startup. See the [CalTennis tracking review](benchmarks/trajectory/rally-tagger/players.md#tracking-review) for the manual checks.
 
 ## Import existing tennis-vision results
 
