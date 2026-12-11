@@ -94,3 +94,39 @@ class PlayerContextTests(unittest.TestCase):
         self.assertEqual(_height(p, camera), 300)
         p.update(edge_clipped=False, box_xyxy_px=[100, 100, 120, 130])
         self.assertEqual(_height(p, camera), 30)
+
+    def test_side_pool_matches_one_player_and_preserves_partner_swing(self):
+        from snufspin.player_context import _pool_side
+
+        a = dict(visible=True, edge_clipped=False, wrist_proximity=.9, box_proximity=.6,
+                 wrist_peak_heights_s=2., foot_speed_m_s=1., x_normalized=.1, y_normalized=.3)
+        b = dict(visible=True, edge_clipped=True, wrist_proximity=.2, box_proximity=.95,
+                 wrist_peak_heights_s=7., foot_speed_m_s=None, x_normalized=None, y_normalized=None)
+        pooled = _pool_side([a, b])
+        self.assertEqual(pooled, _pool_side([b, a]))
+        self.assertEqual(len(pooled), 9)
+        self.assertTrue(pooled["any_clipped"])
+        self.assertEqual(pooled["max_wrist_peak_heights_s"], 7.)
+        for key in a.keys() - {"visible", "edge_clipped"}:
+            self.assertEqual(pooled[key], a[key])
+        a["wrist_proximity"] = b["wrist_proximity"] = None
+        self.assertEqual(_pool_side([a, b])["wrist_peak_heights_s"], 7.)
+        a["box_proximity"] = b["box_proximity"]
+        self.assertEqual(_pool_side([a, b]), _pool_side([b, a]))
+        self.assertEqual(_pool_side([a]), _pool_side([a, self.far[0]]))
+        self.assertEqual(_pool_side([]), _pool_side(self.far[:2]))
+
+    def test_context_supplies_named_fixed_width_fields_and_camera(self):
+        point = BallPoint(25, 150, 130, "measured")
+        camera = camera_fixture()
+        data = player_context(self.report, camera, [point], rally_id="test")
+        self.assertEqual(data["id"], "test")
+        self.assertEqual(data["camera"]["world_to_camera"], camera.R.tolist())
+        self.assertEqual(data["camera"]["image_size_px"], [1280, 720])
+        row = data["samples"][0]
+        self.assertTrue(row["players"]["near"]["any_visible"])
+        self.assertFalse(row["players"]["far"]["any_visible"])
+        self.assertIsNone(row["players"]["far"]["max_wrist_peak_heights_s"])
+        self.assertIsNone(player_context(self.report, None)["camera"])
+        distorted = camera_fixture(distortion=[.01, 0., 0., 0.])
+        self.assertIsNone(player_context(self.report, distorted)["camera"])

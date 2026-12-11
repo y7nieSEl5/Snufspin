@@ -135,12 +135,44 @@ def _features(p, point, speed, peak, height):
     return row
 
 
-def player_context(report, camera, points=()):
+_MATCH_FIELDS = ("wrist_proximity", "box_proximity", "wrist_peak_heights_s",
+                 "foot_speed_m_s", "x_normalized", "y_normalized")
+
+
+def _pool_side(slots):
+    """Keep a single coherent player and an independent side-wide swing cue."""
+    visible = [p for p in slots if p["visible"]]
+
+    def rank(p):
+        # Prefer measured wrists, then box proximity. Resolve exact ties by
+        # remaining features, never by slot index, ID or detector order.
+        return tuple(-1. if p[k] is None else p[k] for k in _MATCH_FIELDS)
+
+    best = max(visible, key=rank, default=None)
+    peaks = [p["wrist_peak_heights_s"] for p in visible if p["wrist_peak_heights_s"] is not None]
+    return dict(any_visible=bool(visible), any_clipped=any(p["edge_clipped"] for p in visible),
+                **{k: best[k] if best is not None else None for k in _MATCH_FIELDS},
+                max_wrist_peak_heights_s=max(peaks, default=None))
+
+
+def _rally_camera(camera, report):
+    # Ball pixels use the original grid. Only advertise a compatible Rust
+    # pinhole camera if those pixels are already undistorted.
+    if camera is None or (camera.intrinsics.distortion is not None and camera.intrinsics.distortion.any()):
+        return None
+    k = camera.intrinsics.K
+    return dict(position_m=camera.center.tolist(), world_to_camera=camera.R.tolist(),
+                focal_px=[float(k[0, 0]), float(k[1, 1])], principal_px=k[:2, 2].tolist(),
+                image_size_px=[report["width"], report["height"]])
+
+
+def player_context(report, camera, points=(), *, rally_id=None):
     """Keep each measured ball token, including those with zero visible players."""
     times = report["timestamps_s"]
     measured = sorted((p for p in points if p.provenance == "measured"), key=lambda p: p.frame)
     result = {k: report[k] for k in ("video_sha256", "calibration_sha256", "mode", "camera_end")}
-    result.update(schema_version=1, span_s=times[-1] - times[0], tracks=[], samples=[])
+    result.update(schema_version=2, id=rally_id or report["video_sha256"],
+                  camera=_rally_camera(camera, report), span_s=times[-1] - times[0], tracks=[], samples=[])
     for point in measured:
         x, y = point.x_px, point.y_px
         w, h = report["width"], report["height"]
@@ -160,4 +192,6 @@ def player_context(report, camera, points=()):
                 for point, sample in zip(measured, result["samples"]):
                     i = point.frame
                     sample[s].append(_features(track[i], point, speed[i], peaks[i], heights[i]))
+    for sample in result["samples"]:
+        sample["players"] = {s: _pool_side(sample[s]) for s in SIDES}
     return result

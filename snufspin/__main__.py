@@ -81,6 +81,7 @@ def main() -> None:
     context.add_argument("--players", type=Path, required=True)
     context.add_argument("--calibration", type=Path, required=True)
     context.add_argument("--ball-track", type=Path)
+    context.add_argument("--rally-id", help="clip ID for infer-rallies (default: video SHA-256)")
     inspection = commands.add_parser("review-players", help="inspect poses and a court minimap together")
     inspection.add_argument("video", type=Path)
     inspection.add_argument("--players", type=Path, required=True)
@@ -124,7 +125,7 @@ def main() -> None:
                 from .player_context import player_context
 
                 points = read_ball_track(video, json.loads(args.ball_track.read_text())) if args.ball_track else ()
-                report = player_context(players, calibration.camera, points)
+                report = player_context(players, calibration.camera, points, rally_id=args.rally_id)
                 print(json.dumps(report, separators=(",", ":"), allow_nan=False))
                 return
             detector = PoseDetector(args.weights, args.device, args.image_size, args.batch_size)
