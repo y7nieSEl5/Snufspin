@@ -1,0 +1,2628 @@
+{
+  "generation": {
+    "ball_only_test_rows_matching_frozen_v3": 640,
+    "pose_counts": {
+      "tokens": 378801,
+      "both_sides_missing": 74017,
+      "one_or_both_clipped": 43236,
+      "dead_or_distractor": 203759,
+      "dead_or_distractor_with_peak_above_2_5": 10106
+    },
+    "hit_wrist_proximity_within_100ms": {
+      "synthetic": {
+        "marks": 3779,
+        "measurable": 2621,
+        "median": 0.44591569900512695,
+        "p10": 0.00020293932175263762,
+        "p90": 0.8188594579696655
+      },
+      "real": {
+        "marks": 63,
+        "measurable": 53,
+        "median": 0.5687837724369541,
+        "p10": 0.010342059152928844,
+        "p90": 0.7846765922348476
+      }
+    },
+    "evaluation_sidecars": {
+      "mar4": {
+        "players_sha256": "3e77ae7746f9730e98532827026c7e9dcf75fea2bd034b79241aa9b1078ed913",
+        "calibration_sha256": "af78823d0e6a9a4c928aa2533459c04157155dc01855d931ba9a46f58036981d",
+        "video_sha256": "6911dc53d5b0654257264c96cdc37d133e99f3821f036a184ad01bfc498403e9",
+        "mode": "auto",
+        "slot_counts": {
+          "near": 2,
+          "far": 2
+        }
+      },
+      "oct2": {
+        "players_sha256": "bcb5ec93003c78ce8a5713f991ce6202b933b1b733bf089b5e432fd1cbf8785b",
+        "calibration_sha256": "ba07f8093b6907fcbf0506a58126bd5f187cdc18f83e882feb6a843dec613f55",
+        "video_sha256": "49679b899b242bb7be0cfd5b961d40642824346d81cee510c2629ecb5ad0bd1e",
+        "mode": "auto",
+        "slot_counts": {
+          "near": 1,
+          "far": 1
+        }
+      },
+      "mar9": {
+        "players_sha256": "2624e593ada1ff169cbc1aec46ab4dc34900515d5d90abbf2a8e469469c862eb",
+        "calibration_sha256": "f526d3dcdc5c4bba1188fff10bd34cdea880262ca333afeda4ad3c0f70c50339",
+        "video_sha256": "25453b9e2ef140c60697ddd0e3d01497cf7718eb4b7c104c85c6888840dc6585",
+        "mode": "auto",
+        "slot_counts": {
+          "near": 1,
+          "far": 2
+        }
+      }
+    }
+  },
+  "checkpoints": {
+    "ball": {
+      "epoch": 20,
+      "schema_version": 2,
+      "seed": 831,
+      "timing_weight": 0.3499999940395355,
+      "validation_loss": 0.24876977503299713
+    },
+    "pose": {
+      "epoch": 20,
+      "schema_version": 3,
+      "seed": 831,
+      "timing_weight": 0.3499999940395355,
+      "validation_loss": 0.240711972117424
+    },
+    "pose-timing": {
+      "epoch": 20,
+      "schema_version": 3,
+      "seed": 831,
+      "timing_weight": 0.699999988079071,
+      "validation_loss": 0.36233824491500854
+    }
+  },
+  "training": {
+    "ball": [
+      {
+        "epoch": 1,
+        "train": 1.18344,
+        "validation": 0.77567
+      },
+      {
+        "epoch": 2,
+        "train": 0.65686,
+        "validation": 0.61359
+      },
+      {
+        "epoch": 3,
+        "train": 0.51213,
+        "validation": 0.47755
+      },
+      {
+        "epoch": 4,
+        "train": 0.42841,
+        "validation": 0.43809
+      },
+      {
+        "epoch": 5,
+        "train": 0.3791,
+        "validation": 0.40412
+      },
+      {
+        "epoch": 6,
+        "train": 0.34105,
+        "validation": 0.35611
+      },
+      {
+        "epoch": 7,
+        "train": 0.3166,
+        "validation": 0.36487
+      },
+      {
+        "epoch": 8,
+        "train": 0.2911,
+        "validation": 0.33272
+      },
+      {
+        "epoch": 9,
+        "train": 0.27156,
+        "validation": 0.31642
+      },
+      {
+        "epoch": 10,
+        "train": 0.25679,
+        "validation": 0.30708
+      },
+      {
+        "epoch": 11,
+        "train": 0.24611,
+        "validation": 0.29254
+      },
+      {
+        "epoch": 12,
+        "train": 0.23522,
+        "validation": 0.29081
+      },
+      {
+        "epoch": 13,
+        "train": 0.22568,
+        "validation": 0.28322
+      },
+      {
+        "epoch": 14,
+        "train": 0.21123,
+        "validation": 0.28928
+      },
+      {
+        "epoch": 15,
+        "train": 0.19987,
+        "validation": 0.27553
+      },
+      {
+        "epoch": 16,
+        "train": 0.19422,
+        "validation": 0.26881
+      },
+      {
+        "epoch": 17,
+        "train": 0.18372,
+        "validation": 0.26288
+      },
+      {
+        "epoch": 18,
+        "train": 0.181,
+        "validation": 0.25878
+      },
+      {
+        "epoch": 19,
+        "train": 0.17376,
+        "validation": 0.25734
+      },
+      {
+        "epoch": 20,
+        "train": 0.1658,
+        "validation": 0.24877
+      }
+    ],
+    "pose": [
+      {
+        "epoch": 1,
+        "train": 1.18148,
+        "validation": 0.77721
+      },
+      {
+        "epoch": 2,
+        "train": 0.64766,
+        "validation": 0.56094
+      },
+      {
+        "epoch": 3,
+        "train": 0.49687,
+        "validation": 0.45635
+      },
+      {
+        "epoch": 4,
+        "train": 0.41394,
+        "validation": 0.41711
+      },
+      {
+        "epoch": 5,
+        "train": 0.36244,
+        "validation": 0.37679
+      },
+      {
+        "epoch": 6,
+        "train": 0.32668,
+        "validation": 0.35209
+      },
+      {
+        "epoch": 7,
+        "train": 0.29571,
+        "validation": 0.33119
+      },
+      {
+        "epoch": 8,
+        "train": 0.2758,
+        "validation": 0.32492
+      },
+      {
+        "epoch": 9,
+        "train": 0.25479,
+        "validation": 0.30057
+      },
+      {
+        "epoch": 10,
+        "train": 0.24178,
+        "validation": 0.28849
+      },
+      {
+        "epoch": 11,
+        "train": 0.23382,
+        "validation": 0.28057
+      },
+      {
+        "epoch": 12,
+        "train": 0.21946,
+        "validation": 0.27654
+      },
+      {
+        "epoch": 13,
+        "train": 0.21214,
+        "validation": 0.2695
+      },
+      {
+        "epoch": 14,
+        "train": 0.19989,
+        "validation": 0.26632
+      },
+      {
+        "epoch": 15,
+        "train": 0.19035,
+        "validation": 0.26074
+      },
+      {
+        "epoch": 16,
+        "train": 0.181,
+        "validation": 0.25836
+      },
+      {
+        "epoch": 17,
+        "train": 0.17276,
+        "validation": 0.25356
+      },
+      {
+        "epoch": 18,
+        "train": 0.17062,
+        "validation": 0.24736
+      },
+      {
+        "epoch": 19,
+        "train": 0.16234,
+        "validation": 0.24675
+      },
+      {
+        "epoch": 20,
+        "train": 0.15583,
+        "validation": 0.24071
+      }
+    ],
+    "pose-timing": [
+      {
+        "epoch": 1,
+        "train": 1.48124,
+        "validation": 1.0518
+      },
+      {
+        "epoch": 2,
+        "train": 0.8816,
+        "validation": 0.78572
+      },
+      {
+        "epoch": 3,
+        "train": 0.69977,
+        "validation": 0.67481
+      },
+      {
+        "epoch": 4,
+        "train": 0.59088,
+        "validation": 0.59908
+      },
+      {
+        "epoch": 5,
+        "train": 0.52559,
+        "validation": 0.56621
+      },
+      {
+        "epoch": 6,
+        "train": 0.4769,
+        "validation": 0.51663
+      },
+      {
+        "epoch": 7,
+        "train": 0.43725,
+        "validation": 0.53016
+      },
+      {
+        "epoch": 8,
+        "train": 0.40457,
+        "validation": 0.49312
+      },
+      {
+        "epoch": 9,
+        "train": 0.37408,
+        "validation": 0.44488
+      },
+      {
+        "epoch": 10,
+        "train": 0.35481,
+        "validation": 0.4333
+      },
+      {
+        "epoch": 11,
+        "train": 0.33842,
+        "validation": 0.4262
+      },
+      {
+        "epoch": 12,
+        "train": 0.32379,
+        "validation": 0.42807
+      },
+      {
+        "epoch": 13,
+        "train": 0.31112,
+        "validation": 0.40843
+      },
+      {
+        "epoch": 14,
+        "train": 0.29044,
+        "validation": 0.40317
+      },
+      {
+        "epoch": 15,
+        "train": 0.27802,
+        "validation": 0.38815
+      },
+      {
+        "epoch": 16,
+        "train": 0.26441,
+        "validation": 0.3748
+      },
+      {
+        "epoch": 17,
+        "train": 0.24591,
+        "validation": 0.37862
+      },
+      {
+        "epoch": 18,
+        "train": 0.24592,
+        "validation": 0.37519
+      },
+      {
+        "epoch": 19,
+        "train": 0.23483,
+        "validation": 0.36659
+      },
+      {
+        "epoch": 20,
+        "train": 0.22332,
+        "validation": 0.36234
+      }
+    ]
+  },
+  "validation": {
+    "ball": {
+      "clips": 480,
+      "complete": true,
+      "within_50ms": {
+        "references": 2673,
+        "calls": 2581,
+        "matched": 2127,
+        "median_matched_error_ms": 12.46,
+        "precision": 0.8240991863618753,
+        "recall": 0.7957351290684624
+      },
+      "within_100ms": {
+        "references": 2673,
+        "calls": 2581,
+        "matched": 2389,
+        "median_matched_error_ms": 14.7,
+        "precision": 0.9256102285935683,
+        "recall": 0.8937523381967827
+      },
+      "unobserved_hits": 45,
+      "dead_only": {
+        "clips": 54,
+        "calls": 0,
+        "clips_with_calls": 0
+      }
+    },
+    "pose": {
+      "clips": 480,
+      "complete": true,
+      "within_50ms": {
+        "references": 2673,
+        "calls": 2570,
+        "matched": 2181,
+        "median_matched_error_ms": 11.81,
+        "precision": 0.8486381322957198,
+        "recall": 0.8159371492704826
+      },
+      "within_100ms": {
+        "references": 2673,
+        "calls": 2570,
+        "matched": 2421,
+        "median_matched_error_ms": 14.08,
+        "precision": 0.9420233463035019,
+        "recall": 0.9057239057239057
+      },
+      "unobserved_hits": 45,
+      "dead_only": {
+        "clips": 54,
+        "calls": 0,
+        "clips_with_calls": 0
+      }
+    },
+    "pose-timing": {
+      "clips": 480,
+      "complete": true,
+      "within_50ms": {
+        "references": 2673,
+        "calls": 2559,
+        "matched": 2175,
+        "median_matched_error_ms": 12.05,
+        "precision": 0.8499413833528722,
+        "recall": 0.813692480359147
+      },
+      "within_100ms": {
+        "references": 2673,
+        "calls": 2559,
+        "matched": 2398,
+        "median_matched_error_ms": 13.98,
+        "precision": 0.9370847987495116,
+        "recall": 0.897119341563786
+      },
+      "unobserved_hits": 45,
+      "dead_only": {
+        "clips": 54,
+        "calls": 0,
+        "clips_with_calls": 0
+      }
+    }
+  },
+  "synthetic_test": {
+    "ball": {
+      "clips": 640,
+      "complete": true,
+      "within_50ms": {
+        "references": 3779,
+        "calls": 3671,
+        "matched": 3084,
+        "median_matched_error_ms": 11.21,
+        "precision": 0.840098065922092,
+        "recall": 0.8160889124106907
+      },
+      "within_100ms": {
+        "references": 3779,
+        "calls": 3671,
+        "matched": 3435,
+        "median_matched_error_ms": 13.18,
+        "precision": 0.9357123399618632,
+        "recall": 0.9089706271500397
+      },
+      "unobserved_hits": 44,
+      "dead_only": {
+        "clips": 62,
+        "calls": 0,
+        "clips_with_calls": 0
+      }
+    },
+    "pose": {
+      "clips": 640,
+      "complete": true,
+      "within_50ms": {
+        "references": 3779,
+        "calls": 3680,
+        "matched": 3137,
+        "median_matched_error_ms": 11.76,
+        "precision": 0.852445652173913,
+        "recall": 0.8301137867160624
+      },
+      "within_100ms": {
+        "references": 3779,
+        "calls": 3680,
+        "matched": 3465,
+        "median_matched_error_ms": 13.49,
+        "precision": 0.9415760869565217,
+        "recall": 0.91690923524742
+      },
+      "unobserved_hits": 44,
+      "dead_only": {
+        "clips": 62,
+        "calls": 1,
+        "clips_with_calls": 1
+      }
+    }
+  },
+  "real": {
+    "frozen-v3": {
+      "marks_sha256": "3925860f0e55869f1d56b35ac5c786f4c2b3cfd85b58ef0539055e5451deaff9",
+      "metrics": {
+        "clips": 3,
+        "complete": true,
+        "within_50ms": {
+          "references": 63,
+          "calls": 98,
+          "matched": 36,
+          "median_matched_error_ms": 12.39,
+          "precision": 0.3673469387755102,
+          "recall": 0.5714285714285714
+        },
+        "within_100ms": {
+          "references": 63,
+          "calls": 98,
+          "matched": 44,
+          "median_matched_error_ms": 18.58,
+          "precision": 0.4489795918367347,
+          "recall": 0.6984126984126984
+        },
+        "downtime_100ms": {
+          "seconds": 56.079229999999995,
+          "false_calls": 20,
+          "false_calls_per_minute": 21.398296659922043,
+          "per_clip": {
+            "mar4": {
+              "seconds": 38.912064,
+              "calls": 13,
+              "false_calls": 13
+            },
+            "oct2": {
+              "seconds": 5.6056049999999935,
+              "calls": 0,
+              "false_calls": 0
+            },
+            "mar9": {
+              "seconds": 11.561560999999998,
+              "calls": 7,
+              "false_calls": 7
+            }
+          }
+        },
+        "per_clip_100ms": {
+          "mar4": {
+            "references": 10,
+            "calls": 28,
+            "matched": 7,
+            "median_matched_error_ms": 22.28,
+            "precision": 0.25,
+            "recall": 0.7
+          },
+          "oct2": {
+            "references": 27,
+            "calls": 34,
+            "matched": 22,
+            "median_matched_error_ms": 14.46,
+            "precision": 0.6470588235294118,
+            "recall": 0.8148148148148148
+          },
+          "mar9": {
+            "references": 26,
+            "calls": 36,
+            "matched": 15,
+            "median_matched_error_ms": 25.21,
+            "precision": 0.4166666666666667,
+            "recall": 0.5769230769230769
+          }
+        },
+        "shot_window_agreement": {
+          "per_clip": {
+            "mar4": [
+              {
+                "state": "downtime",
+                "interval_s": [
+                  0.0,
+                  4.555315
+                ],
+                "seconds": 4.555315,
+                "agreed_s": 4.546700954437256,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  4.555315,
+                  9.077257
+                ],
+                "seconds": 4.521941999999999,
+                "agreed_s": 4.067713121978759,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  9.077257,
+                  38.561655
+                ],
+                "seconds": 29.484398000000002,
+                "agreed_s": 12.993443489074707,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  38.561655,
+                  55.130986
+                ],
+                "seconds": 16.569331,
+                "agreed_s": 13.363268683105467,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  55.130986,
+                  60.003337
+                ],
+                "seconds": 4.872351000000002,
+                "agreed_s": 2.603037927734377,
+                "majority": true
+              }
+            ],
+            "oct2": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  8.174842
+                ],
+                "seconds": 8.174842,
+                "agreed_s": 7.533904433242798,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  8.174842,
+                  8.908909
+                ],
+                "seconds": 0.7340669999999996,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  8.908909,
+                  44.611278
+                ],
+                "seconds": 35.702369,
+                "agreed_s": 30.379676128906247,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.611278,
+                  49.065732
+                ],
+                "seconds": 4.454453999999998,
+                "agreed_s": 1.935269353515622,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  49.065732,
+                  54.304304
+                ],
+                "seconds": 5.238572000000005,
+                "agreed_s": 4.447414398193359,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  54.304304,
+                  54.721388
+                ],
+                "seconds": 0.41708399999999557,
+                "agreed_s": 0.41708399999999557,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  54.721388,
+                  59.993326
+                ],
+                "seconds": 5.271938000000006,
+                "agreed_s": 4.7979736328125,
+                "majority": true
+              }
+            ],
+            "mar9": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  10.343677
+                ],
+                "seconds": 10.343677,
+                "agreed_s": 6.659958959414482,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  10.343677,
+                  10.927594
+                ],
+                "seconds": 0.5839169999999996,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  10.927594,
+                  23.623624
+                ],
+                "seconds": 12.69603,
+                "agreed_s": 10.901757577209473,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  23.623624,
+                  34.334334
+                ],
+                "seconds": 10.710709999999999,
+                "agreed_s": 2.7325305938720703,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  34.334334,
+                  44.060727
+                ],
+                "seconds": 9.726393000000002,
+                "agreed_s": 7.933122888916017,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.060727,
+                  44.327661
+                ],
+                "seconds": 0.2669339999999991,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  44.327661,
+                  59.993326
+                ],
+                "seconds": 15.665665000000004,
+                "agreed_s": 13.227270640625001,
+                "majority": true
+              }
+            ]
+          },
+          "live": {
+            "intervals": 10,
+            "majority_intervals": 10,
+            "seconds": 123.91075900000001,
+            "agreed_s": 103.3120604644041,
+            "fraction": 0.83376182422064
+          },
+          "downtime": {
+            "intervals": 9,
+            "majority_intervals": 3,
+            "seconds": 56.079229999999995,
+            "agreed_s": 25.228066318634028,
+            "fraction": 0.4498647060352653
+          }
+        },
+        "physics_methods": {
+          "one_arc_spline": 64,
+          "unresolved": 12,
+          "two_arc_ode": 22
+        }
+      },
+      "diagnostics": {
+        "mar4": {
+          "matched_frames": [
+            331,
+            385,
+            2771,
+            2860,
+            2950,
+            3063,
+            3168
+          ],
+          "missed_frames": [
+            439,
+            2716,
+            3250
+          ],
+          "first_hit_frames": [
+            331,
+            2716
+          ],
+          "first_hit_matches": [
+            331
+          ],
+          "downtime_false_calls_s": [
+            4.546700954437256,
+            9.162611961364746,
+            10.357151985168457,
+            11.703344345092773,
+            12.674216270446777,
+            13.345057487487793,
+            29.4442138671875,
+            30.638444900512695,
+            31.314584732055664,
+            32.23738479614258,
+            33.2307243347168,
+            35.7049674987793,
+            38.31840133666992
+          ],
+          "longest_pause_s": [
+            9.077257,
+            38.561655
+          ],
+          "longest_pause_false_calls": 12,
+          "live_false_calls_near_net_300ms": 0,
+          "net_marks_with_live_false_call_300ms": 0,
+          "near_misses_300ms": [
+            {
+              "frame": 439,
+              "call_s": 7.61621618270874,
+              "error_ms": 291.0
+            }
+          ]
+        },
+        "oct2": {
+          "matched_frames": [
+            23,
+            143,
+            221,
+            365,
+            581,
+            828,
+            941,
+            1032,
+            1379,
+            1464,
+            1681,
+            1790,
+            1896,
+            1996,
+            2235,
+            2297,
+            2450,
+            2967,
+            3117,
+            3358,
+            3472,
+            3587
+          ],
+          "missed_frames": [
+            717,
+            1135,
+            1266,
+            2179,
+            2380
+          ],
+          "first_hit_frames": [
+            23,
+            581,
+            2967,
+            3358
+          ],
+          "first_hit_matches": [
+            23,
+            581,
+            2967,
+            3358
+          ],
+          "downtime_false_calls_s": [],
+          "longest_pause_s": [
+            44.611278,
+            49.065732
+          ],
+          "longest_pause_false_calls": 0,
+          "live_false_calls_near_net_300ms": 2,
+          "net_marks_with_live_false_call_300ms": 2,
+          "near_misses_300ms": [
+            {
+              "frame": 717,
+              "call_s": 11.76878833770752,
+              "error_ms": -193.17
+            },
+            {
+              "frame": 1135,
+              "call_s": 18.749460220336914,
+              "error_ms": -186.14
+            },
+            {
+              "frame": 1266,
+              "call_s": 21.24588394165039,
+              "error_ms": 124.76
+            }
+          ]
+        },
+        "mar9": {
+          "matched_frames": [
+            38,
+            140,
+            223,
+            341,
+            810,
+            903,
+            1019,
+            1108,
+            1271,
+            2270,
+            2825,
+            3037,
+            3147,
+            3274,
+            3381
+          ],
+          "missed_frames": [
+            435,
+            697,
+            1326,
+            2075,
+            2178,
+            2383,
+            2482,
+            2564,
+            2708,
+            2912,
+            3465
+          ],
+          "first_hit_frames": [
+            38,
+            697,
+            2075,
+            2708
+          ],
+          "first_hit_matches": [
+            38
+          ],
+          "downtime_false_calls_s": [
+            24.949323654174805,
+            25.9103946685791,
+            26.561811447143555,
+            28.995662689208984,
+            30.48786163330078,
+            31.816986083984375,
+            33.92707443237305
+          ],
+          "longest_pause_s": [
+            23.623624,
+            34.334334
+          ],
+          "longest_pause_false_calls": 7,
+          "live_false_calls_near_net_300ms": 2,
+          "net_marks_with_live_false_call_300ms": 2,
+          "near_misses_300ms": [
+            {
+              "frame": 697,
+              "call_s": 11.445098876953125,
+              "error_ms": -183.2
+            },
+            {
+              "frame": 2178,
+              "call_s": 36.06556701660156,
+              "error_ms": -270.77
+            },
+            {
+              "frame": 2482,
+              "call_s": 41.51639938354492,
+              "error_ms": 108.32
+            },
+            {
+              "frame": 2912,
+              "call_s": 48.7108039855957,
+              "error_ms": 128.89
+            },
+            {
+              "frame": 3465,
+              "call_s": 57.9232292175293,
+              "error_ms": 115.42
+            }
+          ]
+        }
+      }
+    },
+    "ball": {
+      "marks_sha256": "3925860f0e55869f1d56b35ac5c786f4c2b3cfd85b58ef0539055e5451deaff9",
+      "metrics": {
+        "clips": 3,
+        "complete": true,
+        "within_50ms": {
+          "references": 63,
+          "calls": 98,
+          "matched": 36,
+          "median_matched_error_ms": 12.39,
+          "precision": 0.3673469387755102,
+          "recall": 0.5714285714285714
+        },
+        "within_100ms": {
+          "references": 63,
+          "calls": 98,
+          "matched": 44,
+          "median_matched_error_ms": 18.58,
+          "precision": 0.4489795918367347,
+          "recall": 0.6984126984126984
+        },
+        "downtime_100ms": {
+          "seconds": 56.079229999999995,
+          "false_calls": 20,
+          "false_calls_per_minute": 21.398296659922043,
+          "per_clip": {
+            "mar4": {
+              "seconds": 38.912064,
+              "calls": 13,
+              "false_calls": 13
+            },
+            "oct2": {
+              "seconds": 5.6056049999999935,
+              "calls": 0,
+              "false_calls": 0
+            },
+            "mar9": {
+              "seconds": 11.561560999999998,
+              "calls": 7,
+              "false_calls": 7
+            }
+          }
+        },
+        "per_clip_100ms": {
+          "mar4": {
+            "references": 10,
+            "calls": 28,
+            "matched": 7,
+            "median_matched_error_ms": 22.28,
+            "precision": 0.25,
+            "recall": 0.7
+          },
+          "oct2": {
+            "references": 27,
+            "calls": 34,
+            "matched": 22,
+            "median_matched_error_ms": 14.46,
+            "precision": 0.6470588235294118,
+            "recall": 0.8148148148148148
+          },
+          "mar9": {
+            "references": 26,
+            "calls": 36,
+            "matched": 15,
+            "median_matched_error_ms": 25.21,
+            "precision": 0.4166666666666667,
+            "recall": 0.5769230769230769
+          }
+        },
+        "shot_window_agreement": {
+          "per_clip": {
+            "mar4": [
+              {
+                "state": "downtime",
+                "interval_s": [
+                  0.0,
+                  4.555315
+                ],
+                "seconds": 4.555315,
+                "agreed_s": 4.546700954437256,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  4.555315,
+                  9.077257
+                ],
+                "seconds": 4.521941999999999,
+                "agreed_s": 4.067713121978759,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  9.077257,
+                  38.561655
+                ],
+                "seconds": 29.484398000000002,
+                "agreed_s": 12.993443489074707,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  38.561655,
+                  55.130986
+                ],
+                "seconds": 16.569331,
+                "agreed_s": 13.363268683105467,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  55.130986,
+                  60.003337
+                ],
+                "seconds": 4.872351000000002,
+                "agreed_s": 2.603037927734377,
+                "majority": true
+              }
+            ],
+            "oct2": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  8.174842
+                ],
+                "seconds": 8.174842,
+                "agreed_s": 7.533904433242798,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  8.174842,
+                  8.908909
+                ],
+                "seconds": 0.7340669999999996,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  8.908909,
+                  44.611278
+                ],
+                "seconds": 35.702369,
+                "agreed_s": 30.379676128906247,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.611278,
+                  49.065732
+                ],
+                "seconds": 4.454453999999998,
+                "agreed_s": 1.935269353515622,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  49.065732,
+                  54.304304
+                ],
+                "seconds": 5.238572000000005,
+                "agreed_s": 4.447414398193359,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  54.304304,
+                  54.721388
+                ],
+                "seconds": 0.41708399999999557,
+                "agreed_s": 0.41708399999999557,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  54.721388,
+                  59.993326
+                ],
+                "seconds": 5.271938000000006,
+                "agreed_s": 4.7979736328125,
+                "majority": true
+              }
+            ],
+            "mar9": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  10.343677
+                ],
+                "seconds": 10.343677,
+                "agreed_s": 6.659958959414482,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  10.343677,
+                  10.927594
+                ],
+                "seconds": 0.5839169999999996,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  10.927594,
+                  23.623624
+                ],
+                "seconds": 12.69603,
+                "agreed_s": 10.901757577209473,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  23.623624,
+                  34.334334
+                ],
+                "seconds": 10.710709999999999,
+                "agreed_s": 2.7325305938720703,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  34.334334,
+                  44.060727
+                ],
+                "seconds": 9.726393000000002,
+                "agreed_s": 7.933122888916017,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.060727,
+                  44.327661
+                ],
+                "seconds": 0.2669339999999991,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  44.327661,
+                  59.993326
+                ],
+                "seconds": 15.665665000000004,
+                "agreed_s": 13.227270640625001,
+                "majority": true
+              }
+            ]
+          },
+          "live": {
+            "intervals": 10,
+            "majority_intervals": 10,
+            "seconds": 123.91075900000001,
+            "agreed_s": 103.3120604644041,
+            "fraction": 0.83376182422064
+          },
+          "downtime": {
+            "intervals": 9,
+            "majority_intervals": 3,
+            "seconds": 56.079229999999995,
+            "agreed_s": 25.228066318634028,
+            "fraction": 0.4498647060352653
+          }
+        }
+      },
+      "diagnostics": {
+        "mar4": {
+          "matched_frames": [
+            331,
+            385,
+            2771,
+            2860,
+            2950,
+            3063,
+            3168
+          ],
+          "missed_frames": [
+            439,
+            2716,
+            3250
+          ],
+          "first_hit_frames": [
+            331,
+            2716
+          ],
+          "first_hit_matches": [
+            331
+          ],
+          "downtime_false_calls_s": [
+            4.546700954437256,
+            9.162611961364746,
+            10.357151985168457,
+            11.703344345092773,
+            12.674216270446777,
+            13.345057487487793,
+            29.4442138671875,
+            30.638444900512695,
+            31.314584732055664,
+            32.23738479614258,
+            33.2307243347168,
+            35.7049674987793,
+            38.31840133666992
+          ],
+          "longest_pause_s": [
+            9.077257,
+            38.561655
+          ],
+          "longest_pause_false_calls": 12,
+          "live_false_calls_near_net_300ms": 0,
+          "net_marks_with_live_false_call_300ms": 0,
+          "near_misses_300ms": [
+            {
+              "frame": 439,
+              "call_s": 7.61621618270874,
+              "error_ms": 291.0
+            }
+          ]
+        },
+        "oct2": {
+          "matched_frames": [
+            23,
+            143,
+            221,
+            365,
+            581,
+            828,
+            941,
+            1032,
+            1379,
+            1464,
+            1681,
+            1790,
+            1896,
+            1996,
+            2235,
+            2297,
+            2450,
+            2967,
+            3117,
+            3358,
+            3472,
+            3587
+          ],
+          "missed_frames": [
+            717,
+            1135,
+            1266,
+            2179,
+            2380
+          ],
+          "first_hit_frames": [
+            23,
+            581,
+            2967,
+            3358
+          ],
+          "first_hit_matches": [
+            23,
+            581,
+            2967,
+            3358
+          ],
+          "downtime_false_calls_s": [],
+          "longest_pause_s": [
+            44.611278,
+            49.065732
+          ],
+          "longest_pause_false_calls": 0,
+          "live_false_calls_near_net_300ms": 2,
+          "net_marks_with_live_false_call_300ms": 2,
+          "near_misses_300ms": [
+            {
+              "frame": 717,
+              "call_s": 11.76878833770752,
+              "error_ms": -193.17
+            },
+            {
+              "frame": 1135,
+              "call_s": 18.749460220336914,
+              "error_ms": -186.14
+            },
+            {
+              "frame": 1266,
+              "call_s": 21.24588394165039,
+              "error_ms": 124.76
+            }
+          ]
+        },
+        "mar9": {
+          "matched_frames": [
+            38,
+            140,
+            223,
+            341,
+            810,
+            903,
+            1019,
+            1108,
+            1271,
+            2270,
+            2825,
+            3037,
+            3147,
+            3274,
+            3381
+          ],
+          "missed_frames": [
+            435,
+            697,
+            1326,
+            2075,
+            2178,
+            2383,
+            2482,
+            2564,
+            2708,
+            2912,
+            3465
+          ],
+          "first_hit_frames": [
+            38,
+            697,
+            2075,
+            2708
+          ],
+          "first_hit_matches": [
+            38
+          ],
+          "downtime_false_calls_s": [
+            24.949323654174805,
+            25.9103946685791,
+            26.561811447143555,
+            28.995662689208984,
+            30.48786163330078,
+            31.816986083984375,
+            33.92707443237305
+          ],
+          "longest_pause_s": [
+            23.623624,
+            34.334334
+          ],
+          "longest_pause_false_calls": 7,
+          "live_false_calls_near_net_300ms": 2,
+          "net_marks_with_live_false_call_300ms": 2,
+          "near_misses_300ms": [
+            {
+              "frame": 697,
+              "call_s": 11.445098876953125,
+              "error_ms": -183.2
+            },
+            {
+              "frame": 2178,
+              "call_s": 36.06556701660156,
+              "error_ms": -270.77
+            },
+            {
+              "frame": 2482,
+              "call_s": 41.51639938354492,
+              "error_ms": 108.32
+            },
+            {
+              "frame": 2912,
+              "call_s": 48.7108039855957,
+              "error_ms": 128.89
+            },
+            {
+              "frame": 3465,
+              "call_s": 57.9232292175293,
+              "error_ms": 115.42
+            }
+          ]
+        }
+      }
+    },
+    "pose": {
+      "marks_sha256": "3925860f0e55869f1d56b35ac5c786f4c2b3cfd85b58ef0539055e5451deaff9",
+      "metrics": {
+        "clips": 3,
+        "complete": true,
+        "within_50ms": {
+          "references": 63,
+          "calls": 89,
+          "matched": 31,
+          "median_matched_error_ms": 13.22,
+          "precision": 0.34831460674157305,
+          "recall": 0.49206349206349204
+        },
+        "within_100ms": {
+          "references": 63,
+          "calls": 89,
+          "matched": 36,
+          "median_matched_error_ms": 17.11,
+          "precision": 0.4044943820224719,
+          "recall": 0.5714285714285714
+        },
+        "downtime_100ms": {
+          "seconds": 56.079229999999995,
+          "false_calls": 12,
+          "false_calls_per_minute": 12.838977995953227,
+          "per_clip": {
+            "mar4": {
+              "seconds": 38.912064,
+              "calls": 7,
+              "false_calls": 7
+            },
+            "oct2": {
+              "seconds": 5.6056049999999935,
+              "calls": 0,
+              "false_calls": 0
+            },
+            "mar9": {
+              "seconds": 11.561560999999998,
+              "calls": 5,
+              "false_calls": 5
+            }
+          }
+        },
+        "per_clip_100ms": {
+          "mar4": {
+            "references": 10,
+            "calls": 21,
+            "matched": 6,
+            "median_matched_error_ms": 11.07,
+            "precision": 0.2857142857142857,
+            "recall": 0.6
+          },
+          "oct2": {
+            "references": 27,
+            "calls": 33,
+            "matched": 17,
+            "median_matched_error_ms": 16.68,
+            "precision": 0.5151515151515151,
+            "recall": 0.6296296296296297
+          },
+          "mar9": {
+            "references": 26,
+            "calls": 35,
+            "matched": 13,
+            "median_matched_error_ms": 18.63,
+            "precision": 0.37142857142857144,
+            "recall": 0.5
+          }
+        },
+        "shot_window_agreement": {
+          "per_clip": {
+            "mar4": [
+              {
+                "state": "downtime",
+                "interval_s": [
+                  0.0,
+                  4.555315
+                ],
+                "seconds": 4.555315,
+                "agreed_s": 4.54956579208374,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  4.555315,
+                  9.077257
+                ],
+                "seconds": 4.521941999999999,
+                "agreed_s": 3.9543490586853025,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  9.077257,
+                  38.561655
+                ],
+                "seconds": 29.484398000000002,
+                "agreed_s": 4.470790065734864,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  38.561655,
+                  55.130986
+                ],
+                "seconds": 16.569331,
+                "agreed_s": 13.99157528564453,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  55.130986,
+                  60.003337
+                ],
+                "seconds": 4.872351000000002,
+                "agreed_s": 4.872351000000002,
+                "majority": true
+              }
+            ],
+            "oct2": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  8.174842
+                ],
+                "seconds": 8.174842,
+                "agreed_s": 7.482110500328064,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  8.174842,
+                  8.908909
+                ],
+                "seconds": 0.7340669999999996,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  8.908909,
+                  44.611278
+                ],
+                "seconds": 35.702369,
+                "agreed_s": 30.403074528259275,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.611278,
+                  49.065732
+                ],
+                "seconds": 4.454453999999998,
+                "agreed_s": 3.603604314453122,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  49.065732,
+                  54.304304
+                ],
+                "seconds": 5.238572000000005,
+                "agreed_s": 4.341484069824219,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  54.304304,
+                  54.721388
+                ],
+                "seconds": 0.41708399999999557,
+                "agreed_s": 0.41708399999999557,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  54.721388,
+                  59.993326
+                ],
+                "seconds": 5.271938000000006,
+                "agreed_s": 4.735786437988281,
+                "majority": true
+              }
+            ],
+            "mar9": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  10.343677
+                ],
+                "seconds": 10.343677,
+                "agreed_s": 7.7536652096052165,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  10.343677,
+                  10.927594
+                ],
+                "seconds": 0.5839169999999996,
+                "agreed_s": 0.3837173520507804,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  10.927594,
+                  23.623624
+                ],
+                "seconds": 12.69603,
+                "agreed_s": 10.667641791748046,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  23.623624,
+                  34.334334
+                ],
+                "seconds": 10.710709999999999,
+                "agreed_s": 3.5128809055175765,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  34.334334,
+                  44.060727
+                ],
+                "seconds": 9.726393000000002,
+                "agreed_s": 8.227585673095703,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.060727,
+                  44.327661
+                ],
+                "seconds": 0.2669339999999991,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  44.327661,
+                  59.993326
+                ],
+                "seconds": 15.665665000000004,
+                "agreed_s": 12.860155619873048,
+                "majority": true
+              }
+            ]
+          },
+          "live": {
+            "intervals": 10,
+            "majority_intervals": 10,
+            "seconds": 123.91075900000001,
+            "agreed_s": 104.41742817505168,
+            "fraction": 0.8426825000325571
+          },
+          "downtime": {
+            "intervals": 9,
+            "majority_intervals": 5,
+            "seconds": 56.079229999999995,
+            "agreed_s": 21.80999342984008,
+            "fraction": 0.38891392463555724
+          }
+        }
+      },
+      "diagnostics": {
+        "mar4": {
+          "matched_frames": [
+            331,
+            385,
+            2860,
+            2950,
+            3063,
+            3168
+          ],
+          "missed_frames": [
+            439,
+            2716,
+            2771,
+            3250
+          ],
+          "first_hit_frames": [
+            331,
+            2716
+          ],
+          "first_hit_matches": [
+            331
+          ],
+          "downtime_false_calls_s": [
+            4.54956579208374,
+            9.147738456726074,
+            22.612667083740234,
+            30.151525497436523,
+            33.21644592285156,
+            35.699737548828125,
+            38.31813049316406
+          ],
+          "longest_pause_s": [
+            9.077257,
+            38.561655
+          ],
+          "longest_pause_false_calls": 6,
+          "live_false_calls_near_net_300ms": 0,
+          "net_marks_with_live_false_call_300ms": 0,
+          "near_misses_300ms": [
+            {
+              "frame": 439,
+              "call_s": 7.496498107910156,
+              "error_ms": 171.29
+            },
+            {
+              "frame": 2771,
+              "call_s": 46.53374481201172,
+              "error_ms": 296.47
+            }
+          ]
+        },
+        "oct2": {
+          "matched_frames": [
+            23,
+            143,
+            221,
+            581,
+            941,
+            1032,
+            1135,
+            1464,
+            1681,
+            1790,
+            1896,
+            1996,
+            2179,
+            2297,
+            2967,
+            3117,
+            3472
+          ],
+          "missed_frames": [
+            365,
+            717,
+            828,
+            1266,
+            1379,
+            2235,
+            2380,
+            2450,
+            3358,
+            3587
+          ],
+          "first_hit_frames": [
+            23,
+            581,
+            2967,
+            3358
+          ],
+          "first_hit_matches": [
+            23,
+            581,
+            2967
+          ],
+          "downtime_false_calls_s": [],
+          "longest_pause_s": [
+            44.611278,
+            49.065732
+          ],
+          "longest_pause_false_calls": 0,
+          "live_false_calls_near_net_300ms": 1,
+          "net_marks_with_live_false_call_300ms": 1,
+          "near_misses_300ms": [
+            {
+              "frame": 365,
+              "call_s": 6.207458019256592,
+              "error_ms": 118.04
+            },
+            {
+              "frame": 717,
+              "call_s": 11.745078086853027,
+              "error_ms": -216.88
+            },
+            {
+              "frame": 1266,
+              "call_s": 21.229631423950195,
+              "error_ms": 108.51
+            },
+            {
+              "frame": 1379,
+              "call_s": 22.722360610961914,
+              "error_ms": -283.98
+            },
+            {
+              "frame": 2380,
+              "call_s": 39.42275619506836,
+              "error_ms": -283.62
+            },
+            {
+              "frame": 2450,
+              "call_s": 40.657291412353516,
+              "error_ms": -216.92
+            },
+            {
+              "frame": 3358,
+              "call_s": 55.91329574584961,
+              "error_ms": -109.39
+            },
+            {
+              "frame": 3587,
+              "call_s": 59.658843994140625,
+              "error_ms": -184.33
+            }
+          ]
+        },
+        "mar9": {
+          "matched_frames": [
+            38,
+            140,
+            341,
+            810,
+            903,
+            1019,
+            1108,
+            1271,
+            2075,
+            2270,
+            2825,
+            3037,
+            3381
+          ],
+          "missed_frames": [
+            223,
+            435,
+            697,
+            1326,
+            2178,
+            2383,
+            2482,
+            2564,
+            2708,
+            2912,
+            3147,
+            3274,
+            3465
+          ],
+          "first_hit_frames": [
+            38,
+            697,
+            2075,
+            2708
+          ],
+          "first_hit_matches": [
+            38,
+            2075
+          ],
+          "downtime_false_calls_s": [
+            26.099231719970703,
+            26.50689125061035,
+            28.395061492919922,
+            30.491914749145508,
+            31.759521484375
+          ],
+          "longest_pause_s": [
+            23.623624,
+            34.334334
+          ],
+          "longest_pause_false_calls": 5,
+          "live_false_calls_near_net_300ms": 2,
+          "net_marks_with_live_false_call_300ms": 2,
+          "near_misses_300ms": [
+            {
+              "frame": 223,
+              "call_s": 3.523951530456543,
+              "error_ms": -196.44
+            },
+            {
+              "frame": 697,
+              "call_s": 11.753058433532715,
+              "error_ms": 124.76
+            },
+            {
+              "frame": 2178,
+              "call_s": 36.06336212158203,
+              "error_ms": -272.97
+            },
+            {
+              "frame": 2383,
+              "call_s": 39.47377395629883,
+              "error_ms": -282.65
+            },
+            {
+              "frame": 2482,
+              "call_s": 41.51890563964844,
+              "error_ms": 110.83
+            },
+            {
+              "frame": 2912,
+              "call_s": 48.6937255859375,
+              "error_ms": 111.81
+            },
+            {
+              "frame": 3147,
+              "call_s": 52.37205505371094,
+              "error_ms": -130.45
+            },
+            {
+              "frame": 3274,
+              "call_s": 54.8447265625,
+              "error_ms": 223.44
+            },
+            {
+              "frame": 3465,
+              "call_s": 57.91273498535156,
+              "error_ms": 104.93
+            }
+          ]
+        }
+      }
+    },
+    "pose-no-context": {
+      "marks_sha256": "3925860f0e55869f1d56b35ac5c786f4c2b3cfd85b58ef0539055e5451deaff9",
+      "metrics": {
+        "clips": 3,
+        "complete": true,
+        "within_50ms": {
+          "references": 63,
+          "calls": 89,
+          "matched": 34,
+          "median_matched_error_ms": 14.03,
+          "precision": 0.38202247191011235,
+          "recall": 0.5396825396825397
+        },
+        "within_100ms": {
+          "references": 63,
+          "calls": 89,
+          "matched": 40,
+          "median_matched_error_ms": 17.48,
+          "precision": 0.449438202247191,
+          "recall": 0.6349206349206349
+        },
+        "downtime_100ms": {
+          "seconds": 56.079229999999995,
+          "false_calls": 15,
+          "false_calls_per_minute": 16.048722494941533,
+          "per_clip": {
+            "mar4": {
+              "seconds": 38.912064,
+              "calls": 9,
+              "false_calls": 9
+            },
+            "oct2": {
+              "seconds": 5.6056049999999935,
+              "calls": 1,
+              "false_calls": 1
+            },
+            "mar9": {
+              "seconds": 11.561560999999998,
+              "calls": 5,
+              "false_calls": 5
+            }
+          }
+        },
+        "per_clip_100ms": {
+          "mar4": {
+            "references": 10,
+            "calls": 23,
+            "matched": 5,
+            "median_matched_error_ms": 7.97,
+            "precision": 0.21739130434782608,
+            "recall": 0.5
+          },
+          "oct2": {
+            "references": 27,
+            "calls": 32,
+            "matched": 23,
+            "median_matched_error_ms": 21.45,
+            "precision": 0.71875,
+            "recall": 0.8518518518518519
+          },
+          "mar9": {
+            "references": 26,
+            "calls": 34,
+            "matched": 12,
+            "median_matched_error_ms": 15.99,
+            "precision": 0.35294117647058826,
+            "recall": 0.46153846153846156
+          }
+        },
+        "shot_window_agreement": {
+          "per_clip": {
+            "mar4": [
+              {
+                "state": "downtime",
+                "interval_s": [
+                  0.0,
+                  4.555315
+                ],
+                "seconds": 4.555315,
+                "agreed_s": 4.552806854248047,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  4.555315,
+                  9.077257
+                ],
+                "seconds": 4.521941999999999,
+                "agreed_s": 3.797484892425537,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  9.077257,
+                  38.561655
+                ],
+                "seconds": 29.484398000000002,
+                "agreed_s": 2.1235067023925787,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  38.561655,
+                  55.130986
+                ],
+                "seconds": 16.569331,
+                "agreed_s": 13.06487850830078,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  55.130986,
+                  60.003337
+                ],
+                "seconds": 4.872351000000002,
+                "agreed_s": 4.872351000000002,
+                "majority": true
+              }
+            ],
+            "oct2": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  8.174842
+                ],
+                "seconds": 8.174842,
+                "agreed_s": 7.463999390594482,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  8.174842,
+                  8.908909
+                ],
+                "seconds": 0.7340669999999996,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  8.908909,
+                  44.611278
+                ],
+                "seconds": 35.702369,
+                "agreed_s": 29.434006001037595,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.611278,
+                  49.065732
+                ],
+                "seconds": 4.454453999999998,
+                "agreed_s": 3.603604314453122,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  49.065732,
+                  54.304304
+                ],
+                "seconds": 5.238572000000005,
+                "agreed_s": 3.3549232482910156,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  54.304304,
+                  54.721388
+                ],
+                "seconds": 0.41708399999999557,
+                "agreed_s": 0.2774068154296856,
+                "majority": true
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  54.721388,
+                  59.993326
+                ],
+                "seconds": 5.271938000000006,
+                "agreed_s": 4.893354279052737,
+                "majority": true
+              }
+            ],
+            "mar9": [
+              {
+                "state": "live",
+                "interval_s": [
+                  0.0,
+                  10.343677
+                ],
+                "seconds": 10.343677,
+                "agreed_s": 6.973524928881645,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  10.343677,
+                  10.927594
+                ],
+                "seconds": 0.5839169999999996,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  10.927594,
+                  23.623624
+                ],
+                "seconds": 12.69603,
+                "agreed_s": 10.063295701293946,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  23.623624,
+                  34.334334
+                ],
+                "seconds": 10.710709999999999,
+                "agreed_s": 1.5662670135498047,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  34.334334,
+                  44.060727
+                ],
+                "seconds": 9.726393000000002,
+                "agreed_s": 8.61581637036133,
+                "majority": true
+              },
+              {
+                "state": "downtime",
+                "interval_s": [
+                  44.060727,
+                  44.327661
+                ],
+                "seconds": 0.2669339999999991,
+                "agreed_s": 0.0,
+                "majority": false
+              },
+              {
+                "state": "live",
+                "interval_s": [
+                  44.327661,
+                  59.993326
+                ],
+                "seconds": 15.665665000000004,
+                "agreed_s": 13.314367808593751,
+                "majority": true
+              }
+            ]
+          },
+          "live": {
+            "intervals": 10,
+            "majority_intervals": 10,
+            "seconds": 123.91075900000001,
+            "agreed_s": 100.97565112883282,
+            "fraction": 0.8149062433620701
+          },
+          "downtime": {
+            "intervals": 9,
+            "majority_intervals": 4,
+            "seconds": 56.079229999999995,
+            "agreed_s": 16.99594270007324,
+            "fraction": 0.3030701865926697
+          }
+        }
+      },
+      "diagnostics": {
+        "mar4": {
+          "matched_frames": [
+            331,
+            2771,
+            2860,
+            2950,
+            3168
+          ],
+          "missed_frames": [
+            385,
+            439,
+            2716,
+            3063,
+            3250
+          ],
+          "first_hit_frames": [
+            331,
+            2716
+          ],
+          "first_hit_matches": [
+            331
+          ],
+          "downtime_false_calls_s": [
+            4.552806854248047,
+            9.165605545043945,
+            11.881701469421387,
+            30.181873321533203,
+            31.300643920898438,
+            31.775575637817383,
+            33.21414566040039,
+            35.7020263671875,
+            38.3245964050293
+          ],
+          "longest_pause_s": [
+            9.077257,
+            38.561655
+          ],
+          "longest_pause_false_calls": 8,
+          "live_false_calls_near_net_300ms": 0,
+          "net_marks_with_live_false_call_300ms": 0,
+          "near_misses_300ms": [
+            {
+              "frame": 439,
+              "call_s": 7.521564483642578,
+              "error_ms": 196.35
+            },
+            {
+              "frame": 3063,
+              "call_s": 51.00092697143555,
+              "error_ms": -108.7
+            }
+          ]
+        },
+        "oct2": {
+          "matched_frames": [
+            23,
+            143,
+            221,
+            365,
+            581,
+            828,
+            941,
+            1032,
+            1135,
+            1379,
+            1464,
+            1681,
+            1790,
+            1896,
+            1996,
+            2179,
+            2235,
+            2297,
+            2450,
+            2967,
+            3117,
+            3358,
+            3472
+          ],
+          "missed_frames": [
+            717,
+            1266,
+            2380,
+            3587
+          ],
+          "first_hit_frames": [
+            23,
+            581,
+            2967,
+            3358
+          ],
+          "first_hit_matches": [
+            23,
+            581,
+            2967,
+            3358
+          ],
+          "downtime_false_calls_s": [
+            54.58171081542969
+          ],
+          "longest_pause_s": [
+            44.611278,
+            49.065732
+          ],
+          "longest_pause_false_calls": 0,
+          "live_false_calls_near_net_300ms": 2,
+          "net_marks_with_live_false_call_300ms": 1,
+          "near_misses_300ms": [
+            {
+              "frame": 717,
+              "call_s": 11.764503479003906,
+              "error_ms": -197.46
+            },
+            {
+              "frame": 1266,
+              "call_s": 21.226163864135742,
+              "error_ms": 105.04
+            }
+          ]
+        },
+        "mar9": {
+          "matched_frames": [
+            38,
+            140,
+            341,
+            810,
+            903,
+            1019,
+            2270,
+            2825,
+            3037,
+            3274,
+            3381,
+            3465
+          ],
+          "missed_frames": [
+            223,
+            435,
+            697,
+            1108,
+            1271,
+            1326,
+            2075,
+            2178,
+            2383,
+            2482,
+            2564,
+            2708,
+            2912,
+            3147
+          ],
+          "first_hit_frames": [
+            38,
+            697,
+            2075,
+            2708
+          ],
+          "first_hit_matches": [
+            38
+          ],
+          "downtime_false_calls_s": [
+            26.52246856689453,
+            28.395061492919922,
+            30.43412971496582,
+            31.816696166992188,
+            32.99650955200195
+          ],
+          "longest_pause_s": [
+            23.623624,
+            34.334334
+          ],
+          "longest_pause_false_calls": 5,
+          "live_false_calls_near_net_300ms": 2,
+          "net_marks_with_live_false_call_300ms": 2,
+          "near_misses_300ms": [
+            {
+              "frame": 223,
+              "call_s": 3.5748517513275146,
+              "error_ms": -145.54
+            },
+            {
+              "frame": 697,
+              "call_s": 11.432289123535156,
+              "error_ms": -196.01
+            },
+            {
+              "frame": 2178,
+              "call_s": 36.07661819458008,
+              "error_ms": -259.72
+            },
+            {
+              "frame": 2383,
+              "call_s": 39.479400634765625,
+              "error_ms": -277.02
+            },
+            {
+              "frame": 2482,
+              "call_s": 41.51856231689453,
+              "error_ms": 110.49
+            },
+            {
+              "frame": 2912,
+              "call_s": 48.705078125,
+              "error_ms": 123.16
+            },
+            {
+              "frame": 3147,
+              "call_s": 52.38890075683594,
+              "error_ms": -113.6
+            }
+          ]
+        }
+      }
+    }
+  },
+  "sha256": {
+    "eval/paired.jsonl": "32db23d150b63d392bce3ec0fb7b3fe36d6126aa26fc999e9ec3f966397e7533",
+    "frozen/inputs.jsonl": "62254451f31013c27c43f0fddc7bee07bc0b021a9856bc0945ee3a22c6880204",
+    "frozen/marks.jsonl": "3925860f0e55869f1d56b35ac5c786f4c2b3cfd85b58ef0539055e5451deaff9",
+    "data/train.jsonl": "70678e48377a418c22558e39e7ab20c9dac761d489896f27acdcce48f3019ed1",
+    "data/validation.jsonl": "cf563c20f28012afaed309dbf2323a3c0275b3f69048b0660fb4f801663f4846",
+    "data/test.jsonl": "91951d89130ee19298b3923b21ce55baf9c88d52fc1d5a6de80292c8b63d615f",
+    "models/ball/weights.bpk": "516896e2359668923863cc1522c393f0a332cfb3e7f90d5498cc00a295c820ad",
+    "models/pose/weights.bpk": "41f5c01c8ef92aadff78abd32502b3ea53020ced6fd12e9f5c0040a77481baff",
+    "models/pose-timing/weights.bpk": "a806c30ad87ffd01b4bbd7fbf6a2c9b2878c889ab786a71f0702e1fb701a461d"
+  },
+  "v4_vs_ball_shifted_former_matches": [
+    {
+      "clip": "mar4",
+      "frame": 2771,
+      "call_change_ms": 318.75,
+      "retained_start_change_ms": 250.29,
+      "backdate_change_ms": -68.45
+    },
+    {
+      "clip": "oct2",
+      "frame": 365,
+      "call_change_ms": 125.81,
+      "retained_start_change_ms": 0.0,
+      "backdate_change_ms": -125.81
+    },
+    {
+      "clip": "oct2",
+      "frame": 1379,
+      "call_change_ms": -259.54,
+      "retained_start_change_ms": -166.83,
+      "backdate_change_ms": 92.71
+    },
+    {
+      "clip": "oct2",
+      "frame": 2450,
+      "call_change_ms": -220.57,
+      "retained_start_change_ms": -183.52,
+      "backdate_change_ms": 37.06
+    },
+    {
+      "clip": "oct2",
+      "frame": 3358,
+      "call_change_ms": -59.77,
+      "retained_start_change_ms": 0.0,
+      "backdate_change_ms": 59.77
+    },
+    {
+      "clip": "oct2",
+      "frame": 3587,
+      "call_change_ms": -100.92,
+      "retained_start_change_ms": -83.42,
+      "backdate_change_ms": 17.5
+    },
+    {
+      "clip": "mar9",
+      "frame": 223,
+      "call_change_ms": -116.1,
+      "retained_start_change_ms": -16.68,
+      "backdate_change_ms": 99.41
+    },
+    {
+      "clip": "mar9",
+      "frame": 3147,
+      "call_change_ms": -33.16,
+      "retained_start_change_ms": 0.0,
+      "backdate_change_ms": 33.16
+    },
+    {
+      "clip": "mar9",
+      "frame": 3274,
+      "call_change_ms": 236.85,
+      "retained_start_change_ms": 250.25,
+      "backdate_change_ms": 13.4
+    }
+  ]
+}
