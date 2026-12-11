@@ -5,6 +5,7 @@
 | Project | Contribution to Snufspin |
 | --- | --- |
 | nttcom/WASB-SBDT | Default WASB Tennis model and official preprocessing, heatmap decoding, and candidate selection. |
+| [Ultralytics](https://github.com/ultralytics/ultralytics/tree/v8.4.14) | Optional player detection with [YOLO11m pose](https://github.com/ultralytics/assets/releases/tag/v8.3.0) and 17 COCO keypoints. The external package and checkpoint are installed separately. |
 | philippdubach/tennis-vision | Legacy TrackNet pipeline reference and cached detection artifact format. |
 | yastrebksv/TennisProject | External `BallTrackerNet` architecture for legacy runs, pinned to `b7552e955253c008c7612298cb40694682a74ef9`. |
 | yastrebksv/TrackNet | TrackNet implementation and the pretrained ball checkpoint linked by tennis-vision and TennisProject. |

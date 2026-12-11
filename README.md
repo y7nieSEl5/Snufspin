@@ -43,6 +43,35 @@ The output uses Snufspin's track JSON, with source-video SHA-256 and timestamps 
 
 Use `--upstream` and `--weights` to override the setup paths, `--device mps` or `--device cuda` to use a supported GPU, and `--threads` to set the CPU thread count. The same cached track can be passed to `analyze --ball-track outputs/ball-track.json` with a shot observation file.
 
+## Track and review players
+
+Use a fixed camera and the same [court calibration](#fixed-camera-court-calibration) and video for all three commands. The optional pose environment loads the [pretrained YOLO11m pose checkpoint](https://github.com/ultralytics/assets/releases/tag/v8.3.0) locally. Install it in a separate environment from the headless WASB setup to keep a single OpenCV distribution per environment.
+
+```sh
+mkdir -p data/players outputs
+python3 -m venv data/players/venv
+source data/players/venv/bin/activate
+python -m pip install -r requirements-players.txt
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11m-pose.pt \
+  -o data/players/yolo11m-pose.pt
+python -m snufspin track-players input.mp4 --calibration input.camera.json \
+  --mode doubles --device cuda --batch-size 12 > outputs/players.json
+python -m snufspin review-players input.mp4 --calibration input.camera.json \
+  --players outputs/players.json --review-dir outputs/player-review
+python -m snufspin player-context input.mp4 --calibration input.camera.json \
+  --players outputs/players.json --ball-track outputs/ball-track.json > outputs/context.json
+```
+
+Choose `--mode singles` for one slot per half or `--mode doubles` for two. The default device is CPU with batch size one. Use `--device mps` on supported Macs. The default inference size is 1920. Lowering `--image-size` can lose distant players. The loader verifies checkpoint SHA-256 `29b17eaf3a3117cbea906090dbedf9159f7c6a49db58ec8b99ed2dfde1cf6eb2` before loading.
+
+* **Track** stores a row for every presentation frame, the video and calibration file hashes, exact timestamps and detector settings. A full camera enables a second pass over the distant service line and baseline. Detections touching artificial crop edges are discarded before merging. A plane-only calibration uses the full image alone.
+* **Review** writes seven sampled JPEGs with skeletons, slot IDs and a minimap. Repeat `--frame INDEX` to select exact frames instead. Hollow markers indicate clipped or box-based estimates.
+* **Context** reports court-zone time, position coverage and estimated median speed over the clip, including pauses. Omit `--ball-track` to compute only these summaries. With a ball track, each measured detection also gets per-slot wrist and box proximity, local wrist speed, foot speed, normalized court position and visibility. The export includes signed ray elevation when available and a 5% image-border flag. Missing evidence is null. Every measured ball token is retained.
+
+In `players.json`, `frames[i].near` and `frames[i].far` contain the numbered player slots. `near` uses calibrated x < 11.885 m. Check `camera_end` for which half is in the foreground. Each visible slot includes `x_m`, `y_m`, `position_source`, `edge_clipped`, `box_xyxy_px`, detector confidence and 17 [COCO keypoints](https://docs.ultralytics.com/tasks/pose/) as source-pixel `[x, y, confidence]` triples. Missing slots keep their IDs with `visible=false` and null observations. IDs describe short-term continuity within a court half. Occlusions, similar clothing and changes of ends can still break identity.
+
+The [pilot notes](benchmarks/trajectory/rally-tagger/players.md) explain the court envelope, position estimates, movement windows, measured coverage and limits of wrist evidence. The current Rust tagger and shot labels are unchanged.
+
 ## Import existing tennis-vision results
 
 For an existing `upstream.npz`, run `python -m snufspin import-tennis-vision data/clip.mp4 data/upstream.npz > outputs/raw-track.json`, then render or analyze the imported track. The importer reads numeric ball tracks and clip identity with pickle disabled.
