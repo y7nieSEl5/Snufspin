@@ -1,0 +1,96 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+
+from snufspin.calibration import Calibration, CourtMapping
+from snufspin.players import locate, player_report, read_players, side
+from snufspin.pose import Pose, distant_crop
+from snufspin.video import Video
+from test_court_calibration import camera_fixture
+
+
+def person(x, y, confidence=.9):
+    # Simple 20px/m fixture. Increase image x along the lateral axis.
+    u, v = 100 + 20 * y, 650 - 20 * x
+    return Pose([u - 10, v - 75, u + 10, v], confidence, [[u, v, .8]] * 17)
+
+
+class PlayerTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "video"
+        path.write_bytes(b"clip")
+        self.video = Video(path, 1280, 720, (0., .03, .07, .12))
+        self.cal = Calibration(CourtMapping([[0, 20, 100], [-20, 0, 650], [0, 0, 1]]), {})
+
+    def report(self, people, mode="singles"):
+        result = player_report(self.video, self.cal, "abc", mode, people, {})
+        return json.loads(json.dumps(result, allow_nan=False))
+
+    def test_metric_filter_retains_baseline_runoff_and_rejects_adjacent_court(self):
+        self.assertEqual(side(11.885), "far")
+        self.assertIsNone(locate(self.video, self.cal, person(6, 14)))
+        self.assertIsNone(locate(self.video, self.cal, person(29, 5)))
+        clip = [[person(-1, 5), person(24, 7), person(9, -3, .99)]] * 4
+        frame = self.report(clip)["frames"][0]
+        self.assertAlmostEqual(frame["near"][0]["x_m"], -1)
+        self.assertAlmostEqual(frame["far"][0]["y_m"], 7)
+        self.assertEqual(len(frame["near"]), 1)
+
+    def test_ankle_height_and_reversed_camera(self):
+        camera = camera_fixture((30, 5, 2), [-.03, .01, .001, -.001, 0])
+        cal = Calibration(CourtMapping.from_camera(camera), {}, camera)
+        u, v = camera.project([0, 5, .09]).tolist()
+        pose = Pose([u - 10, v - 40, u + 10, v + 2], .9, [[u, v, .8]] * 17)
+        result = player_report(self.video, cal, "abc", "singles", [[pose]] * 4, {})
+        p = result["frames"][0]["near"][0]
+        self.assertEqual(result["camera_end"], "far")
+        np.testing.assert_allclose([p["x_m"], p["y_m"]], [0, 5], atol=1e-6)
+        self.assertIsNotNone(distant_crop(self.video, camera))
+
+    def test_bottom_crop_and_weak_ankle_use_flagged_box(self):
+        pose = person(-3.5, 5)
+        obs = locate(self.video, self.cal, pose)
+        self.assertTrue(obs.edge_clipped)
+        self.assertEqual(obs.position_source, "box_bottom")
+        pose = person(6, 7)
+        pose.keypoints[15] = [400, 300, .01]
+        obs = locate(self.video, self.cal, pose)
+        self.assertFalse(obs.edge_clipped)
+        self.assertEqual(obs.position_source, "box_bottom")
+        np.testing.assert_allclose(obs.xy, [6, 7])
+
+    def test_doubles_track_order_survives_occlusion_and_score_reversal(self):
+        a, b = person(6, 2), person(6, 9)
+        result = self.report([[a, b], [b, person(6, 2, .5)], [b], [b, a]], "doubles")
+        frames = read_players(self.video, result, "abc")
+        self.assertEqual([f["near"][0]["visible"] for f in frames], [True, True, False, True])
+        self.assertIsNone(frames[2]["near"][0]["keypoints"])
+        self.assertAlmostEqual(frames[-1]["near"][0]["y_m"], 2)
+        self.assertTrue(all(f["near"][1]["track_id"] == "near-2" for f in frames))
+        self.assertFalse(any(p["visible"] for f in frames for p in f["far"]))
+
+    def test_no_teleport_to_another_person_during_short_miss(self):
+        frames = self.report([[person(5, 2)], [], [person(6, 10)], [person(5, 3)]])["frames"]
+        self.assertFalse(frames[2]["near"][0]["visible"])
+        self.assertTrue(frames[3]["near"][0]["visible"])
+
+    def test_sidecar_rejects_wrong_input_and_malformed_slots(self):
+        with self.assertRaises(ValueError):
+            self.report([[]] * 3)
+        report = self.report([[person(6, 3)]] * 4)
+        with self.assertRaisesRegex(ValueError, "calibration"):
+            read_players(self.video, report, "xyz")
+        for field, invalid in (("timestamps_s", [0., .04, .07, .12]), ("video_sha256", "")):
+            with self.assertRaises(ValueError):
+                read_players(self.video, {**report, field: invalid}, "abc")
+        for changes in (dict(visible=False), dict(keypoints=[]), dict(x_m=20), dict(track_id="far-1")):
+            row = report["frames"][0]["near"][0]
+            report["frames"][0]["near"][0] = {**row, **changes}
+            with self.assertRaises(ValueError):
+                read_players(self.video, report, "abc")
+            report["frames"][0]["near"][0] = row

@@ -68,6 +68,14 @@ def main() -> None:
     tracking.add_argument("--weights", type=Path, help="checkpoint (default: data/wasb/wasb_tennis_best.pth.tar)")
     tracking.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
     tracking.add_argument("--threads", type=int, default=4)
+    players = commands.add_parser("track-players", help="track calibrated singles or doubles players")
+    players.add_argument("video", type=Path)
+    players.add_argument("--calibration", type=Path, required=True)
+    players.add_argument("--mode", choices=("singles", "doubles"), required=True)
+    players.add_argument("--weights", type=Path, default=Path("data/players/yolo11m-pose.pt"))
+    players.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
+    players.add_argument("--image-size", type=int, default=1920)
+    players.add_argument("--batch-size", type=int, default=1)
     flight = commands.add_parser("fit-flight", help="fit a gravity-only 3D arc over one airborne interval")
     flight.add_argument("video", type=Path)
     flight.add_argument("--ball-track", type=Path, required=True)
@@ -83,6 +91,18 @@ def main() -> None:
         video = probe_video(args.video)
         if args.command in ("calibrate-court", "import-caltennis", "review-court"):
             run_court_command(video, args, parser)
+            return
+        if args.command == "track-players":
+            from .calibration import read_calibration
+            from .players import player_report
+            from .pose import PoseDetector
+            from .tracking import file_sha256
+
+            calibration = read_calibration(video, json.loads(args.calibration.read_text()))
+            detector = PoseDetector(args.weights, args.device, args.image_size, args.batch_size)
+            report = player_report(video, calibration, file_sha256(args.calibration), args.mode,
+                                   detector.frames(video, calibration.camera), detector.source)
+            print(json.dumps(report, separators=(",", ":"), allow_nan=False))
             return
         if args.command == "fit-flight":
             from .calibration import read_calibration
