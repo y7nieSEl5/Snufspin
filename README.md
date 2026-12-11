@@ -98,19 +98,18 @@ Average speed is the summed 3D sample-to-sample distance divided by elapsed vide
 
 ## Credits
 
-Snufspin uses NTT Communications' WASB Tennis model and builds on Philipp Dubach's tennis-vision pipeline, yastrebksv's TennisProject and TrackNet model, and tracking design ideas from kzheng18's CourtVision. GridTrackNet's sample collection supplied the footage used for our tracking reviews. [Project credits and upstream notices](CREDITS.md)
+See the [project credits](CREDITS.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Fixed-camera court calibration
 
 `calibrate-court` defaults to TEXflip's tennis-trained LETR detector and the
-vanishing-direction segment solver. Install the detector dependencies, source and
-checkpoint before running it.
+vanishing-direction segment solver. Install LETR and download the tennis checkpoint.
 
 ```bash
 python -m pip install -r requirements-texflip.txt
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/TEXflip/tennis-court-detection.git data/tennis-court/texflip
-git -C data/tennis-court/texflip checkout 49bae72d9f50d022be7d1aeeac4681f053a59188
-git -C data/tennis-court/texflip submodule update --init LETR
+mkdir -p data/tennis-court/texflip
+git clone https://github.com/mlpc-ucsd/LETR.git data/tennis-court/texflip/LETR
+git -C data/tennis-court/texflip/LETR checkout --detach 814e4e2c538de36ccca45abc68cb1e1cfaaf98a4
 ```
 
 Save the [published checkpoint](https://drive.google.com/file/d/1kgPfxeYMSED6bu0xWP-KOSgLDukNPj5t/view)
@@ -181,3 +180,11 @@ optional bounce/outgoing path. The H.264 clip shows measured detections in solid
 cyan (incoming) and orange (rebound), with dashed model projections. The HUD uses
 mean fitted speed, top/left spin components in rad/s and ball-center clearance
 above a 0.914 m center-net reference. Missing estimates display as unavailable.
+
+## License
+
+Copyright © 2026 Yifei Lu.
+
+Snufspin's original source code and documentation, including the written derivations, are licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). See [LICENSE](LICENSE).
+
+Third-party code, model weights, datasets, and footage are subject to their respective terms.
