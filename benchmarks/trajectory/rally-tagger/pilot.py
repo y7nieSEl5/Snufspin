@@ -48,8 +48,19 @@ def reviewed_labels(name, review, times):
         stop = times[last + 1] if last + 1 < len(times) else times[last] + (times[last] - times[last - 1])
         return [times[first], stop]
 
-    return dict(id=name, complete=True, interval_s=interval(start, end),
-                quiet_s=[interval(*bounds) for bounds in quiet], hits_s=[times[f] for f in hits])
+    result = dict(id=name, complete=True, interval_s=interval(start, end),
+                  quiet_s=[interval(*bounds) for bounds in quiet], hits_s=[times[f] for f in hits])
+    # The full-clip reviewer includes downtime *inside* the scored interval.
+    # Keep it separate from the older disjoint quiet-only addenda.
+    if "downtime_frames" in review:
+        previous = start - 1
+        result["downtime_s"] = []
+        for a, b in review["downtime_frames"]:
+            if not previous < a <= b <= end or any(a <= f <= b for f in hits):
+                raise ValueError(f"Invalid downtime for {name}")
+            result["downtime_s"].append(interval(a, b))
+            previous = b
+    return result
 
 
 if __name__ == "__main__":
@@ -70,7 +81,9 @@ if __name__ == "__main__":
             data, labels = export(args.pilot / name, args.caltennis, manifest, name, windows[name])
             if reviewed is not None:
                 review = reviewed[name]
-                times = json.loads((args.pilot / name / "track.json").read_text())["timestamps_s"]
-                labels = reviewed_labels(name, review, times)
+                track = json.loads((args.pilot / name / "track.json").read_text())
+                if review.get("video_sha256", track["video_sha256"]) != track["video_sha256"]:
+                    raise ValueError(f"Annotation video mismatch for {name}")
+                labels = reviewed_labels(name, review, track["timestamps_s"])
             print(json.dumps(data), file=tracks)
             print(json.dumps(labels), file=marks)

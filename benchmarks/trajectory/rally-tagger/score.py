@@ -65,6 +65,7 @@ def score(reference, directory):
     clips = {}
     selected_ids = []
     quiet = {}
+    downtime = {}
     observed = 0
     dead_only = []
     synthetic = True
@@ -98,6 +99,20 @@ def score(reference, directory):
                                   calls=sum(any(a <= h["time_s"] < b for a, b in ranges) for h in hits))
             hits = [h for h in hits if start <= h["time_s"] < stop]
         calls = [h["time_s"] for h in hits]
+        if "downtime_s" in row:
+            start, stop = row["interval_s"]
+            previous = start
+            ranges = row["downtime_s"]
+            for a, b in ranges:
+                if not previous <= a < b <= stop or any(a <= t < b for t in truth):
+                    raise ValueError(f"Invalid downtime for {key}")
+                previous = b
+            # A call just before a serve may still match it. Only charge
+            # unmatched calls as downtime errors, after full-clip matching.
+            matched = {j for _, j in match_pairs(truth, calls, 0.1)}
+            inside = {j for j, t in enumerate(calls) if any(a <= t < b for a, b in ranges)}
+            downtime[key] = dict(seconds=sum(b - a for a, b in ranges), calls=len(inside),
+                                 false_calls=len(inside - matched))
         selected_ids.extend(h["id"] for h in hits)
         if key in clips or any(not math.isfinite(t) or t < 0 for t in truth + calls):
             raise ValueError(f"Invalid timestamp or duplicate clip {key}")
@@ -118,6 +133,12 @@ def score(reference, directory):
             report[f"combined_{ms}ms"] = dict(calls=calls, matched=active["matched"],
                                              precision=active["matched"] / calls if calls else None,
                                              recall=active["recall"])
+    if downtime:
+        seconds = sum(d["seconds"] for d in downtime.values())
+        errors = sum(d["false_calls"] for d in downtime.values())
+        report["downtime_100ms"] = dict(seconds=seconds, false_calls=errors,
+                                        false_calls_per_minute=60 * errors / seconds if seconds else None,
+                                        per_clip=downtime)
     if synthetic:
         report["unobserved_hits"] = report["within_100ms"]["references"] - observed
         if dead_only:
