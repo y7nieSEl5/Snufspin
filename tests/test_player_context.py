@@ -18,7 +18,7 @@ class PlayerContextTests(unittest.TestCase):
             pose = Pose([100, 100, 150, 200], .9, [[100 + 100 * t, 130, .9]] * 17)
             self.near.append(a.update(Observation(pose, (-1 + 2 * t, 5.), "ankles", False), t))
             self.far.append(b.update(None, t))
-        self.report = dict(video_sha256="video", calibration_sha256="camera", width=1280, height=720,
+        self.report = dict(schema_version=1, video_sha256="video", calibration_sha256="camera", width=1280, height=720,
                            mode="singles", camera_end="near", timestamps_s=self.times,
                            frames=[dict(near=[p], far=[q]) for p, q in zip(self.near, self.far)])
 

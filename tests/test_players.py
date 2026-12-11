@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 from pathlib import Path
 import tempfile
@@ -64,6 +65,57 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(obs.position_source, "box_bottom")
         np.testing.assert_allclose(obs.xy, [6, 7])
 
+    def test_bottom_crop_uses_confident_hips_in_calibrated_plane(self):
+        from snufspin.player_context import _grounded
+
+        camera = camera_fixture((30, 5, 2), [-.03, .01, .001, -.001, 0])
+        cal = Calibration(CourtMapping.from_camera(camera), {}, camera)
+        u, v = camera.project([28, 5, .95])
+        pose = Pose([u - 20, v - 80, u + 20, 720], .9, [[float(u), float(v), .5]] * 17)
+        obs = locate(self.video, cal, pose)
+        self.assertTrue(obs.edge_clipped)
+        self.assertEqual(obs.position_source, "hips")
+        np.testing.assert_allclose(obs.xy, [28, 5], atol=1e-6)
+        fallback = replace(pose, keypoints=[[float(u), float(v), .49]] * 17)
+        box = locate(self.video, cal, fallback)
+        self.assertEqual(box.position_source, "box_bottom")
+        self.assertGreater(abs(box.xy[0] - obs.xy[0]), .4)
+        report = json.loads(json.dumps(player_report(self.video, cal, "abc", "singles", [[pose]] * 4, {})))
+        frames = read_players(self.video, report, "abc")
+        self.assertFalse(_grounded(frames[0]["far"][0]))
+
+    def test_hip_projection_does_not_rescue_an_outside_player(self):
+        camera = camera_fixture((34, 5, 2))
+        cal = Calibration(CourtMapping.from_camera(camera), {}, camera)
+        u, v = camera.project([29, 5, .95]).tolist()
+        pose = Pose([u - 20, v - 80, u + 20, 720], .9, [[u, v, .9]] * 17)
+        self.assertIsNone(locate(self.video, cal, pose))
+
+    def test_legacy_and_asymmetric_player_counts(self):
+        report = self.report([[person(6, 5)]] * 4)
+        legacy = {k: v for k, v in report.items() if k != "slot_counts"}
+        read_players(self.video, dict(legacy, schema_version=1), "abc")
+        clip = [[person(6, 5), person(19, 2), person(20, 8)]] * 4
+        report = player_report(self.video, self.cal, "abc", "custom", clip, {},
+                               slot_counts={"near": 1, "far": 2})
+        frames = read_players(self.video, json.loads(json.dumps(report)), "abc")
+        self.assertEqual([len(frames[0][s]) for s in ("near", "far")], [1, 2])
+        from snufspin.player_context import player_context
+
+        self.assertEqual(len(player_context(report, None)["tracks"]), 3)
+
+    def test_auto_keeps_sustained_pairs_and_prunes_brief_visitors(self):
+        self.video = replace(self.video, timestamps_s=tuple(i / 30 for i in range(100)))
+        near, far, partner = person(6, 3), person(20, 4), person(20, 8)
+        for extra, expected in [(0, 1), (4, 1), (5, 2), (100, 2)]:
+            with self.subTest(extra=extra):
+                clip = [[near, far] + ([partner] if i < extra else []) for i in range(100)]
+                report = self.report(clip, "auto")
+                self.assertEqual(report["slot_counts"], {"near": 1, "far": expected})
+                frames = read_players(self.video, report, "abc")
+                self.assertTrue(all(f["far"][0]["visible"] for f in frames))
+                self.assertTrue(all(f["far"][0]["y_m"] == 4 for f in frames))
+
     def test_doubles_track_order_survives_occlusion_and_score_reversal(self):
         a, b = person(6, 2), person(6, 9)
         result = self.report([[a, b], [b, person(6, 2, .5)], [b], [b, a]], "doubles")
@@ -96,8 +148,6 @@ class PlayerTests(unittest.TestCase):
             report["frames"][0]["near"][0] = row
 
     def test_shirt_color_keeps_slots_when_doubles_partners_cross(self):
-        from dataclasses import replace
-
         red = (0., 0., .8)
         black = (.1, .1, .1)
         clip = [[replace(person(5, a), shirt=black), replace(person(5, b), shirt=red)]
@@ -107,8 +157,6 @@ class PlayerTests(unittest.TestCase):
         self.assertNotIn("shirt", frames[-1]["near"][0])
 
     def test_long_gap_reacquires_same_sideline_even_with_similar_shirts(self):
-        from dataclasses import replace
-
         self.video = replace(self.video, timestamps_s=(0., .1, 2., 2.1))
         a = replace(person(5, 1), shirt=(.2, .2, .2))
         b = replace(person(5, 10), shirt=(.2, .2, .2))

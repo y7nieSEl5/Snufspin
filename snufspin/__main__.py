@@ -7,7 +7,7 @@ from pathlib import Path
 from .court_commands import add_court_commands, run_court_command
 from .evaluation import evaluate_review
 from .overlay import render_overlay
-from .pipeline import MetricPoint, MetricTrack, Shot, ShotLabels, analyze, summarize_speed
+from .pipeline import MetricPoint, MetricTrack, Shot, ShotLabels, analyze, load_or_track_players, summarize_speed
 from .repair import interpolate_short_gaps
 from .tennis_vision import import_ball_track
 from .tracking import BallPoint, read_ball_track
@@ -42,6 +42,8 @@ def main() -> None:
     review = commands.add_parser("analyze", help="produce per-shot labels and speed summaries")
     review.add_argument("video", type=Path)
     review.add_argument("--observations", type=Path, required=True)
+    review.add_argument("--players", type=Path, help="optional cached player track for shot analysis")
+    review.add_argument("--calibration", type=Path, help="calibration used to generate --players")
     review.add_argument("--ball-track", type=Path, help="use a cached ball track with these shot observations")
     overlay = commands.add_parser("render", help="draw a cached ball track onto the video")
     overlay.add_argument("video", type=Path)
@@ -68,10 +70,13 @@ def main() -> None:
     tracking.add_argument("--weights", type=Path, help="checkpoint (default: data/wasb/wasb_tennis_best.pth.tar)")
     tracking.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
     tracking.add_argument("--threads", type=int, default=4)
-    players = commands.add_parser("track-players", help="track calibrated singles or doubles players")
+    players = commands.add_parser("track-players", help="track calibrated on-court players")
     players.add_argument("video", type=Path)
     players.add_argument("--calibration", type=Path, required=True)
-    players.add_argument("--mode", choices=("singles", "doubles"), required=True)
+    players.add_argument("--mode", choices=("auto", "singles", "doubles"), help="default: auto")
+    players.add_argument("--near-slots", type=int, choices=(1, 2))
+    players.add_argument("--far-slots", type=int, choices=(1, 2))
+    players.add_argument("--cache", type=Path, help="reuse or write a players.json sidecar")
     players.add_argument("--weights", type=Path, default=Path("data/players/yolo11m-pose.pt"))
     players.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
     players.add_argument("--image-size", type=int, default=1920)
@@ -100,39 +105,51 @@ def main() -> None:
     if args.command in ("track", "track-wasb") and args.model_source is not None and args.weights is None:
         parser.error("--model-source requires explicit TrackNet --weights")
 
+    slot_counts = None
+    if args.command == "track-players" and (args.near_slots is not None or args.far_slots is not None):
+        if args.mode is not None or args.near_slots is None or args.far_slots is None:
+            parser.error("use --near-slots and --far-slots together, without --mode")
+        slot_counts = dict(near=args.near_slots, far=args.far_slots)
+    if args.command == "analyze" and (args.players is None) != (args.calibration is None):
+        parser.error("use --players and --calibration together")
+
     try:
         video = probe_video(args.video)
+        player_frames = ()
         if args.command in ("calibrate-court", "import-caltennis", "review-court"):
             run_court_command(video, args, parser)
             return
-        if args.command in ("track-players", "player-context", "review-players"):
+        if args.command == "track-players":
+            report = load_or_track_players(
+                video, args.calibration, cache=args.cache,
+                mode="custom" if slot_counts is not None else args.mode or "auto",
+                slot_counts=slot_counts, weights=args.weights, device=args.device,
+                image_size=args.image_size, batch_size=args.batch_size,
+            )
+            print(json.dumps(report, separators=(",", ":"), allow_nan=False))
+            return
+        if args.command in ("player-context", "review-players") or (args.command == "analyze" and args.players):
             from .calibration import read_calibration
-            from .players import player_report, read_players
-            from .pose import PoseDetector
+            from .players import read_players
             from .tracking import file_sha256
 
             calibration = read_calibration(video, json.loads(args.calibration.read_text()))
-            if args.command != "track-players":
-                players = json.loads(args.players.read_text())
-                read_players(video, players, file_sha256(args.calibration))
-                if args.command == "review-players":
-                    from .court_commands import sample_indices
-                    from .player_review import review_players
+            players = json.loads(args.players.read_text())
+            player_frames = tuple(read_players(video, players, file_sha256(args.calibration)))
+            if args.command == "review-players":
+                from .court_commands import sample_indices
+                from .player_review import review_players
 
-                    indexes = args.frame or sample_indices(video, args.samples)
-                    review_players(video, players, indexes, args.review_dir)
-                    return
+                indexes = args.frame or sample_indices(video, args.samples)
+                review_players(video, players, indexes, args.review_dir)
+                return
+            if args.command == "player-context":
                 from .player_context import player_context
 
                 points = read_ball_track(video, json.loads(args.ball_track.read_text())) if args.ball_track else ()
                 report = player_context(players, calibration.camera, points, rally_id=args.rally_id)
                 print(json.dumps(report, separators=(",", ":"), allow_nan=False))
                 return
-            detector = PoseDetector(args.weights, args.device, args.image_size, args.batch_size)
-            report = player_report(video, calibration, file_sha256(args.calibration), args.mode,
-                                   detector.frames(video, calibration.camera), detector.source)
-            print(json.dumps(report, separators=(",", ":"), allow_nan=False))
-            return
         if args.command == "fit-flight":
             from .calibration import read_calibration
             from .flight import fit_flight
@@ -194,7 +211,7 @@ def main() -> None:
                 points = read_ball_track(video, report)
             shots = tuple(read_shot(shot) for shot in observations["shots"])
             output["source"] = observations.get("source")
-            output["shots"] = analyze(video, points, shots)
+            output["shots"] = analyze(video, points, shots, player_frames=player_frames)
         print(json.dumps(output, indent=2, allow_nan=False))
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"{error.cmd[0]} could not process {args.video}: {error.stderr.strip()}\n")

@@ -5,7 +5,7 @@ import math
 from statistics import median
 
 from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE
-from .players import SIDES, SLOTS
+from .players import SIDES, report_slot_counts
 
 
 def _grounded(p):
@@ -28,14 +28,14 @@ def _height(p, camera=None):
         return box
 
     # A cropped box bottom can give the wrong depth. Prefer an observed
-    # torso in that case, and project directly when both ankles were usable.
+    # torso in that case, and project directly when ankle or hip depth is available.
     joints = [p["keypoints"][i] for i in (5, 6, 11, 12)]
     torso = None
     if all(c >= .5 for _, _, c in joints):
         shoulders = [(a + b) / 2 for a, b in zip(joints[0][:2], joints[1][:2])]
         hips = [(a + b) / 2 for a, b in zip(joints[2][:2], joints[3][:2])]
         torso = 3 * math.dist(shoulders, hips)
-    if camera is not None and (p["position_source"] == "ankles" or not torso):
+    if camera is not None and (p["position_source"] in ("ankles", "hips") or not torso):
         points = [[p["x_m"], p["y_m"], z] for z in (0., 1.75)]
         if min(camera.depth(points)) > 0:
             foot, head = camera.project(points)
@@ -181,8 +181,9 @@ def player_context(report, camera, points=(), *, rally_id=None):
         result["samples"].append(dict(frame=point.frame, time_s=times[point.frame], pixel=[x, y],
                                       ray_elevation_rad=elevation, ball_near_border=border <= .05,
                                       near=[], far=[]))
+    counts = report_slot_counts(report)
     for s in SIDES:
-        for index in range(SLOTS[report["mode"]]):
+        for index in range(counts[s]):
             track = [f[s][index] for f in report["frames"]]
             speed = _foot_speeds(times, track)
             result["tracks"].append(_summary(times, track, speed))

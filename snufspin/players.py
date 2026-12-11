@@ -15,6 +15,34 @@ from .video import Video
 
 SIDES = ("near", "far")
 SLOTS = {"singles": 1, "doubles": 2}
+SCHEMA_VERSION = 2
+HIP_HEIGHT_M = .95
+AUTO_PAIR_FRACTION = .05
+
+
+def tracking_capacity(mode, slot_counts=None):
+    if mode in SLOTS and slot_counts is None:
+        return dict.fromkeys(SIDES, SLOTS[mode])
+    if mode == "auto" and slot_counts is None:
+        return dict.fromkeys(SIDES, 2)
+    if (mode == "custom" and isinstance(slot_counts, dict) and slot_counts.keys() == set(SIDES)
+            and all(type(n) is int and n in (1, 2) for n in slot_counts.values())):
+        return dict(slot_counts)
+    raise ValueError("use auto, singles, doubles, or specify 1 or 2 slots on each side")
+
+
+def report_slot_counts(report):
+    if report["schema_version"] == 1:
+        if report["mode"] not in SLOTS:
+            raise ValueError("unsupported legacy player mode")
+        return tracking_capacity(report["mode"])
+    if report["schema_version"] == SCHEMA_VERSION:
+        counts = tracking_capacity("custom", report["slot_counts"])
+        if report["mode"] in SLOTS and counts != tracking_capacity(report["mode"]):
+            raise ValueError("player mode and slot counts differ")
+        if report["mode"] in (*SLOTS, "auto", "custom"):
+            return counts
+    raise ValueError("unsupported player track")
 # Allow recovery beyond a line without admitting the next court.
 BASELINE_MARGIN_M = 5.0
 SIDELINE_MARGIN_M = 1.5
@@ -47,7 +75,7 @@ class Observation:
 
 
 def locate(video: Video, calibration: Calibration, pose: Pose) -> Observation | None:
-    """Estimate the ground point below the ankles or a less reliable box foot."""
+    """Estimate court position from ankles, visible hips or the box bottom."""
     l, t, r, b = pose.box
     if not (0 <= l < r <= video.width and 0 <= t < b <= video.height):
         return None
@@ -59,12 +87,23 @@ def locate(video: Video, calibration: Calibration, pose: Pose) -> Observation | 
         c >= .5 and margin < u < video.width - margin and t <= v < video.height - margin
         for u, v, c in ankles
     )
+    camera = calibration.camera
+    hips = pose.keypoints[11:13]
+    if bottom_cut and camera is not None and all(
+        c >= .5 and 0 <= u < video.width and 0 <= v < video.height for u, v, c in hips
+    ):
+        origin, ray = camera.pixel_ray(np.mean(hips, axis=0)[:2])
+        if abs(ray[2]) > 1e-8:
+            depth = (HIP_HEIGHT_M - origin[2]) / ray[2]
+            if depth > 0:
+                x, y = map(float, (origin + depth * ray)[:2])
+                return Observation(pose, (x, y), "hips", True) if _inside(x, y) else None
+
     foot = np.mean(ankles, axis=0)[:2] if reliable else [(l + r) / 2, b]
     try:
         xyz = calibration.mapping.pixel_to_court(foot)
     except ValueError:  # On the horizon.
         return None
-    camera = calibration.camera
     if camera is not None:
         if camera.depth(xyz) <= 0:
             return None
@@ -142,28 +181,51 @@ def _assign(slots, observations, time):
             for slot, j in zip(slots, columns)]
 
 
-def player_report(video, calibration, calibration_sha256, mode, poses, source):
-    slots = {s: [_Slot(f"{s}-{i + 1}") for i in range(SLOTS[mode])] for s in SIDES}
-    frames = []
-    for index, (time, people) in enumerate(zip(video.timestamps_s, poses, strict=True)):
-        candidates = {s: [] for s in SIDES}
-        for pose in people:
-            obs = locate(video, calibration, pose)
-            if obs is not None:
-                candidates[side(obs.xy[0])].append(obs)
-        frames.append(dict(frame=index, **{s: _assign(slots[s], candidates[s], time) for s in SIDES}))
+def _tracked_frames(candidates, times, counts):
+    slots = {s: [_Slot(f"{s}-{i + 1}") for i in range(counts[s])] for s in SIDES}
+    return [
+        dict(frame=i, **{s: _assign(slots[s], people[s], time) for s in SIDES})
+        for i, (time, people) in enumerate(zip(times, candidates, strict=True))
+    ]
+
+
+def player_report(video, calibration, calibration_sha256, mode, poses, source, *, slot_counts=None):
+    counts = tracking_capacity(mode, slot_counts)
+
+    def observed_frames():
+        for _, people in zip(video.timestamps_s, poses, strict=True):
+            candidates = {s: [] for s in SIDES}
+            for pose in people:
+                obs = locate(video, calibration, pose)
+                if obs is not None:
+                    candidates[side(obs.xy[0])].append(obs)
+            yield candidates
+
+    observations = observed_frames()
+    if mode == "auto":
+        observations = list(observations)
+    frames = _tracked_frames(observations, video.timestamps_s, counts)
+    if mode == "auto":
+        # Require distinct simultaneous detections. A brief visitor, or a
+        # single player being reacquired in a different slot, cannot add a slot.
+        required = max(1, math.ceil(AUTO_PAIR_FRACTION * len(frames)))
+        counts = {s: 1 + (sum(all(p["visible"] for p in f[s]) for f in frames) >= required)
+                  for s in SIDES}
+        if 1 in counts.values():
+            frames = _tracked_frames(observations, video.timestamps_s, counts)
     camera = calibration.camera
-    return dict(schema_version=1, court_model=COURT_MODEL, video_sha256=file_sha256(video.path),
+    return dict(schema_version=SCHEMA_VERSION, court_model=COURT_MODEL,
+                video_sha256=file_sha256(video.path),
                 calibration_sha256=calibration_sha256, width=video.width, height=video.height,
                 frame_count=len(frames), timestamps_s=video.timestamps_s, source=source,
-                mode=mode, camera_end=None if camera is None else side(camera.center[0]),
+                mode=mode, slot_counts=counts, camera_end=None if camera is None else side(camera.center[0]),
                 frames=frames)
 
 
 def read_players(video: Video, report: dict, calibration_sha256: str):
     """Validate a cached track before joining by presentation frame index."""
-    if (report["schema_version"] != 1 or report["court_model"] != COURT_MODEL
-            or report["mode"] not in SLOTS or report["camera_end"] not in (*SIDES, None)):
+    counts = report_slot_counts(report)
+    if report["court_model"] != COURT_MODEL or report["camera_end"] not in (*SIDES, None):
         raise ValueError("unsupported player track")
     if report["video_sha256"] != file_sha256(video.path):
         raise ValueError("player track was generated for a different video")
@@ -178,7 +240,7 @@ def read_players(video: Video, report: dict, calibration_sha256: str):
         if frame["frame"] != i:
             raise ValueError("invalid player frame order")
         for s in SIDES:
-            if len(frame[s]) != SLOTS[report["mode"]]:
+            if len(frame[s]) != counts[s]:
                 raise ValueError("wrong number of player slots")
             for j, p in enumerate(frame[s]):
                 if (p["track_id"] != f"{s}-{j + 1}" or type(p["visible"]) is not bool
@@ -192,7 +254,9 @@ def read_players(video: Video, report: dict, calibration_sha256: str):
                     continue
                 l, t, r, b = p["box_xyxy_px"]
                 joints = np.asarray(p["keypoints"], dtype=float)
-                if (p["position_source"] not in ("ankles", "box_bottom")
+                sources = ("ankles", "box_bottom") if report["schema_version"] == 1 else ("ankles", "box_bottom", "hips")
+                if (p["position_source"] not in sources
+                        or (p["position_source"] == "hips" and not p["edge_clipped"])
                         or not _inside(p["x_m"], p["y_m"]) or side(p["x_m"]) != s
                         or not 0 <= l < r <= video.width or not 0 <= t < b <= video.height
                         or not 0 <= p["confidence"] <= 1 or joints.shape != (17, 3)

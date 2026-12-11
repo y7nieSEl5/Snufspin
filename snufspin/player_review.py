@@ -67,10 +67,10 @@ def player_overlay(image, frame, time, camera_end):
             if p["visible"]:
                 _skeleton(overlay, p, color, tag, labels)
                 x, y = court(p["x_m"], p["y_m"])
-                estimated = p["position_source"] == "box_bottom"
+                estimated = p["position_source"] != "ankles"
                 status = f"{p['x_m']:.1f}, {p['y_m']:.1f} m"
                 if p["edge_clipped"]:
-                    status += "  /  clipped"
+                    status += "  /  " + ("hips" if p["position_source"] == "hips" else "clipped")
                 elif estimated:
                     status += "  /  box"
                 cv2.circle(panel, (x, y), 13, _INK, -1, cv2.LINE_AA)
