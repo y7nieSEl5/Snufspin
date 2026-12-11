@@ -41,6 +41,19 @@ The 54 accepted test fits had median landing error 0.154 m. Seven of the other e
 
 Joint fits succeeded on 42/53 validation and 22/31 test bounces. Among comparable test views, 22/31 spin classes agreed. Only 19 views had paired RPM estimates, all from March 6, with a median absolute difference of 62 RPM. Both cameras from one flight are correlated. All airborne-only views abstained on spin.
 
+## Retrying short rebounds
+
+Validation exposed a specific failure. A short rebound sometimes contains a clear phase change but only two high-confidence depths. When the original detector finds no bounce and a one-arc fallback exists, the retry admits pixels with confidence at least 0.15 and phase logit at least 1. It requires two trusted samples among the first four rebound observations, spanning at most 140 ms. The spline still uses trusted depths only. The ODE receives the extra pixels with their original confidence. A failed retry retains the original fallback.
+
+The retry was chosen on validation before examining its test results. Both binaries were then replayed with the same automatic court calibration after reviewing the camera overlays. Test frames were used to check court geometry. They did not drive changes to the neural model or retry thresholds.
+
+| Bounce views | ODE accepted | Within one frame | Median incoming RMSE, m | Median speed error, km/h | Median landing error, m |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Validation, 106 | 87 → 93 | 76 → 79 | 0.375 → 0.362 | 3.36 → 3.27 | 0.130 → 0.122 |
+| Test, 62 | 54 → 55 | 51 → 51 | 0.395 → 0.395 | 3.49 → 3.49 | 0.199 → 0.199 |
+
+All six recovered validation views improved landing. Only one test view changed method. On `mar06-961419-W`, landing error fell from 3.26 to 0.70 m and incoming RMSE from 2.84 to 1.66 m. That one change moved test landing p90 from 2.56 to 0.89 m. The worst miss persisted. All 120 airborne-only views still produced zero proposals. On synthetic test, two-arc acceptance rose from 5,157 to 5,200 of 5,620, with 3,222/3,401 published RPMs inside two standard deviations. All 1,873 synthetic single arcs still abstained on spin.
+
 ## Reproduce
 
 Run from the repository root with the WASB requirements, a CUDA device, the [pinned WASB checkout and weights](../../../snufspin/wasb.py) under `data/wasb`, and the calibrated Stage 2 checkpoint. Set `DATASET`, `CHECKPOINT` and `BIN` to the dataset root, checkpoint directory and release binary. Use the binary built from `fe4a989` for the baseline. Each preparation and inference run needs a new result path.

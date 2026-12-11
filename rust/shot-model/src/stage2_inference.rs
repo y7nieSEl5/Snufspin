@@ -173,6 +173,37 @@ struct Plan {
     event: Option<Bounce>,
     spans: ArcSpans,
     fallback: Option<(f32, f32)>,
+    retry: bool,
+}
+
+// Short rebounds sometimes have a strong phase change but only two trusted
+// post-bounce depths. Use the other pixels for an ODE check, retaining their
+// original confidence and the original one-arc fit if refinement fails.
+fn rebound_pixel(neural: &Neural, index: usize) -> bool {
+    neural.confidence[index] >= 0.15 && neural.phase[index] >= 1.0
+}
+
+fn retry_bounce(detections: &[Detection], neural: &Neural) -> Option<(Bounce, ArcSpans)> {
+    let mut candidates: Vec<_> = (0..detections.len())
+        .filter(|&i| neural.confidence[i] >= CONFIDENCE || rebound_pixel(neural, i))
+        .collect();
+    let event = detect_bounce(detections, neural, &candidates)?;
+    let after = candidates.partition_point(|&i| detections[i].time_s <= event.time_s);
+    let first = candidates.get(after..after + 4)?;
+    if first
+        .iter()
+        .filter(|&&i| neural.confidence[i] >= CONFIDENCE)
+        .count()
+        < 2
+        || detections[first[3]].time_s - detections[first[0]].time_s > 0.14
+    {
+        return None;
+    }
+    candidates
+        .retain(|&i| detections[i].time_s > event.time_s || neural.confidence[i] >= CONFIDENCE);
+    let spans = support(detections, &candidates, Some(event));
+    spans[1]?;
+    Some((event, spans))
 }
 
 fn plan(example: &Example, neural: &Neural) -> Plan {
@@ -188,10 +219,22 @@ fn plan(example: &Example, neural: &Neural) -> Plan {
             .last()?;
         (last - first >= 0.10).then_some((first, last))
     });
+    if event.is_none()
+        && fallback.is_some()
+        && let Some((bounce, spans)) = retry_bounce(detections, neural)
+    {
+        return Plan {
+            event: Some(bounce),
+            spans,
+            fallback,
+            retry: true,
+        };
+    }
     Plan {
         event,
         spans,
         fallback,
+        retry: false,
     }
 }
 
@@ -299,7 +342,13 @@ impl Curve {
     }
 }
 
-fn ode_case(example: &Example, neural: &Neural, curve: &Curve, event: Bounce) -> two_arc_ode::Case {
+fn ode_case(
+    example: &Example,
+    neural: &Neural,
+    curve: &Curve,
+    event: Bounce,
+    retry: bool,
+) -> two_arc_ode::Case {
     let pre = curve.spans[0].unwrap();
     let post = curve.spans[1].unwrap();
     let t = event.time_s;
@@ -325,8 +374,10 @@ fn ode_case(example: &Example, neural: &Neural, curve: &Curve, event: Bounce) ->
         incoming: Vec::new(),
         outgoing: Vec::new(),
     };
-    for (d, &p) in example.input.detections.iter().zip(&neural.confidence) {
-        if p < CONFIDENCE || d.time_s < pre.0 || d.time_s > post.1 {
+    for (i, d) in example.input.detections.iter().enumerate() {
+        let p = neural.confidence[i];
+        let extra = retry && d.time_s > t && rebound_pixel(neural, i);
+        if (p < CONFIDENCE && !extra) || d.time_s < pre.0 || d.time_s > post.1 {
             continue;
         }
         let dest = if d.time_s <= t {
@@ -486,7 +537,7 @@ fn reconstruct(
             controls: controls.0,
             spans: plan.spans,
         };
-        match two_arc_ode::fit(&ode_case(example, &neural, &curve, event)) {
+        match two_arc_ode::fit(&ode_case(example, &neural, &curve, event, plan.retry)) {
             Ok(fit) => {
                 let (first, last) = fit.support();
                 metric(
@@ -503,6 +554,10 @@ fn reconstruct(
                 row.landing_m = Some(fit.contact_m.map(|x| x as f32));
                 row.spin = fit.spin_with_sigma_scale(spin_sigma_scale);
                 return row;
+            }
+            Err(_) if plan.retry => {
+                row.detected_bounce = None;
+                row.reason = Some("no_bounce_detected");
             }
             Err(reason) => row.reason = Some(reason),
         }
@@ -632,5 +687,11 @@ mod tests {
         neural.phase[12..].fill(5.);
         neural.confidence[14..].fill(0.1);
         assert!(detect_bounce(&detections, &neural, &reliable(&neural)).is_none());
+        assert!(retry_bounce(&detections, &neural).is_none());
+        neural.confidence[14..16].fill(0.25);
+        let (retry, _) = retry_bounce(&detections, &neural).unwrap();
+        assert_eq!(retry.bracket_s, bounce.bracket_s);
+        neural.confidence[13] = 0.25;
+        assert!(retry_bounce(&detections, &neural).is_none());
     }
 }
