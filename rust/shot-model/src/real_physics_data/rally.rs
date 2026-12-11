@@ -104,7 +104,7 @@ fn rally(
     hits: usize,
     camera: &Camera,
     clock: CaptureClock,
-    timelines: bool,
+    background: Option<&timeline::Background>,
     noise: &Noise,
     rng: &mut impl Rng,
 ) -> Option<(Vec<Event>, Vec<Sample>)> {
@@ -147,7 +147,7 @@ fn rally(
         };
         let allow_error = shot + 1 == hits && rng.random_bool(0.35);
         let lob = shot > 0 && rng.random_bool(0.10);
-        let net_error = timelines && shot + 1 == hits && rng.random_bool(0.14);
+        let net_error = background.is_some() && shot + 1 == hits && rng.random_bool(0.14);
         let (launch, incoming, rebound, intercept, to_far, out) = (0..128).find_map(|_| {
             let spin = profile.spin_rad_s(rng);
             let (pos, vel) = if let Some(p) = racket {
@@ -303,8 +303,10 @@ fn rally(
             let mut visible = Vec::new();
             append_samples(&mut visible, &points[..count], camera, phase, rng);
             noise.corrupt(&mut visible, camera, fps, rng);
-            if timelines && rng.random_bool(0.20) {
-                timeline::replace_run(&mut visible, camera, fps, rng);
+            if let Some(scene) = background
+                && rng.random_bool(0.20)
+            {
+                scene.replace_run(&mut visible, camera, fps, rng);
             }
             samples.extend(visible);
         }

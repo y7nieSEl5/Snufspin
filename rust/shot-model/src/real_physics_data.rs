@@ -459,7 +459,13 @@ fn simulate(
     })
 }
 
-fn sample_camera(oblique: bool, rng: &mut impl Rng) -> Camera {
+const DEFAULT_FOCAL_PX: std::ops::RangeInclusive<f32> = 920.0..=1450.0;
+
+fn sample_camera(
+    oblique: bool,
+    focal_px: std::ops::RangeInclusive<f32>,
+    rng: &mut impl Rng,
+) -> Camera {
     let y = if oblique {
         if rng.random_bool(0.5) {
             rng.random_range(-8.0..=-3.5)
@@ -480,7 +486,7 @@ fn sample_camera(oblique: bool, rng: &mut impl Rng) -> Camera {
             rng.random_range(4.6..=6.37),
             rng.random_range(0.85..=1.75),
         ],
-        rng.random_range(920.0..=1450.0),
+        rng.random_range(focal_px),
     );
     if rng.random_bool(0.5) {
         camera.half_turn()
@@ -575,7 +581,7 @@ fn render(
     augment: &Augment,
     rng: &mut impl Rng,
 ) -> Option<Rendered> {
-    let camera = sample_camera(plan.oblique, rng);
+    let camera = sample_camera(plan.oblique, DEFAULT_FOCAL_PX, rng);
     let contact = flight.incoming.end();
     let mut incoming_frames = flight.incoming.exposures();
     if plan.one_arc {
