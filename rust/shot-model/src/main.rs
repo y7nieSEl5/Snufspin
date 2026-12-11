@@ -7,6 +7,7 @@ mod launch_diagnostic;
 mod model;
 mod motion;
 mod motion_audit;
+mod rally_tagger;
 mod ray_depth_audit;
 mod ray_features;
 mod ray_inference;
@@ -67,6 +68,8 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Fit a sparse ray tagger to the synthetic training and validation splits.
+    TrainRallies(rally_tagger::TrainArgs),
     /// Generate annotated two-arc phone tracks with the shared physics kernel.
     GenerateRealPhysics(real_physics_data::GenerateArgs),
     /// Generate continuous procedural rallies with labeled racket contacts and bounces.
@@ -1332,6 +1335,7 @@ fn main() -> Result<()> {
     let args = Arguments::parse();
     let device = Device::cuda(args.gpu);
     match args.operation {
+        Operation::TrainRallies(args) => rally_tagger::train(args, &device),
         Operation::GenerateRallies(args) => real_physics_data::rally::generate(args),
         Operation::GenerateRealPhysics(args) => real_physics_data::generate(args),
         Operation::VerifyCoupledSpline => coupled_spline::verify(&device),
