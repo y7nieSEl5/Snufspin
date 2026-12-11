@@ -20,10 +20,16 @@ def _label(image, text, xy, color, size=.7):
     cv2.putText(image, text, xy, cv2.FONT_HERSHEY_SIMPLEX, size, color, 2, cv2.LINE_AA)
 
 
-def _skeleton(image, p, color, tag):
+def _skeleton(image, p, color, tag, labels):
     l, t, r, b = map(round, p["box_xyxy_px"])
     cv2.rectangle(image, (l, t), (r, b), color, 2, cv2.LINE_AA)
     x, y = min(l, image.shape[1] - 48), max(30, t)
+    while any(abs(x - a) < 48 and abs(y - b) < 32 for a, b in labels):
+        y -= 32
+        if y < 30:
+            y = min(b + 32, image.shape[0] - 1)
+            break
+    labels.append((x, y))
     cv2.rectangle(image, (x, y - 30), (x + 46, y), color, -1)
     _label(image, tag, (x + 7, y - 7), _INK)
     joints = {i: (round(u), round(v)) for i, (u, v, c) in enumerate(p["keypoints"]) if c >= .5}
@@ -51,6 +57,7 @@ def player_overlay(image, frame, time, camera_end):
     for a, b in LINES.values():
         cv2.line(panel, court(*LANDMARKS[a]), court(*LANDMARKS[b]), _WHITE, 2, cv2.LINE_AA)
     cv2.line(panel, court(LENGTH / 2, -1), court(LENGTH / 2, DOUBLES_WIDTH + 1), _INK, 5)
+    labels = []
     row = 850
     for s in SIDES:
         for i, p in enumerate(frame[s]):
@@ -58,7 +65,7 @@ def player_overlay(image, frame, time, camera_end):
             tag = s[0].upper() + str(i + 1)
             status = "Missing"
             if p["visible"]:
-                _skeleton(overlay, p, color, tag)
+                _skeleton(overlay, p, color, tag, labels)
                 x, y = court(p["x_m"], p["y_m"])
                 estimated = p["position_source"] == "box_bottom"
                 status = f"{p['x_m']:.1f}, {p['y_m']:.1f} m"
