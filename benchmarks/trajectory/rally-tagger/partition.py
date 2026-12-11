@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 
-# Freeze by recording date so simultaneous views and same-day sessions stay together.
+# Evaluation only. Freeze by recording date so simultaneous views and same-day sessions stay together.
 # March 9 was previously inspected and is useful for validation. Test dates are
 # distinct from all three historical pilot dates (Oct 2, March 4 and March 9).
 VALIDATION = {"01_23_2026", "03_09_2026", "03_18_2026"}
@@ -36,7 +36,7 @@ def records(root):
         datetime.strptime(date, "%m_%d_%Y")
         timestamps = video.with_name(video.stem + "_timestamps.npy")
         rows.append(dict(video=rel, date=date, session=video.parent.name,
-                         split="validation" if date in VALIDATION else "test" if date in TEST else "train",
+                         split="validation" if date in VALIDATION else "test" if date in TEST else "reserve",
                          sha256=entry["lfs"]["oid"], revision=snapshot["revision"],
                          timestamps=timestamps.relative_to(root).as_posix() if timestamps.is_file() else None,
                          calibration=calibrations.get((video.parent.name, video.stem))))
