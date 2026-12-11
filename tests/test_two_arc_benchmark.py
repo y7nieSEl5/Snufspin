@@ -4,10 +4,24 @@ from unittest.mock import patch
 import numpy as np
 from scipy.optimize import approx_fprime, least_squares
 
+from benchmarks.trajectory.two_arc.launch_audit import target_outcome
 from benchmarks.trajectory.two_arc.fit import (
     BASIS, RADIUS, IncomingProblem, ReboundProblem, forward_rebound, integrate,
     BouncePolicy, local_rebound, rebound_heading_prior, rebound_velocity, select,
 )
+
+
+class TargetAuditTests(unittest.TestCase):
+    def test_service_and_singles_limits_from_either_end(self):
+        for start, good, long, wide in [
+            ([0., 4.], [17., 6.], [19., 6.], [17., 10.]),
+            ([24., 7.], [6., 4.], [5., 4.], [6., 1.]),
+        ]:
+            self.assertEqual(target_outcome(start, good, True), "in")
+            self.assertEqual(target_outcome(start, long, True), "long")
+            self.assertEqual(target_outcome(start, long, False), "in")
+            self.assertEqual(target_outcome(start, wide, False), "wide")
+            self.assertEqual(target_outcome(start, [good[0], start[1]], True), "wrong_half")
 
 
 class ReboundBenchmarkTests(unittest.TestCase):

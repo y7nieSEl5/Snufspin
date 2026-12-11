@@ -78,6 +78,9 @@ def synthetic(dataset, split, predictions):
         clean = truth["incoming_clean"] + truth["outgoing_clean"]
         current.add(error, clean, row["confidence"])
         detailed.append(dict(id=row["id"], paired=paired, fps=obs["fps"],
+                             mount=obs.get("mount", "oblique" if obs.get("oblique") else "baseline"),
+                             actual_stroke=truth["stroke"], predicted_stroke=row.get("stroke"),
+                             target=truth.get("target"),
                              focal_px=obs["input"]["camera"]["focal_px"][0],
                              contact_occluded=truth.get("contact_occluded", False), **error))
     return {name: stat.summary() for name, stat in stats.items()}, detailed
