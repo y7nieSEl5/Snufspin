@@ -8,9 +8,12 @@ use burn::{
     },
     optim::GradientsParams,
     prelude::*,
-    tensor::activation::{gelu, log_softmax, softplus},
+    tensor::activation::{gelu, log_softmax, softmax, softplus},
 };
-use rand::{SeedableRng, seq::SliceRandom};
+use rand::{
+    SeedableRng,
+    seq::{IndexedRandom, SliceRandom},
+};
 use rand_chacha::ChaCha8Rng;
 use serde::Deserialize;
 use std::{
@@ -49,7 +52,7 @@ pub struct TrainArgs {
     /// Directory with train.jsonl and validation.jsonl from generate-rallies.
     dataset: PathBuf,
     output: PathBuf,
-    #[arg(long, default_value_t = 8)]
+    #[arg(long, default_value_t = 20)]
     epochs: usize,
     #[arg(long, default_value_t = 32)]
     batch_size: usize,
@@ -108,24 +111,26 @@ fn features(camera: &Camera, detections: &[Detection]) -> Result<Vec<[f32; WIDTH
 
 #[derive(Clone)]
 struct Token {
+    time_s: f32,
+    supervised: bool,
     input: [f32; WIDTH],
     clean: bool,
     phase: usize,
     offset: Option<f32>,
 }
 
-fn read_split(path: &Path) -> Result<Vec<Vec<Token>>> {
+fn read_split(path: &Path) -> Result<Vec<Vec<Vec<Token>>>> {
     let mut clips = Vec::new();
     for (index, line) in BufReader::new(File::open(path)?).lines().enumerate() {
         let rally: Rally = serde_json::from_str(&line?)
             .with_context(|| format!("{} row {}", path.display(), index + 1))?;
         let ds: Vec<_> = rally.samples.iter().map(|s| s.detection.clone()).collect();
         let inputs = features(&rally.camera, &ds)?;
-        let mut start = 0;
-        while start < ds.len() {
-            let end = ds.partition_point(|d| d.time_s < ds[start].time_s + WINDOW);
-            let mut tokens = Vec::new();
-            for (s, input) in rally.samples[start..end].iter().zip(&inputs[start..end]) {
+        let mut crops = Vec::new();
+        for (context, interior) in infer::windows(&ds) {
+            let mut tokens = Vec::with_capacity(context.len());
+            for i in context {
+                let s = &rally.samples[i];
                 let phase = PHASES
                     .iter()
                     .position(|&p| s.phase == p)
@@ -136,14 +141,18 @@ fn read_split(path: &Path) -> Result<Vec<Vec<Token>>> {
                     "invalid onset label"
                 );
                 tokens.push(Token {
-                    input: *input,
+                    input: inputs[i],
+                    time_s: ds[i].time_s,
+                    supervised: interior.contains(&i),
                     clean: s.clean,
                     phase,
                     offset: s.onset_offset_s,
                 });
             }
-            clips.push(tokens);
-            start = end;
+            crops.push(tokens);
+        }
+        if !crops.is_empty() {
+            clips.push(crops);
         }
     }
     ensure!(
@@ -151,7 +160,6 @@ fn read_split(path: &Path) -> Result<Vec<Vec<Token>>> {
         "no observed rallies in {}",
         path.display()
     );
-    clips.sort_by_key(Vec::len);
     Ok(clips)
 }
 
@@ -166,10 +174,10 @@ struct Tagger {
 }
 
 impl Tagger {
-    fn new(dev: &Device) -> Self {
+    fn new(dev: &Device, version: u32) -> Self {
         Self {
             project: LinearConfig::new(WIDTH, HIDDEN).init(dev),
-            temporal: (0..2)
+            temporal: (0..if version == 1 { 2 } else { 5 })
                 .map(|_| LinearConfig::new(3 * HIDDEN, HIDDEN).init(dev))
                 .collect(),
             encoder: TransformerEncoderConfig::new(HIDDEN, 2 * HIDDEN, 4, 4)
@@ -181,13 +189,63 @@ impl Tagger {
         }
     }
 
-    fn forward(&self, x: Tensor<3>, padding: Tensor<2, Bool>) -> Tensor<3> {
+    // Per-head linear penalties in seconds. Two heads favor the past and
+    // future respectively, one stays local, and one sees the whole window.
+    // Unlike token-index distances, a gap still counts when the ball vanishes.
+    fn encode(&self, mut x: Tensor<3>, padding: Tensor<2, Bool>, time: Tensor<2>) -> Tensor<3> {
+        if self.temporal.len() == 2 {
+            return self
+                .encoder
+                .forward(TransformerEncoderInput::new(x).mask_pad(padding));
+        }
+        let [b, n, _] = x.dims();
+        let dt = time.clone().reshape([b, 1, 1, n]) - time.reshape([b, 1, n, 1]);
+        let slopes = |v| tensor(v, [1, 4, 1, 1], &x.device());
+        let bias = dt.clone().abs() * slopes(vec![-3., -3., -10., 0.])
+            + dt * slopes(vec![-2.5, 2.5, 0., 0.]);
+        let pad = padding.reshape([b, 1, 1, n]);
+        // Burn's encoder exposes a boolean mask but no additive attention bias.
+        // Reuse its projections, dropout and post-norm residual blocks.
+        for layer in &self.encoder.layers {
+            let mha = &layer.mha;
+            let project = |linear: &Linear| {
+                linear
+                    .forward(x.clone())
+                    .reshape([b, n, mha.n_heads, mha.d_k])
+                    .swap_dims(1, 2)
+            };
+            let q = project(&mha.query);
+            let k = project(&mha.key);
+            let v = project(&mha.value);
+            let logits = q.matmul(k.swap_dims(2, 3)) / (mha.d_k as f32).sqrt() + bias.clone();
+            let weights = softmax(logits.mask_fill(pad.clone(), -1e4), 3);
+            let context = mha
+                .dropout
+                .forward(weights)
+                .matmul(v)
+                .swap_dims(1, 2)
+                .reshape([b, n, HIDDEN]);
+            x = layer
+                .norm_1
+                .forward(x + layer.dropout.forward(mha.output.forward(context)));
+            let ff = layer.pwff.forward(x.clone());
+            x = layer.norm_2.forward(x + layer.dropout.forward(ff));
+        }
+        x
+    }
+
+    fn forward(&self, x: Tensor<3>, padding: Tensor<2, Bool>, time: Tensor<2>) -> Tensor<3> {
         let [batch, len, _] = x.dims();
         let valid = padding.clone().bool_not().float().reshape([batch, len, 1]);
         let mut hidden = self.project.forward(x) * valid.clone();
         // A three-tap, noncausal dilated convolution written as shifted linear
         // projections. Mask after each residual so padding cannot leak back in.
-        for (layer, dilation) in self.temporal.iter().zip([1, 3]) {
+        let dilations: &[usize] = if self.temporal.len() == 2 {
+            &[1, 3]
+        } else {
+            &[1, 2, 4, 8, 16]
+        };
+        for (layer, &dilation) in self.temporal.iter().zip(dilations) {
             let zeros = Tensor::zeros([batch, dilation, HIDDEN], &hidden.device());
             let padded = Tensor::cat(vec![zeros.clone(), hidden.clone(), zeros], 1);
             let taps = Tensor::cat(
@@ -200,9 +258,7 @@ impl Tagger {
             );
             hidden = (hidden + gelu(layer.forward(taps))) * valid.clone();
         }
-        let y = self
-            .encoder
-            .forward(TransformerEncoderInput::new(hidden).mask_pad(padding));
+        let y = self.encode(hidden, padding, time);
         Tensor::cat(
             vec![
                 self.clean.forward(y.clone()),
@@ -218,6 +274,8 @@ impl Tagger {
         let n = clips.iter().map(|v| v.len()).max().unwrap();
         let mut x = vec![0.; b * n * WIDTH];
         let mut mask = vec![true; b * n];
+        let mut times = vec![0.; b * n];
+        let mut supervised = vec![0.; b * n];
         let mut good = vec![0.; b * n];
         let mut phases = vec![0.; b * n * 5];
         let mut onset = vec![0.; b * n];
@@ -227,6 +285,11 @@ impl Tagger {
                 let k = i * n + j;
                 x[k * WIDTH..(k + 1) * WIDTH].copy_from_slice(&t.input);
                 mask[k] = false;
+                times[k] = t.time_s;
+                if !t.supervised {
+                    continue;
+                }
+                supervised[k] = 1.;
                 good[k] = f32::from(t.clean);
                 if t.clean {
                     phases[k * 5 + t.phase] = 1.;
@@ -238,8 +301,12 @@ impl Tagger {
             }
         }
         let mask: Tensor<2, Bool> = Tensor::from_data(TensorData::new(mask, [b, n]), dev);
-        let valid = mask.clone().bool_not().float();
-        let pred = self.forward(tensor(x, [b, n, WIDTH], dev), mask);
+        let valid = tensor(supervised, [b, n], dev);
+        let pred = self.forward(
+            tensor(x, [b, n, WIDTH], dev),
+            mask,
+            tensor(times, [b, n], dev),
+        );
         let field = |j| pred.clone().narrow(2, j, 1).reshape([b, n]);
         let clean = tensor(good, [b, n], dev);
         let onset = tensor(onset, [b, n], dev);
@@ -274,18 +341,25 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
     let dev = device.clone().autodiff();
     dev.seed(args.seed);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
-    let mut model = Tagger::new(&dev).train();
+    let mut model = Tagger::new(&dev, 2).train();
     let mut optimizer = adamw();
     let mut best = f32::INFINITY;
-    let mut order: Vec<_> = train.iter().map(Vec::as_slice).collect();
-    let eval: Vec<_> = validation.iter().map(Vec::as_slice).collect();
+    let mut eval: Vec<_> = validation.iter().flatten().map(Vec::as_slice).collect();
+    eval.sort_by_key(|v| v.len());
     println!(
-        "training {} windows, validation {}",
-        order.len(),
+        "training {} timelines, validation {}",
+        train.len(),
         eval.len()
     );
     for epoch in 0..args.epochs {
         let start = Instant::now();
+        // Sample one of each timeline's overlapping windows each epoch.
+        // Only score the interior used by inference, including in validation.
+        let mut order: Vec<_> = train
+            .iter()
+            .map(|crops| crops.choose(&mut rng).unwrap().as_slice())
+            .collect();
+        order.sort_by_key(|v| v.len());
         for group in order.chunks_mut(args.batch_size * 3) {
             group.shuffle(&mut rng);
         }
@@ -324,7 +398,7 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
                 .map_err(|e| anyhow::anyhow!("save tagger: {e:?}"))?;
             write_json(
                 &args.output.join("tagger.json"),
-                &serde_json::json!({"epoch":epoch+1,"validation_loss":val,"seed":args.seed,"schema_version":1}),
+                &serde_json::json!({"epoch":epoch+1,"validation_loss":val,"seed":args.seed,"schema_version":2}),
             )?;
         }
     }

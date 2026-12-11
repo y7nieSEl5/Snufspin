@@ -21,7 +21,7 @@ struct Input {
     samples: Vec<Detection>,
 }
 
-fn windows(d: &[Detection]) -> Vec<(std::ops::Range<usize>, std::ops::Range<usize>)> {
+pub(super) fn windows(d: &[Detection]) -> Vec<(std::ops::Range<usize>, std::ops::Range<usize>)> {
     let mut ranges = Vec::new();
     let mut first = 0;
     while first < d.len() {
@@ -58,7 +58,12 @@ fn predict(
             device,
         );
         let mask = Tensor::from_data(TensorData::new(vec![false; n], [1, n]), device);
-        let output = values(model.forward(input, mask));
+        let time = tensor(
+            d[context.clone()].iter().map(|s| s.time_s).collect(),
+            [1, n],
+            device,
+        );
+        let output = values(model.forward(input, mask, time));
         for i in interior {
             let k = 8 * (i - context.start);
             let row = &output[k..k + 8];
@@ -76,7 +81,16 @@ fn predict(
 }
 
 pub fn infer(args: InferArgs, device: &Device) -> Result<()> {
-    let model = Tagger::new(device)
+    #[derive(Deserialize)]
+    struct Metadata {
+        schema_version: u32,
+    }
+    let meta: Metadata = crate::read_json(&args.checkpoint.join("tagger.json"))?;
+    ensure!(
+        matches!(meta.schema_version, 1 | 2),
+        "unknown tagger schema"
+    );
+    let model = Tagger::new(device, meta.schema_version)
         .try_load_file(args.checkpoint.join("weights.bpk"))
         .map_err(|e| anyhow::anyhow!("load tagger: {e:?}"))?
         .valid();
