@@ -49,15 +49,17 @@ class PoseDetector:
         # Keep first-run settings messages out of the JSON stream on stdout.
         with redirect_stdout(sys.stderr):
             try:
+                import torch
                 import ultralytics
             except ImportError as error:
                 raise ValueError("install requirements-players.txt to run player detection") from error
             self.model = ultralytics.YOLO(str(weights.resolve()), task="pose")
         self.batch_size = batch_size
-        self.options = dict(device=device, imgsz=image_size, conf=0.25, half=device == "cuda",
+        self.options = dict(device=torch.device(device), imgsz=image_size, conf=0.25, half=device == "cuda",
                             rect=True, verbose=False, save=False)
         self.source = dict(engine="yolo11m-pose", weights_sha256=WEIGHTS_SHA256,
                            ultralytics=ultralytics.__version__, batch_size=batch_size, **self.options)
+        self.source["device"] = device
 
     def frames(self, video: Video, camera=None):
         crop = distant_crop(video, camera)
@@ -103,7 +105,8 @@ def distant_crop(video, camera):
 
 
 def _duplicate(a, b):
-    left, top, right, bottom = np.maximum(a[:2], b[:2]).tolist() + np.minimum(a[2:], b[2:]).tolist()
+    left, top = max(a[0], b[0]), max(a[1], b[1])
+    right, bottom = min(a[2], b[2]), min(a[3], b[3])
     intersection = max(0, right - left) * max(0, bottom - top)
     areas = [(r - l) * (d - u) for l, u, r, d in (a, b)]
     return intersection > .45 * (sum(areas) - intersection) or intersection > .8 * min(areas)
@@ -112,12 +115,18 @@ def _duplicate(a, b):
 def merge_views(original, tile, crop, video):
     x, y, right, bottom = crop
     merged = original.copy()
+    guard = max(3, .04 * min(right - x, bottom - y))
     for p in tile:
         l, t, r, b = p.box
         # A cut introduced by our crop is not evidence of off-screen play.
-        if ((x > 0 and l < 3) or (y > 0 and t < 3)
-                or (right < video.width and r > right - x - 3)
-                or (bottom < video.height and b > bottom - y - 3)):
+        if ((x > 0 and l < guard) or (y > 0 and t < guard)
+                or (right < video.width and r > right - x - guard)
+                or (bottom < video.height and b > bottom - y - guard)):
+            continue
+        # A foreground torso can end a few pixels above the crop edge
+        # with high person confidence but no detected lower body.
+        if (bottom < video.height and b > .85 * (bottom - y)
+                and max(p.keypoints[i][2] for i in (15, 16)) < .35):
             continue
         merged.append(Pose([l + x, t + y, r + x, b + y], p.confidence,
                            [[u + x, v + y, score] for u, v, score in p.keypoints]))

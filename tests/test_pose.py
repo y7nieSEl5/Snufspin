@@ -47,3 +47,12 @@ class PoseTests(unittest.TestCase):
         self.assertEqual(merged[0].box, [120, 121, 160, 200])
         self.assertEqual(merged[0].keypoints[9], [140, 160, .95])
         self.assertEqual(merge_views([], [clipped], [0, 0, 400, 300], video), [clipped])
+
+    def test_crop_cannot_replace_a_full_player_with_a_torso(self):
+        from snufspin.pose import Pose, merge_views
+
+        video = SimpleNamespace(width=1920, height=1088)
+        original = Pose([510, 360, 720, 910], .90, [[600, 500, .9]] * 17)
+        torso = Pose([110, 160, 320, 329], .95, [[200, 250, .9]] * 15 + [[0, 0, 0]] * 2)
+        crop = [400, 200, 1520, 534]
+        self.assertEqual(merge_views([original], [torso], crop, video), [original])
