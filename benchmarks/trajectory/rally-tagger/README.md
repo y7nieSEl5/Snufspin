@@ -137,6 +137,50 @@ V2 made 18 unmatched calls during downtime (19.3/min) and v3 made 20 (21.4/min).
 
 The fixed physics checkpoint returned 21 two-arc fits, 58 single-arc fits and 16 unresolved calls for v2, versus 22, 64 and 12 for v3. Those counts include unmatched calls. The annotations do not establish landing or spin accuracy.
 
+### Where the v3 errors occur
+
+Run the [offline audit](audit_errors.py) on the same cached tracks, full review and prediction directory used above. It writes one row per call to `calls.csv`, one per missed hit to `misses.csv` and the aggregate comparisons to `summary.json`. The deltas are call time minus mark time, in milliseconds. No model runs or threshold changes are needed.
+
+~~~sh
+python3 "$tools/audit_errors.py" "$PILOT" "$run/real-pred" "$run/diagnostic"
+~~~
+
+Keep the 44 one-to-one matches at ±100 ms fixed. Of the 54 unmatched calls, 20 start in labeled downtime. The other 34 fall into these neighborhoods of marked events, using ±300 ms for each event type. The audit retains overlaps. None occurred here.
+
+| Clip | Near hit | Near bounce | Near net | None | Live false positives | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mar 4 | 1 | 0 | 0 | 7 | 8 | 3 |
+| Oct 2 | 3 | 0 | 2 | 7 | 12 | 5 |
+| Mar 9 | 5 | 2 | 2 | 5 | 14 | 11 |
+| Total | 9 | 2 | 4 | 19 | 34 | 19 |
+
+All nine near-hit calls pair one-to-one with distinct misses. Four were early and five late, by 108–291 ms. Of the other ten misses, three had a nearest call 300–500 ms away and seven had none within 500 ms. Six of those ten fell inside a predicted shot window. All ten had at least six raw detections in the following 300 ms, which could include distractors. A merged shot or a track switch merits inspection in these cases.
+
+At ±100 ms from a bounce or net contact, only one bounce and two net contacts remain close to a live false positive. The wider window catches calls near all four marked net contacts. These counts describe proximity. Some bounces were obscured, and the labels alone cannot identify what the detector tracked.
+
+#### Can stage2 reject downtime calls?
+
+Stage2 returned no trajectory for 7/20 downtime calls and 1/44 matched hits. All 13 resolved downtime calls used the one-arc fallback. Among matched hits, 27 used that fallback and 16 had two-arc fits.
+
+The exported `speed_kmh` averages the fitted incoming path. The audit also estimates contact position and early speed by fitting a line per coordinate over the first 100 ms of supported incoming samples and extrapolating to the predicted contact. It requires at least three samples and a first sample within 150 ms of contact. Only 6/20 downtime calls and 31/44 matches qualify. Their median early speeds were 73.7 and 69.9 km/h respectively. All six downtime estimates fell within the court padded by 3 m on every side and 0–3.5 m in height.
+
+For resolved calls, the median per-shot reprojection error was 4.54 px in downtime and 1.28 px on matches. The audit projects every fitted sample through its calibrated camera and compares it to the same-time input detection. The support check below flags a fit if fewer than 60% of its samples with confidence ≥0.45 reproject within 8 px, pooling both arcs. This tests consistency with the input track, which can also be high for a distractor.
+
+| Exploratory rejection rule | Downtime removed / 20 | Live errors removed / 34 | Matches lost / 44 | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No filter | 0 | 0 | 0 | 44.9% | 69.8% |
+| Unresolved | 7 | 4 | 1 | 50.0% | 68.3% |
+| Low reprojection support | 3 | 5 | 5 | 45.9% | 61.9% |
+| Unresolved or low support | 10 | 9 | 6 | 52.1% | 60.3% |
+| Launch over 1 m into the wrong half for the decoded direction | 1 | 7 | 1 | 48.3% | 68.3% |
+| Median distance to horizon ≤0.5% of image height | 7 | 1 | 0 | 48.9% | 69.8% |
+| Median distance to horizon ≤1% | 9 | 2 | 0 | 50.6% | 69.8% |
+| Median distance to horizon ≤2% | 11 | 8 | 2 | 54.5% | 66.7% |
+
+On Mar 4, nine downtime tracks had a median perpendicular distance to the calibrated court horizon of at most 10.88 px (1% of frame height). This rule removed no downtime calls on Mar 9. On the same three clips with v2 it removed four downtime calls and five live errors with no matches lost. These checks reuse the same cameras. Validate the rule on independent footage before enabling it.
+
+On Mar 9, the median of each track’s median pixel speed was 970 px/s in downtime and 964 px/s for matched hits. The downtime call `mar9-20` at 30.49 s ran at 1,138 px/s, with estimated launch (−2.16, 2.38, 1.77) m, early speed 82.3 km/h and median error 1.87 px. A plausible fit alone cannot establish that this was the ball in play. Boundary uncertainty also matters. The first Mar 4 call at 4.547 s was about 9 ms before the first live interval and remains an unmatched downtime call under the frozen scoring rule.
+
 ## First run (schema 1)
 
 This historical run used 6,144 training rallies, 384 validation rallies and 512 test rallies with seeds 731, 732 and 733. Epoch 8 had the lowest synthetic validation loss (0.48177). The scorer matches events one-to-one within a fixed tolerance, maximizing match count then minimizing total absolute timing error. The median below is conditional on matching. Removing all labels before inference reproduced the synthetic event and shot files byte for byte.
