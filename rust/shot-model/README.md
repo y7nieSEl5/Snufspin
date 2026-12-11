@@ -29,15 +29,19 @@ The four-job script uses A100s 0–3, 16 epochs by default, at most 128 examples
 
 ## Real-physics synthetic flights
 
-Run the CPU generator on sc4 with the frozen AD export. The output directory must be new.
+Run the CPU generator on sc4 with a new output directory. A single positional argument generates all launches procedurally, with a 70/15/15 split. No AD export is needed.
 
 ~~~sh
 cargo build --locked --release --manifest-path rust/shot-model/Cargo.toml
 rust/shot-model/target/release/snufspin-shot generate-real-physics \
-  data/shots.jsonl runs/real-physics-v3-731 --flights 50000 --seed 731
+  runs/procedural-731 --flights 150000 --seed 731
 ~~~
 
-Each record depicts one simulated physical flight and one phone view. The generator copies launch position, launch velocity, stroke and split from a supervised AD shot for 80% of records. The remaining 20% include recreational and competitive shot profiles. Groundstroke and serve launches are capped at 80 and 130 mph respectively. AD seeds above either ceiling are excluded before sampling. All profiles sample new spin and surface coefficients. The launch spin envelope is −2,000 to +3,000 RPM along the topspin axis and ±3,000 RPM along the sidespin axis. A quarter of AD seed attempts sample both full ranges. Most AD samples and the recreational profiles use narrower spin bands.
+Each record depicts one simulated physical flight and one phone view. Procedural launches sample the strike point, target, speed and elevation. Serve elevation accounts for the sampled lift and drag. To reproduce the no-AD control with the same split sizes as the mixed experiment, add `--holdout-counts 22448 22478`.
+
+For the older mixed distribution, pass `data/shots.jsonl` before the output directory. This mode copies initial position, initial velocity, stroke and split from a supervised AD shot for 80% of records. Spin, flight paths, impact and rebound are regenerated. AD outcomes can change substantially when launch angles are paired with different spin and drag. Run `python -m benchmarks.trajectory.two_arc.launch_audit DATASET train` to count changed landings. The table gives procedural shares in the mixed mode. Multiply by five for the standalone generator.
+
+Groundstroke and serve launches are capped at 80 and 130 mph respectively. AD seeds above either ceiling are excluded before sampling. All profiles sample new spin and surface coefficients. The launch spin envelope is −2,000 to +3,000 RPM along the topspin axis and ±3,000 RPM along the sidespin axis. A quarter of AD seed attempts sample both full ranges. Most AD samples and the recreational profiles use narrower spin bands.
 
 | Procedural profile | Launch speed (km/h) | Share of all flights |
 | --- | ---: | ---: |
@@ -48,9 +52,9 @@ Each record depicts one simulated physical flight and one phone view. The genera
 | Competitive slice serve | 105–175 | 2% |
 | Competitive kick serve | 95–160 | 2% |
 
-The profiles target differing shot speeds and spin axes. Real-video evaluation with 2.5–3.0 NTRP and D1 players is needed to establish app accuracy at those levels. The synthetic serves land in the diagonal service box. The shared Rust kernel searches for the first and second court-plane contacts between exposures and caps the rebound at 800 ms. The generator resamples paths that intersect a simplified net with doubles post spacing. [USTA NTRP characteristics](https://activenetwork.my.salesforce-sites.com/usta/servlet/fileField?entityId=ka1KV00000111lXYAQ&field=Attachment__Body__s) · [Serve spin measurements](https://pubmed.ncbi.nlm.nih.gov/23724605/) · [ITF court dimensions](https://itf.uberflip.com/i/623773-rules-of-tennis/5)
+The profiles target differing shot speeds and spin axes. Real-video evaluation with 2.5–3.0 NTRP and D1 players is needed to establish app accuracy at those levels. The procedural serves land in the diagonal service box. The shared Rust kernel searches for the first and second court-plane contacts between exposures and caps the rebound at 800 ms. The generator resamples paths that intersect a simplified net with doubles post spacing. [USTA NTRP characteristics](https://activenetwork.my.salesforce-sites.com/usta/servlet/fileField?entityId=ka1KV00000111lXYAQ&field=Attachment__Body__s) · [Serve spin measurements](https://pubmed.ncbi.nlm.nih.gov/23724605/) · [ITF court dimensions](https://itf.uberflip.com/i/623773-rules-of-tennis/5)
 
-Camera heights span 1.2–4.8 m. Views are evenly split between behind-baseline and oblique, with 75% at 60 FPS and 25% at 30 FPS, up to rounding within each split. The renderer applies 1–4 px jitter and reuses the measured WASB gap and distractor templates. A quarter of records expose a truncated incoming track alone.
+Version 4 samples focal lengths from 850 to 2,000 px and camera heights from 1.2 to 4.8 m. Views are evenly split between behind-baseline and oblique, with 75% at 60 FPS and 25% at 30 FPS, up to rounding within each split. The renderer applies 1–4 px jitter and reuses the measured WASB gap and distractor templates. A quarter of records expose a truncated incoming track alone. A quarter of paired clips have an additional 80–200 ms detection gap across contact, with randomly distributed missing exposures on either side. The simulator drops detections and leaves the reference trajectory intact.
 
 Each split produces `*-observations.jsonl` and `*-reference.jsonl`, joined one-to-one by `id`. Observations hold cadence, camera type and a `ShotInput` with timestamped detections. Paired examples have a bounce mark at the midpoint of the bracketing detections. For experiments that predict the phase, merge the two detection arrays in timestamp order and omit the mark from model inputs. References hold the launch profile, original AD shot ID, surface parameters, exact impact time and one-sided states, both metric paths, and clean flags aligned to each detection array. Truth trajectories include their exact endpoints as well as video exposure times. The reference retains the simulated rebound even when the observation is truncated to one arc. `report.json` records profile counts, AD coverage and runtime once all output files have been flushed.
 
@@ -81,13 +85,13 @@ The coupled model uses width 160 and four transformer layers. Each token carries
 
 ~~~sh
 snufspin-shot verify-coupled-spline
-snufspin-shot train-real-physics DATASET CHECKPOINT --epochs 12 --warmup-epochs 3 --batch-size 128
+snufspin-shot train-real-physics DATASET CHECKPOINT --epochs 32 --warmup-epochs 3 --batch-size 384 --validation-rows 2048
 snufspin-shot infer-real-physics CHECKPOINT DATASET/test-observations.jsonl PREDICTIONS.jsonl
 python -m benchmarks.trajectory.two_arc.stage2_benchmark \
   synthetic DATASET test PREDICTIONS.jsonl SUMMARY.json
 ~~~
 
-`train-real-physics` initializes fresh weights and selects a joint epoch by validation loss. The sc4 run used 35,024 training flights, including 8,756 truncated clips and 8,756 clips sampled at 30 FPS. Epoch 12 was selected. `infer-real-physics` accepts JSONL rows containing `id` and `input` with an unmarked, timestamped pixel track, camera and optional `score_frames`. Automatic bounce detection uses the phase and confidence predictions. The coupled curve supplies a seed to the CPU ODE refiner. If that fit fails or the track has one arc, the incoming spline estimates speed and can extrapolate a landing. Spin reporting abstains on the fallback.
+`train-real-physics` initializes fresh weights and selects a joint epoch by validation loss. The original sc4 run used 35,024 training flights, including 8,756 truncated clips and 8,756 clips sampled at 30 FPS. Epoch 12 was selected. `infer-real-physics` accepts JSONL rows containing `id` and `input` with an unmarked, timestamped pixel track, camera and optional `score_frames`. Automatic bounce detection uses the phase and confidence predictions. The coupled curve supplies a seed to the CPU ODE refiner. If that fit fails or the track has one arc, the incoming spline estimates speed and can extrapolate a landing. Spin reporting abstains on the fallback.
 
 | Held-out synthetic test before spin calibration | Two arcs | One arc |
 | --- | ---: | ---: |
@@ -107,6 +111,8 @@ On the three CalTennis Mar 9 WASB tracks, the model detected each bounce within 
 As a separate real-data check, the existing ACE annotations yielded 247 within-one-frame proposals on 385 clips with visible bounce support, and 48 proposals in 100 clips without an annotated bounce. Coarse spin was correct for 86/128 published classes. Verification with confirmed 2.5–3.5 NTRP and D1 players still needs labeled footage from those cohorts. [ACE broadcast annotations](https://huggingface.co/datasets/XSpaceCoderX/ACE-Trajectories_noTosses)
 
 ### Spin uncertainty calibration
+
+The scaled experiment uses `--depth-anchor-sigma-m 4` on both the uncalibrated inference and calibration commands below. This saves the selected depth prior in the calibrated checkpoint. Older checkpoints use 1.5 m by default. Training supports `--wide` for a future 192×5 comparison. The 160×4 runs were still improving at epoch 32. The results below describe the earlier 12-epoch baseline. See the [scaled comparison](../../benchmarks/trajectory/caltennis/scaled.md) for the current results.
 
 ~~~sh
 snufspin-shot infer-real-physics CHECKPOINT DATASET/validation-observations.jsonl VALIDATION.jsonl

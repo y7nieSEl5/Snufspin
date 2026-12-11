@@ -45,9 +45,10 @@ const FORMAT_VERSION: u32 = 4;
 const FOCAL_PX: std::ops::RangeInclusive<f32> = 850.0..=2000.0;
 
 #[derive(Args)]
+#[command(allow_missing_positional = true)]
 pub struct GenerateArgs {
-    /// Frozen AD shot export with original physical-shot IDs and split labels.
-    ad_shots: PathBuf,
+    /// Optional frozen AD export. Omit it to generate every launch from scratch.
+    ad_shots: Option<PathBuf>,
     /// New directory for observation, reference and summary files.
     output: PathBuf,
     #[arg(long, default_value_t = 150000)]
@@ -57,6 +58,9 @@ pub struct GenerateArgs {
     /// Use the export only to match split sizes. Generate all launches procedurally.
     #[arg(long)]
     procedural_only: bool,
+    /// Match validation and test counts for a controlled replay without an export.
+    #[arg(long, num_args = 2, value_names = ["VALIDATION", "TEST"], conflicts_with = "ad_shots")]
+    holdout_counts: Option<Vec<usize>>,
 }
 
 #[derive(Clone, Copy)]
@@ -856,13 +860,17 @@ fn generate_split(
     Ok(counts)
 }
 
-pub fn generate(args: GenerateArgs) -> Result<()> {
+pub fn generate(mut args: GenerateArgs) -> Result<()> {
     let start = Instant::now();
     ensure!(
         args.flights >= 12,
         "generate at least 12 flights for all three splits"
     );
-    let records = read_data(&args.ad_shots)?;
+    args.procedural_only |= args.ad_shots.is_none();
+    let records = match &args.ad_shots {
+        Some(path) => read_data(path)?,
+        None => Vec::new(),
+    };
     let seeds = |split| {
         records
             .iter()
@@ -884,17 +892,23 @@ pub fn generate(args: GenerateArgs) -> Result<()> {
             .collect::<Vec<_>>()
     };
     let [train, validation, test] = [Split::Train, Split::Validation, Split::Test].map(seeds);
+    let (n_validation, n_test) = if args.ad_shots.is_some() {
+        ensure!(
+            !train.is_empty() && !validation.is_empty() && !test.is_empty(),
+            "the AD export needs supervised launch seeds in every split"
+        );
+        let total = train.len() + validation.len() + test.len();
+        let count = |n| ((args.flights as f64 * n as f64 / total as f64).round() as usize).max(1);
+        (count(validation.len()), count(test.len()))
+    } else if let Some(counts) = &args.holdout_counts {
+        (counts[0], counts[1])
+    } else {
+        let count = (args.flights as f64 * 0.15).round() as usize;
+        (count, count)
+    };
     ensure!(
-        !train.is_empty() && !validation.is_empty() && !test.is_empty(),
-        "the AD export needs supervised launch seeds in every split"
-    );
-    let total = train.len() + validation.len() + test.len();
-    let n_validation =
-        ((args.flights as f64 * validation.len() as f64 / total as f64).round() as usize).max(1);
-    let n_test = ((args.flights as f64 * test.len() as f64 / total as f64).round() as usize).max(1);
-    ensure!(
-        n_validation + n_test < args.flights,
-        "choose more flights for the AD split proportions"
+        n_validation > 0 && n_test > 0 && n_validation.saturating_add(n_test) < args.flights,
+        "each split needs at least one flight"
     );
     let n_train = args.flights - n_validation - n_test;
     let augment = Augment::load()?;
