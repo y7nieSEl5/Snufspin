@@ -62,13 +62,16 @@ def score_view(ref, observation, prediction, joint):
     score_tracking(row, ref, observation, prediction)
     event = prediction["detected_bounce"]
     row["proposed"] = event is not None
+    # An extrapolation can be emitted even when stereo never sees a turn.
+    # Count those estimates separately from landings with measurable errors.
+    row["landing_reported"] = prediction["landing_m"] is not None
     if "bounce_s" not in ref:
         return row
     if event:
         row["bounce_error_ms"] = 1000 * abs(event["time_s"] - ref["bounce_s"])
     if prediction["refined_bounce_s"] is not None:
         row["refined_error_ms"] = 1000 * abs(prediction["refined_bounce_s"] - ref["bounce_s"])
-    if prediction["landing_m"] is not None:
+    if row["landing_reported"]:
         row["landing_error_m"] = float(np.linalg.norm(
             np.subtract(prediction["landing_m"][:2], ref["contact_m"][:2])))
     if joint and "fit" in joint:
@@ -86,6 +89,7 @@ def summarize(rows):
                   reasons=Counter(row["reason"] for row in rows if row["reason"]),
                   spin=Counter(row["spin"] for row in rows),
                   proposals=sum(row["proposed"] for row in rows),
+                  landing_reports=sum(row["landing_reported"] for row in rows),
                   within_one_frame=sum(row.get("bounce_error_ms", np.inf) <= 1000 / 59.94 for row in rows),
                   class_agreement=dict(agree=sum(row.get("class_agrees", False) for row in rows),
                                        scored=sum("class_agrees" in row for row in rows)))

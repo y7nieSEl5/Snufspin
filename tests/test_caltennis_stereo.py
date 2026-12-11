@@ -9,6 +9,7 @@ from benchmarks.trajectory.caltennis.geometry import (
     SEGMENTS, calibration, check_frames, near_corner, project, triangulate,
 )
 from benchmarks.trajectory.caltennis.reference import segments
+from benchmarks.trajectory.caltennis.score import score_view, summarize
 from benchmarks.trajectory.caltennis.sessions import SESSIONS, SURVEY
 
 
@@ -23,6 +24,21 @@ def camera(y):
 
 
 class StereoTests(unittest.TestCase):
+    def test_airborne_forecast_counts_as_coverage_without_a_landing_label(self):
+        t = np.arange(8) / 60
+        xyz = np.column_stack((5 + 12 * t, 4 + t, 1 - 2 * t))
+        c = camera(-3.3)
+        obs = dict(camera=c, detections=[dict(time_s=s, pixel=p) for s, p in zip(t, project(c, xyz))])
+        ref = dict(day="06", time_s=t, xyz_m=xyz, incoming=len(t))
+        pred = dict(id="shot-W", method="one_arc_spline", reason="no_bounce_detected",
+                    detected_bounce=None, confidence=[1.] * len(t), spin=dict(status="abstain"),
+                    samples=[], landing_m=[9., 4., 0.033])
+        forecast = score_view(ref, obs, pred, None)
+        abstention = score_view(ref, obs, dict(pred, id="shot-E", landing_m=None), None)
+        report = summarize([forecast, abstention])
+        self.assertEqual(report["landing_reports"], 1)
+        self.assertNotIn("landing_error_m", report)
+
     def test_orientation_recovery_and_mount_change(self):
         for y in (-3.3, 14.27):
             true = camera(y)

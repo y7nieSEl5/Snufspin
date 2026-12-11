@@ -54,6 +54,28 @@ The retry was chosen on validation before examining its test results. Both binar
 
 All six recovered validation views improved landing. Only one test view changed method. On `mar06-961419-W`, landing error fell from 3.26 to 0.70 m and incoming RMSE from 2.84 to 1.66 m. That one change moved test landing p90 from 2.56 to 0.89 m. The worst miss persisted. All 120 airborne-only views still produced zero proposals. On synthetic test, two-arc acceptance rose from 5,157 to 5,200 of 5,620, with 3,222/3,401 published RPMs inside two standard deviations. All 1,873 synthetic single arcs still abstained on spin.
 
+## Occluded bounces and incoming-only fallback
+
+This replay compares `dc52955` against `7d0e061` on the same observations, checkpoint, calibration, stereo labels and joint fits. The test failures informed the diagnosis, so this is a regression check on known examples. A fresh session would be needed for an independent estimate of the improvement.
+
+Five of seven test failures had a proposed split between two positive phases. The previous gap rule rejected the real transition and let a rebound point constrain the incoming side of the ODE. Another track had a 117 ms gap just after the turn. All five landing misses above 10 m across both splits ended with an upward spline tangent.
+
+* A proposal now requires a nonpositive-to-positive transition. For a gap above the normal cadence limit, at least two of the last three incoming logits must be ≤ −1 and three of the next four must be ≥ 1. The bracket can span up to 225 ms. The detector, spline support and ODE allow gaps of 151 ms within the rebound, enough for nine intervals at 59.94 Hz.
+* The fallback ignores positive-phase depths and ends before two consecutive trusted positive phases, even when the rebound cannot sustain an ODE fit. A forecast requires vertical velocity below −0.5 m/s and contact within 240 ms, with x in [−5, 29] m and y in [−4, 15] m.
+
+| Real bounce views | ODE accepted | Proposals within one frame | Landings reported | Median / p90 landing error, m | Worst, m | Median incoming RMSE, m | Median speed error, km/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Validation, previous | 93/106 | 79 | 100 | 0.122 / 0.875 | 15.33 | 0.362 | 3.27 |
+| Validation, updated | 98/106 | 87 | 102 | 0.105 / 0.299 | 4.51 | 0.263 | 2.47 |
+| Test, previous | 55/62 | 51 | 61 | 0.199 / 0.893 | 27.60 | 0.395 | 3.49 |
+| Test, updated | 60/62 | 57 | 61 | 0.154 / 0.550 | 2.77 | 0.352 | 2.73 |
+
+Six test fallbacks became ODE fits. The remaining failure, `mar06-1662837-W`, had its trusted phase transition entirely after impact and now abstains on landing. One previous fit, `mar06-961419-W`, lacked four supported rebound points after enforcing the sign change. Its new fallback missed by 0.47 m. The gap changes alone would have left that fallback at 3.26 m. On the 60 test views with landings in both runs, median error fell from 0.188 to 0.154 m and p90 from 0.852 to 0.524 m.
+
+On airborne-only clips, forecasts fell from 118/120 to 109/120. All 120 still abstained on spin and had no bounce proposal. The scorer counts forecasts in `landing_reports` even where stereo supplies no landing label. Their accuracy is unknown.
+
+On synthetic test, two-arc acceptance rose from 5,200 to 5,346 of 5,620. Landing p90 fell from 0.491 to 0.285 m with 5,508 reports, previously 5,524. On 5,436 shared reports it fell from 0.448 to 0.281 m. Single-arc landing coverage fell from 1,842 to 1,641 of 1,873 with effectively unchanged errors on the shared reports. No single arc was accepted by the ODE. The calibrated spin interval covered 3,431 of 3,542 published two-arc RPMs.
+
 ## Reproduce
 
 Run from the repository root with the WASB requirements, a CUDA device, the [pinned WASB checkout and weights](../../../snufspin/wasb.py) under `data/wasb`, and the calibrated Stage 2 checkpoint. Set `DATASET`, `CHECKPOINT` and `BIN` to the dataset root, checkpoint directory and release binary. Use the binary built from `fe4a989` for the baseline. Each preparation and inference run needs a new result path.
