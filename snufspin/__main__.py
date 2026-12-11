@@ -81,6 +81,13 @@ def main() -> None:
     context.add_argument("--players", type=Path, required=True)
     context.add_argument("--calibration", type=Path, required=True)
     context.add_argument("--ball-track", type=Path)
+    inspection = commands.add_parser("review-players", help="inspect poses and a court minimap together")
+    inspection.add_argument("video", type=Path)
+    inspection.add_argument("--players", type=Path, required=True)
+    inspection.add_argument("--calibration", type=Path, required=True)
+    inspection.add_argument("--review-dir", type=Path, required=True)
+    inspection.add_argument("--frame", type=int, action="append", help="exact frame index, repeatable")
+    inspection.add_argument("--samples", type=int, default=7)
     flight = commands.add_parser("fit-flight", help="fit a gravity-only 3D arc over one airborne interval")
     flight.add_argument("video", type=Path)
     flight.add_argument("--ball-track", type=Path, required=True)
@@ -97,18 +104,25 @@ def main() -> None:
         if args.command in ("calibrate-court", "import-caltennis", "review-court"):
             run_court_command(video, args, parser)
             return
-        if args.command in ("track-players", "player-context"):
+        if args.command in ("track-players", "player-context", "review-players"):
             from .calibration import read_calibration
             from .players import player_report, read_players
             from .pose import PoseDetector
             from .tracking import file_sha256
 
             calibration = read_calibration(video, json.loads(args.calibration.read_text()))
-            if args.command == "player-context":
-                from .player_context import player_context
-
+            if args.command != "track-players":
                 players = json.loads(args.players.read_text())
                 read_players(video, players, file_sha256(args.calibration))
+                if args.command == "review-players":
+                    from .court_commands import sample_indices
+                    from .player_review import review_players
+
+                    indexes = args.frame or sample_indices(video, args.samples)
+                    review_players(video, players, indexes, args.review_dir)
+                    return
+                from .player_context import player_context
+
                 points = read_ball_track(video, json.loads(args.ball_track.read_text())) if args.ball_track else ()
                 report = player_context(players, calibration.camera, points)
                 print(json.dumps(report, separators=(",", ":"), allow_nan=False))

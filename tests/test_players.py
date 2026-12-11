@@ -117,3 +117,15 @@ class PlayerTests(unittest.TestCase):
         self.assertTrue(frames[2]["near"][0]["visible"])
         self.assertFalse(frames[2]["near"][1]["visible"])
         self.assertEqual(frames[3]["near"][1]["y_m"], 10)
+
+    def test_review_draws_visible_players_without_modifying_source(self):
+        from snufspin.player_review import player_overlay
+
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        frame = self.report([[person(4, 5), person(18, 2)]] * 4, "doubles")["frames"][1]
+        preview = player_overlay(image, frame, .03, "far")
+        self.assertEqual(preview.shape[0], image.shape[0])
+        self.assertGreater(preview.shape[1], 1280)
+        self.assertTrue(preview[:, :1280].any())
+        self.assertTrue(preview[:, 1280:].any())
+        self.assertFalse(image.any())
