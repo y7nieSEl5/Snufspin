@@ -1,15 +1,15 @@
 //! Render synthetic two-arc observations and disjoint geometry labels on sc4.
 
+mod shooting;
+use shooting::{Outcome, Target};
+
 use anyhow::{Context, Result, ensure};
 use clap::Args;
 use rand::{Rng, SeedableRng, seq::SliceRandom};
 use rand_chacha::ChaCha8Rng;
 use serde::Serialize;
 use serde_json::json;
-use snufspin_shot::physics::{
-    AIR_AREA_OVER_TWICE_MASS_PER_M, AeroParams, BALL_RADIUS_M, BounceParams, FlightState,
-    GRAVITY_M_S2, Vector3,
-};
+use snufspin_shot::physics::{AeroParams, BALL_RADIUS_M, BounceParams, FlightState, Vector3};
 use std::{
     collections::{BTreeMap, HashSet},
     fs::{self, File},
@@ -41,7 +41,7 @@ const MAX_SIDESPIN_RPM: f64 = 3000.0;
 const MPH_TO_M_S: f64 = 0.44704;
 pub(crate) const MAX_GROUNDSTROKE_M_S: f64 = 80.0 * MPH_TO_M_S;
 pub(crate) const MAX_SERVE_M_S: f64 = 130.0 * MPH_TO_M_S;
-const FORMAT_VERSION: u32 = 4;
+const FORMAT_VERSION: u32 = 5;
 const FOCAL_PX: std::ops::RangeInclusive<f32> = 850.0..=2000.0;
 
 #[derive(Args)]
@@ -217,26 +217,42 @@ enum LaunchProfile {
     CompetitiveFlatServe,
     CompetitiveSliceServe,
     CompetitiveKickServe,
+    Lob,
+    Volley,
+    HalfVolley,
+    Smash,
+    DropShot,
+    Feed,
 }
 
 impl LaunchProfile {
     fn is_serve(self) -> bool {
-        !matches!(
-            self,
-            Self::Ad | Self::RecreationalGroundstroke | Self::CompetitiveGroundstroke
-        )
+        self.stroke() == "serve"
     }
 
     fn stroke(self) -> &'static str {
-        if self.is_serve() {
-            "serve"
-        } else {
-            "groundstroke"
+        match self {
+            Self::Ad => unreachable!("AD stroke labels come from the source"),
+            Self::RecreationalGroundstroke | Self::CompetitiveGroundstroke => "groundstroke",
+            Self::Lob => "lob",
+            Self::Volley | Self::HalfVolley => "volley",
+            Self::Smash => "smash",
+            Self::DropShot | Self::Feed => "short",
+            Self::RecreationalServe
+            | Self::CompetitiveFlatServe
+            | Self::CompetitiveSliceServe
+            | Self::CompetitiveKickServe => "serve",
         }
     }
 
     fn spin_rad_s(self, rng: &mut impl Rng) -> [f64; 2] {
         let (top, side) = match self {
+            Self::Lob => (-650.0..=2000.0, -700.0..=700.0),
+            Self::Volley => (-1500.0..=400.0, -950.0..=950.0),
+            Self::HalfVolley => (-850.0..=950.0, -700.0..=700.0),
+            Self::Smash => (-450.0..=1450.0, -1350.0..=1350.0),
+            Self::DropShot => (MIN_TOPSPIN_RPM..=0.0, -1200.0..=1200.0),
+            Self::Feed => (-550.0..=750.0, -500.0..=500.0),
             Self::Ad if rng.random_bool(0.25) => (
                 MIN_TOPSPIN_RPM..=MAX_TOPSPIN_RPM,
                 -MAX_SIDESPIN_RPM..=MAX_SIDESPIN_RPM,
@@ -264,81 +280,6 @@ impl LaunchProfile {
     }
 }
 
-fn groundstroke_launch(profile: LaunchProfile, rng: &mut impl Rng) -> (Vector3, Vector3) {
-    let position: Vector3 = [
-        rng.random_range(-0.7..=5.5),
-        rng.random_range(0.6..=10.4),
-        rng.random_range(0.65..=2.25),
-    ];
-    let slow = profile == LaunchProfile::RecreationalGroundstroke && rng.random_bool(0.72);
-    let speed_kmh = match profile {
-        LaunchProfile::CompetitiveGroundstroke => 90.0..=3.6 * MAX_GROUNDSTROKE_M_S,
-        _ if slow => 35.0..=75.0,
-        _ => 75.0..=95.0,
-    };
-    let speed = rng.random_range(speed_kmh) / 3.6;
-    let dx = rng.random_range(if slow { 14.5..=20.0 } else { 16.5..=23.0 }) - position[0];
-    let dy = rng.random_range(0.8..=10.17) - position[1];
-    let distance = dx.hypot(dy);
-    let time = 1.23 * distance / speed;
-    // Aim toward the far court with a launch elevation chosen for the target range.
-    let pitch = ((0.5 * GRAVITY_M_S2 * time - (position[2] - BALL_RADIUS_M) / time) / speed).atan()
-        + rng.random_range(-0.025..=0.025);
-    let velocity = [
-        speed * pitch.cos() * dx / distance,
-        speed * pitch.cos() * dy / distance,
-        speed * pitch.sin(),
-    ];
-    (position, velocity)
-}
-
-fn serve_launch(
-    profile: LaunchProfile,
-    spin_rad_s: [f64; 2],
-    aero: AeroParams,
-    rng: &mut impl Rng,
-) -> (Vector3, Vector3) {
-    let (speed_kmh, contact_height) = match profile {
-        LaunchProfile::RecreationalServe => (55.0..=115.0, 1.95..=2.65),
-        LaunchProfile::CompetitiveFlatServe => (150.0..=3.6 * MAX_SERVE_M_S, 2.50..=3.15),
-        LaunchProfile::CompetitiveSliceServe => (105.0..=175.0, 2.30..=3.05),
-        LaunchProfile::CompetitiveKickServe => (95.0..=160.0, 2.25..=3.00),
-        _ => unreachable!("serve launch requires a serve profile"),
-    };
-    let side = if rng.random_bool(0.5) { 1.0 } else { -1.0 };
-    let position: Vector3 = [
-        rng.random_range(-0.65..=0.25),
-        COURT_WIDTH_M / 2.0 + side * rng.random_range(0.6..=3.45),
-        rng.random_range(contact_height),
-    ];
-    let speed = rng.random_range(speed_kmh) / 3.6;
-    let dx = rng.random_range(15.30..=18.0) - position[0];
-    let dy = COURT_WIDTH_M / 2.0 - side * rng.random_range(0.85..=3.25) - position[1];
-    let distance = dx.hypot(dy);
-    let [top, side_spin] = spin_rad_s;
-    let spin_parameter = BALL_RADIUS_M * top.hypot(side_spin) / speed;
-    let beta = AIR_AREA_OVER_TWICE_MASS_PER_M * (aero.cd0 + 0.15 * spin_parameter);
-    // Estimate time-to-box with horizontal drag. The launch pitch uses the
-    // mean-speed vertical force and linearized vertical drag over that time.
-    let time_s = (beta * distance).exp_m1() / (beta * speed);
-    let mean_speed = distance / time_s;
-    let mean_velocity = [mean_speed * dx / distance, mean_speed * dy / distance, 0.0];
-    let gravity_and_lift =
-        aero.acceleration(mean_velocity, world_spin(mean_velocity, spin_rad_s))[2];
-    let drag_rate = beta * mean_speed;
-    let vertical_response = -(-drag_rate * time_s).exp_m1() / drag_rate;
-    let vertical_speed =
-        (BALL_RADIUS_M - position[2] - gravity_and_lift / drag_rate * (time_s - vertical_response))
-            / vertical_response;
-    let pitch = (vertical_speed / speed).atan() + rng.random_range(-0.015..=0.015);
-    let velocity = [
-        speed * pitch.cos() * dx / distance,
-        speed * pitch.cos() * dy / distance,
-        speed * pitch.sin(),
-    ];
-    (position, velocity)
-}
-
 fn serve_landed_in_box(launch: Vector3, landing: Vector3) -> bool {
     let from_near_end = launch[0] < COURT_LENGTH_M / 2.0;
     let depth = if from_near_end {
@@ -359,29 +300,8 @@ fn world_spin(velocity: Vector3, [top, side]: [f64; 2]) -> Vector3 {
     [-vy / speed * top, vx / speed * top, side]
 }
 
-fn procedural_launch(
-    profile: LaunchProfile,
-    spin_rad_s: [f64; 2],
-    aero: AeroParams,
-    rng: &mut impl Rng,
-) -> (Vector3, Vector3) {
-    let (mut position, mut velocity) = if profile.is_serve() {
-        serve_launch(profile, spin_rad_s, aero, rng)
-    } else {
-        groundstroke_launch(profile, rng)
-    };
-    if rng.random_bool(0.5) {
-        position = [
-            COURT_LENGTH_M - position[0],
-            COURT_WIDTH_M - position[1],
-            position[2],
-        ];
-        velocity = [-velocity[0], -velocity[1], velocity[2]];
-    }
-    (position, velocity)
-}
-
 struct Simulated {
+    target: Option<Target>,
     incoming: Arc,
     outgoing: Arc,
     spin_rad_s: [f64; 2],
@@ -391,6 +311,7 @@ struct Simulated {
 fn simulate(
     source: Option<&ShotRecord>,
     profile: LaunchProfile,
+    miss: bool,
     clock: CaptureClock,
     rng: &mut impl Rng,
 ) -> Option<Simulated> {
@@ -400,14 +321,16 @@ fn simulate(
         spin_decay_per_s: parameters.spin_decay_per_s,
     };
     let spin_rad_s = profile.spin_rad_s(rng);
-    let (position_m, velocity_m_s) = if let Some(source) = source {
+    let (position_m, velocity_m_s, target) = if let Some(source) = source {
         let path = source.flight()?;
         (
             path.positions_m[0].map(f64::from),
             path.velocity_m_s[0].map(f64::from),
+            None,
         )
     } else {
-        procedural_launch(profile, spin_rad_s, aero, rng)
+        let shot = shooting::sample(profile, miss, spin_rad_s, aero, rng)?;
+        (shot.position, shot.velocity, Some(shot.target))
     };
     let [vx, vy, _] = velocity_m_s;
     if position_m[2] <= BALL_RADIUS_M || vx.hypot(vy) < 1e-4 {
@@ -427,7 +350,13 @@ fn simulate(
         || contact.time_s < 0.12
         || contact.state.velocity_m_s[2] >= 0.0
         || incoming.intersects_net()
-        || (profile.is_serve() && !serve_landed_in_box(position_m, contact.state.position_m))
+        || target
+            .is_some_and(|t| !t.reached(profile.is_serve(), position_m, contact.state.position_m))
+        || (profile == LaunchProfile::Smash && velocity_m_s[2] > 2.0)
+        || (matches!(profile, LaunchProfile::Volley | LaunchProfile::HalfVolley)
+            && contact.time_s > 1.15)
+        || (profile == LaunchProfile::Lob
+            && !incoming.points.iter().any(|p| p.state.position_m[2] >= 4.0))
     {
         return None;
     }
@@ -450,6 +379,7 @@ fn simulate(
         return None;
     }
     Some(Simulated {
+        target,
         incoming,
         outgoing,
         spin_rad_s,
@@ -457,8 +387,44 @@ fn simulate(
     })
 }
 
-fn sample_camera(oblique: bool, rng: &mut impl Rng) -> Camera {
-    let y = if oblique {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Mount {
+    Baseline,
+    Oblique,
+    Sideline,
+}
+
+fn sample_camera(mount: Mount, landing_x: f64, rng: &mut impl Rng) -> Camera {
+    if mount == Mount::Sideline {
+        let x = COURT_LENGTH_M as f32 / 2. + rng.random_range(-2.5..=2.5);
+        let offset = rng.random_range(1.0..=5.0);
+        let y = if rng.random_bool(0.5) {
+            -offset
+        } else {
+            COURT_WIDTH_M as f32 + offset
+        };
+        let z = if rng.random_bool(0.60) {
+            rng.random_range(1.2..=2.1)
+        } else {
+            rng.random_range(2.1..=4.8)
+        };
+        let camera = look_at(
+            [x, y, z],
+            [
+                rng.random_range(0.8..=5.5),
+                rng.random_range(4.1..=6.9),
+                rng.random_range(0.2..=1.6),
+            ],
+            rng.random_range(FOCAL_PX),
+        );
+        return if landing_x > COURT_LENGTH_M / 2. {
+            camera.half_turn()
+        } else {
+            camera
+        };
+    }
+    let y = if mount == Mount::Oblique {
         if rng.random_bool(0.5) {
             rng.random_range(-8.0..=-3.5)
         } else {
@@ -557,7 +523,7 @@ impl Track {
 struct RenderPlan {
     fps: u32,
     one_arc: bool,
-    oblique: bool,
+    mount: Mount,
     occluded: bool,
 }
 
@@ -583,8 +549,8 @@ fn render(
     augment: &Augment,
     rng: &mut impl Rng,
 ) -> Option<Rendered> {
-    let camera = sample_camera(plan.oblique, rng);
     let contact = flight.incoming.end();
+    let camera = sample_camera(plan.mount, contact.state.position_m[0], rng);
     let mut incoming_frames = flight.incoming.exposures();
     let mut outgoing_frames = flight.outgoing.exposures();
     let mut removed = 0;
@@ -649,6 +615,7 @@ struct Observation<'a> {
     id: &'a str,
     fps: u32,
     oblique: bool,
+    mount: Mount,
     input: &'a ShotInput,
 }
 
@@ -657,6 +624,7 @@ struct Reference<'a> {
     id: &'a str,
     source_shot_id: Option<&'a str>,
     launch_profile: LaunchProfile,
+    target: Option<Target>,
     stroke: Option<&'a str>,
     parameters: &'a Parameters,
     spin_rad_s: [f64; 2],
@@ -680,6 +648,9 @@ struct Reference<'a> {
 struct Counts {
     flights: usize,
     launch_profiles: BTreeMap<LaunchProfile, usize>,
+    mounts: BTreeMap<Mount, usize>,
+    long: usize,
+    wide: usize,
     at_30_fps: usize,
     one_arc: usize,
     oblique: usize,
@@ -707,21 +678,27 @@ fn schedule(n: usize, fraction: usize, rng: &mut impl Rng) -> Vec<bool> {
 fn launch_schedule(n: usize, procedural_only: bool, rng: &mut impl Rng) -> Vec<LaunchProfile> {
     use LaunchProfile::*;
     let procedural = if procedural_only { n } else { n / 5 };
-    let rec_serves = procedural / 5;
-    let per_competitive_serve = procedural / 10;
-    let competitive_groundstrokes = 3 * procedural / 20;
-    let counts = [
-        (Ad, n - procedural),
-        (
-            RecreationalGroundstroke,
-            procedural - rec_serves - 3 * per_competitive_serve - competitive_groundstrokes,
-        ),
-        (CompetitiveGroundstroke, competitive_groundstrokes),
-        (RecreationalServe, rec_serves),
-        (CompetitiveFlatServe, per_competitive_serve),
-        (CompetitiveSliceServe, per_competitive_serve),
-        (CompetitiveKickServe, per_competitive_serve),
-    ];
+    // Assign counts before rendering so difficult combinations keep their share.
+    let mut counts = vec![(Ad, n - procedural)];
+    for (profile, percent) in [
+        (CompetitiveGroundstroke, 20),
+        (RecreationalServe, 10),
+        (CompetitiveFlatServe, 6),
+        (CompetitiveSliceServe, 6),
+        (CompetitiveKickServe, 6),
+        (Lob, 6),
+        (Volley, 5),
+        (HalfVolley, 3),
+        (Smash, 4),
+        (DropShot, 4),
+        (Feed, 4),
+    ] {
+        counts.push((profile, procedural * percent / 100));
+    }
+    counts.push((
+        RecreationalGroundstroke,
+        n - counts.iter().map(|p| p.1).sum::<usize>(),
+    ));
     let mut profiles: Vec<_> = counts
         .into_iter()
         .flat_map(|(profile, count)| std::iter::repeat_n(profile, count))
@@ -759,14 +736,22 @@ fn generate_split(
     let fps_30 = schedule(n, 4, rng);
     let one_arc = schedule(n, 4, rng);
     let profiles = launch_schedule(n, args.procedural_only, rng);
-    let oblique = schedule(n, 2, rng);
+    let mut mounts: Vec<_> = [Mount::Baseline, Mount::Oblique, Mount::Sideline]
+        .into_iter()
+        .cycle()
+        .take(n)
+        .collect();
+    mounts.shuffle(rng);
+    let procedural = profiles.iter().filter(|&&p| p != LaunchProfile::Ad).count();
+    let mut misses: Vec<_> = (0..procedural).map(|i| i < procedural * 18 / 100).collect();
+    misses.shuffle(rng);
     let mut occlusions =
         schedule(one_arc.iter().filter(|&&single| !single).count(), 4, rng).into_iter();
     for (i, profile) in profiles.into_iter().enumerate() {
         let plan = RenderPlan {
             fps: if fps_30[i] { 30 } else { 60 },
             one_arc: one_arc[i],
-            oblique: oblique[i],
+            mount: mounts[i],
             occluded: !one_arc[i] && occlusions.next().unwrap(),
         };
         let variant = if args.procedural_only {
@@ -779,7 +764,8 @@ fn generate_split(
             args.seed
         );
         let mut accepted = None;
-        for _ in 0..128 {
+        let miss = profile != LaunchProfile::Ad && misses.pop().unwrap();
+        for _ in 0..512 {
             let source = if profile == LaunchProfile::Ad {
                 ad.next()
             } else {
@@ -789,7 +775,7 @@ fn generate_split(
                 fps: plan.fps,
                 phase_s: rng.random_range(0.001..1.0) / f64::from(plan.fps),
             };
-            if let Some(flight) = simulate(source, profile, clock, rng)
+            if let Some(flight) = simulate(source, profile, miss, clock, rng)
                 && let Some(view) = (0..8).find_map(|_| render(&flight, plan, augment, rng))
             {
                 accepted = Some((source, flight, view));
@@ -797,7 +783,12 @@ fn generate_split(
             }
             counts.rejected_simulations += 1;
         }
-        let (source, flight, view) = accepted.with_context(|| format!("could not render {id}"))?;
+        let (source, flight, view) = accepted.with_context(|| {
+            format!(
+                "could not render {id} {profile:?} {:?} {}fps miss={miss} single={} gap={}",
+                plan.mount, plan.fps, plan.one_arc, plan.occluded
+            )
+        })?;
         view.input
             .validate()
             .with_context(|| format!("generated input {id}"))?;
@@ -809,7 +800,8 @@ fn generate_split(
             &Observation {
                 id: &id,
                 fps: plan.fps,
-                oblique: plan.oblique,
+                oblique: plan.mount == Mount::Oblique,
+                mount: plan.mount,
                 input: &view.input,
             },
         )?;
@@ -819,7 +811,9 @@ fn generate_split(
                 id: &id,
                 source_shot_id,
                 launch_profile: profile,
-                stroke: source.map_or(Some(profile.stroke()), |shot| shot.stroke.as_deref()),
+                target: flight.target,
+                stroke: source
+                    .map_or_else(|| Some(profile.stroke()), |shot| shot.stroke.as_deref()),
                 parameters: &flight.parameters,
                 spin_rad_s: flight.spin_rad_s,
                 launch_spin_rad_s: flight.incoming.points[0].state.spin_rad_s,
@@ -843,7 +837,12 @@ fn generate_split(
         *counts.launch_profiles.entry(profile).or_default() += 1;
         counts.at_30_fps += usize::from(fps_30[i]);
         counts.one_arc += usize::from(plan.one_arc);
-        counts.oblique += usize::from(plan.oblique);
+        counts.oblique += usize::from(plan.mount == Mount::Oblique);
+        *counts.mounts.entry(plan.mount).or_default() += 1;
+        if let Some(target) = flight.target {
+            counts.long += usize::from(target.outcome == Outcome::Long);
+            counts.wide += usize::from(target.outcome == Outcome::Wide);
+        }
         counts.with_gaps += usize::from(view.gaps > 0);
         counts.contact_occluded += usize::from(plan.occluded);
         counts.with_wrong_tracks += usize::from(
@@ -933,6 +932,8 @@ pub fn generate(mut args: GenerateArgs) -> Result<()> {
         "flights": args.flights,
         "focal_px": [FOCAL_PX.start(), FOCAL_PX.end()],
         "contact_gap_ms": [80, 200],
+        "target_tolerance_m": shooting::TOLERANCE_M,
+        "procedural_miss_fraction": 0.18,
         "generation_seconds": start.elapsed().as_secs_f64(),
         "splits": { "train": train_counts, "validation": validation_counts, "test": test_counts },
     });
@@ -945,6 +946,65 @@ pub fn generate(mut args: GenerateArgs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_procedural_profile_clears_the_net_and_reaches_both_outcomes() {
+        let mut rng = ChaCha8Rng::seed_from_u64(731);
+        let profiles: HashSet<_> = launch_schedule(100, true, &mut rng)
+            .into_iter()
+            .map(|profile| profile.stroke())
+            .collect();
+        assert_eq!(
+            profiles,
+            HashSet::from(["groundstroke", "serve", "lob", "short", "smash", "volley"])
+        );
+        let mut profiles = launch_schedule(100, true, &mut rng);
+        profiles.sort();
+        profiles.dedup();
+        assert_eq!(profiles.len(), 12);
+        for profile in profiles {
+            for miss in [false, true] {
+                for fps in [30, 60] {
+                    let clock = CaptureClock {
+                        fps,
+                        phase_s: 0.005,
+                    };
+                    let flight = (0..512)
+                        .find_map(|_| simulate(None, profile, miss, clock, &mut rng))
+                        .unwrap_or_else(|| panic!("{profile:?}, miss {miss}, fps {fps}"));
+                    let start = flight.incoming.points[0].state.position_m;
+                    let impact = flight.incoming.end().state.position_m;
+                    let target = flight.target.unwrap();
+                    assert!(!flight.incoming.intersects_net());
+                    assert_eq!(target.outcome != Outcome::In, miss);
+                    assert!((impact[0] - target.xy_m[0]).hypot(impact[1] - target.xy_m[1]) < 0.02);
+                    assert!(
+                        (start[0] - COURT_LENGTH_M / 2.) * (impact[0] - COURT_LENGTH_M / 2.) < 0.
+                    );
+                    if profile.is_serve() {
+                        assert_eq!(serve_landed_in_box(start, impact), !miss);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sideline_aims_into_both_halves_from_both_fences() {
+        let mut rng = ChaCha8Rng::seed_from_u64(731);
+        for end in [4., 20.] {
+            let mut seen = HashSet::new();
+            for _ in 0..128 {
+                let c = sample_camera(Mount::Sideline, end, &mut rng);
+                let [x, y, _] = c.position_m;
+                assert_eq!(c.opposite_end(), end > COURT_LENGTH_M / 2.);
+                assert!((x - COURT_LENGTH_M as f32 / 2.).abs() <= 2.5);
+                assert!(!(0.0..=COURT_WIDTH_M as f32).contains(&y));
+                seen.insert((x > COURT_LENGTH_M as f32 / 2., y > 0.));
+            }
+            assert_eq!(seen.len(), 4);
+        }
+    }
 
     #[test]
     fn procedural_control_has_no_ad_launches() {
@@ -976,12 +1036,12 @@ mod tests {
     }
 
     #[test]
-    fn both_camera_families_cover_wide_and_zoomed_tripods() {
+    fn all_camera_families_cover_wide_and_zoomed_tripods() {
         let mut rng = ChaCha8Rng::seed_from_u64(731);
-        for oblique in [false, true] {
+        for mount in [Mount::Baseline, Mount::Oblique, Mount::Sideline] {
             let mut seen = [false; 2];
             for _ in 0..1000 {
-                let cam = sample_camera(oblique, &mut rng);
+                let cam = sample_camera(mount, 5., &mut rng);
                 assert!((1.2..=4.8).contains(&cam.position_m[2]));
                 let f = cam.focal_px[0];
                 assert!((850.0..=2000.0).contains(&f));

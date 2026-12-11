@@ -35,7 +35,7 @@ pub(crate) const SPIN_SCALE: [f32; 2] = [150., 150.];
 pub struct TrainArgs {
     dataset: PathBuf,
     output: PathBuf,
-    #[arg(long, default_value_t = 32)]
+    #[arg(long, default_value_t = 48)]
     epochs: usize,
     #[arg(long, default_value_t = 3)]
     warmup_epochs: usize,
@@ -573,8 +573,8 @@ pub(crate) fn train(args: TrainArgs, device: &Device) -> Result<()> {
     // Refuse to start a training run without the real-physics dataset contract.
     let schema: serde_json::Value = read_json(&args.dataset.join("report.json"))?;
     ensure!(
-        matches!(schema["format_version"].as_u64(), Some(3 | 4)),
-        "Stage 2 requires the capped real-physics dataset v3 or v4"
+        matches!(schema["format_version"].as_u64(), Some(3..=5)),
+        "Stage 2 requires the capped real-physics dataset v3 through v5"
     );
     fs::create_dir(&args.output).context("use a new Stage 2 checkpoint directory")?;
     let mut train = read_split(&args.dataset, "train", args.limit)?;
