@@ -77,6 +77,10 @@ The three March 9 single-view fits had incoming path RMSEs of 0.31, 0.46, and 0.
 
 ## Fresh two-arc neural front end
 
+A shot begins at racket contact. Its two arcs are the flight to the first ground bounce and the rebound toward the next racket contact. The model allows **zero or one ground bounce per shot**. A volley or a truncated track can end the incoming arc early. A second bounce would require a third arc and is outside this model. For manually prepared inputs, stop before that second bounce. For automatic windows that span it, treat the reconstruction as unreliable even if the next hit is detected.
+
+The [rally tagger](../../benchmarks/trajectory/rally-tagger/README.md) estimates contact time from the first retained observation of the new shot. Its learned offset can place contact between that observation and the previous retained one. A direction reversal across a gap can support a hit, but the gap alone cannot establish its timing. Keep both contact zones in frame whenever possible.
+
 The coupled model uses width 160 and four transformer layers. Each token carries both backward and forward ray velocity with its own timestamp interval. Timestamps are centered on the observed clip midpoint. The depth, detection-confidence and bounce-phase heads see one chronological track during training and inference. Joint training fits two six-control splines with a shared control at the bounce. The weighted QR fit has a court-height residual on Z and separate jerk rows for the arcs. Single-arc clips use the incoming six controls. The curve terms supervise position, displacement, average speed, landing, and impact tangents, with the shared aerodynamic equations used for the acceleration residual. The rebound term uses gravity and drag. Detection-confidence weights in the fit are detached.
 
 ~~~sh

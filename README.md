@@ -81,6 +81,10 @@ The clip is blank. Its synthetic annotations exercise the pipeline and produce a
 
 ## Use your own footage
 
+For [automatic rally tagging](benchmarks/trajectory/rally-tagger/README.md), keep the camera fixed and frame both players through the full swing. Leave space behind the near baseline, beyond both sidelines and above the server’s racket. Check a wide return and an overhead serve before recording. A sharp change in ball direction can help the tagger estimate a contact between frames. Long occlusions and off-camera swings can still cause a missed hit or an uncertain time.
+
+The [two-arc reconstruction](rust/shot-model/README.md#fresh-two-arc-neural-front-end) assumes **at most one bounce between consecutive racket contacts**. A volley can have none. If the ball bounces twice in casual play, the next hit can still be detected, but the model cannot reconstruct both rebounds.
+
 Run `probe` on a local clip before annotating it. Use zero-based frame indexes in presentation order and pixel coordinates in the encoded image, before any display rotation or resizing. `probe` returns one timestamp in seconds per frame, relative to the first frame. Keep the same clip and frame order when exporting model observations.
 
 Copy [the example sidecar](examples/synthetic-observations.json) as a starting point. The only required top-level field is `shots`. For an initial dataset, annotate a few shot windows per clip and fill in labels you can judge from the video. Use `source` to keep the original URL or recording ID and permission notes with each imported clip. Local footage and generated reports are ignored under `data/` and `outputs/`.

@@ -101,6 +101,42 @@ python3 "$tools/pilot.py" "$CALTENNIS" "$PILOT" "$run/full" --reviewed "$tools/r
 python3 "$tools/score.py" "$run/full/marks.jsonl" "$run/real-pred"
 ~~~
 
+### Full-clip evaluation
+
+Both models were trained and selected on synthetic data before the full review was complete. They received the same measured tracks and camera parameters. The exported inference inputs matched the earlier inputs byte for byte, as did the rerun v2 event and shot files. No manual hits, play states or bounce marks entered inference.
+
+Every marked racket contact counts toward recall, including contacts after multiple bounces and those with poor visibility. Matching is one-to-one over the whole clip. An unmarked contact has no reference time, so a call there can count against precision. Mar 4 includes an off-camera serve, and many near-side swings on Mar 9 leave the frame. All exported hit times were used as marked. The scores measure agreement with the marks on these three clips.
+
+| Model | Tolerance | Matches / 63 | Calls | Precision | Recall | Median matched error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v2 | ±50 ms | 33 | 95 | 34.7% | 52.4% | 6.9 ms |
+| v3 | ±50 ms | 36 | 98 | 36.7% | 57.1% | 12.4 ms |
+| v2 | ±100 ms | 40 | 95 | 42.1% | 63.5% | 10.8 ms |
+| v3 | ±100 ms | 44 | 98 | 44.9% | 69.8% | 18.6 ms |
+
+| Clip at ±100 ms | Marked hits | v2 matches / calls | v3 matches / calls | Unmatched calls in downtime, v2 → v3 |
+| --- | ---: | ---: | ---: | ---: |
+| Mar 4 | 10 | 6 / 28 | 7 / 28 | 11 → 13 |
+| Oct 2 | 27 | 22 / 31 | 22 / 34 | 0 → 0 |
+| Mar 9 | 26 | 12 / 36 | 15 / 36 | 7 → 7 |
+
+Both models found 39 of the same hits at ±100 ms. V3 gained five and lost one. On Oct 2, players obscured some bounces. Four pairs of consecutive hits within live play had two marked bounces between them. Both models found the following hit in two of those four cases. The [two-arc model](../../../rust/shot-model/README.md#fresh-two-arc-neural-front-end) still allows at most one bounce between hits. Missing bounce marks do not establish that a shot was a volley.
+
+### Live play and downtime
+
+The boundaries are approximate. With full state labels and `shots.jsonl`, the scorer reports `shot_window_agreement`. It treats the union of predicted windows from each estimated hit through its last retained detection as live play. The rest is downtime. A contiguous labeled interval passes if the prediction agrees for **more than half its duration**. The time percentage pools seconds within each state. The two measures give short pauses different weight.
+
+| Labeled state | Duration | v2 intervals passed | v3 intervals passed | v2 time agreement | v3 time agreement |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Live | 123.91 s | 10/10 | 10/10 | 85.2% | 83.4% |
+| Downtime | 56.08 s | 4/9 | 3/9 | 44.0% | 45.0% |
+
+The difference of one downtime interval comes from a 0.27 s pause on Mar 9 (44.06–44.33 s). These figures measure shot coverage. A window can span a long detection gap, and play already underway at the start of a clip can lack an opening hit. A shot that starts during play can therefore cover part of a pause even when there are no new calls in the pause. The hit metrics above are independent of the interval-majority rule.
+
+V2 made 18 unmatched calls during downtime (19.3/min) and v3 made 20 (21.4/min). Even counting only calls at least one second from both ends of a pause leaves 15 for v2 and 16 for v3. Ten of those 16 v3 calls occurred in the long Mar 4 pause (9.08–38.56 s) and six in the Mar 9 pause (23.62–34.33 s). Loose boundaries explain only a small part of the problem.
+
+The fixed physics checkpoint returned 21 two-arc fits, 58 single-arc fits and 16 unresolved calls for v2, versus 22, 64 and 12 for v3. Those counts include unmatched calls. The annotations do not establish landing or spin accuracy.
+
 ## First run (schema 1)
 
 This historical run used 6,144 training rallies, 384 validation rallies and 512 test rallies with seeds 731, 732 and 733. Epoch 8 had the lowest synthetic validation loss (0.48177). The scorer matches events one-to-one within a fixed tolerance, maximizing match count then minimizing total absolute timing error. The median below is conditional on matching. Removing all labels before inference reproduced the synthetic event and shot files byte for byte.
