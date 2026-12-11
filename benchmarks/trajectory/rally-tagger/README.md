@@ -38,6 +38,30 @@ python3 -m unittest discover -s "$tools"
 
 For a measured clip, supply a JSONL row with a unique string `id`, the same calibrated pinhole `camera` as a ShotInput, and ordered `samples` containing `time_s` and undistorted `pixel` pairs. Use seconds since the start of the clip. The output file `events.jsonl` gives clip-relative racket times. Each row of `shots.jsonl` has the matching shot ID and unmarked physics input with times relative to that hit.
 
+## Annotate the three full clips
+
+Double-click [Rally Review.command](Rally%20Review.command) on macOS. You can also start the local server from the checkout root.
+
+~~~sh
+python3 benchmarks/trajectory/rally-tagger/annotate.py --open
+~~~
+
+It uses Python 3, FFmpeg and FFprobe. It finds `outputs/caltennis-pilot` in the current or main checkout, or accepts `--pilot PATH`. The first launch builds seekable 1920×1088 playback copies and checks every presentation timestamp. Keep the server running while labeling. No predictions or old annotations are shown.
+
+1. Set frame 0 to **L** for live play or **D** for downtime. A state extends up to the next change. If a point is already in progress, start live and only mark contacts you see.
+2. Use **Space** to play or pause, **← / →** to step, **Shift + ← / →** to jump a second and **[ / ]** to jump between annotations. Click the video to zoom and drag to pan. You can also type a zero-based frame number.
+3. Mark each racket contact with **1** for near, **2** for far or **H** for unknown. A hit starts live play automatically if necessary. Set **D** on the first frame after play ends. For consistent timing, mark the best estimate of contact even when the ball is occluded. Flag approximate frames in the details panel. They still count as hits.
+4. **B**, **N** and **M** add optional bounces, net contacts and notes. They do not change play state. Select a mark and step to another frame to move it. The automatic play start follows its hit. Explicit state changes stay where you placed them.
+5. **Finish clip** confirms every hit and state change through the last frame. After confirming all three clips, choose **Export → Export labels**. Editing after export requires another export to update the scoring snapshot.
+
+Drafts autosave to `outputs/rally-tagger/annotations/session.json`. Use **Export → Download draft** for an extra copy. To restore one, stop the server, back up the current session file and put the downloaded JSON in its place before restarting. Final `reviewed.json` and `marks.jsonl` go beside the draft, separate from the older interval review in this repository.
+
+~~~sh
+python3 benchmarks/trajectory/rally-tagger/score.py outputs/rally-tagger/annotations/marks.jsonl outputs/rally-tagger/v2/real-pred
+~~~
+
+Full-clip scores include every call once. The additional `downtime_100ms` statistic counts unmatched calls inside downtime after matching against the entire clip, so a correctly matched hit near a state boundary incurs no extra penalty.
+
 ## CalTennis check
 
 Set CALTENNIS to the snapshot root and PILOT to the directory containing the three cached pilot tracks and their provenance. The [inventory](caltennis-split.jsonl) groups recordings by date, marks duplicate files, and reserves 89 unique videos across 93 files. The [pilot marks](../pilot-flights.json) cover selected flights. The [reviewed intervals](reviewed.json) list all visually identified hits over shorter spans of those same tracks. Frame indices are zero-based and both interval endpoints are inclusive. To score a new review, supply a copy of that file containing only the reviewed clips, each with a continuous frame range and all racket contacts in it. An empty hit list is valid for a quiet interval. Optional `quiet_frames` pairs add disjoint, fully reviewed stretches without contacts. They contribute calls to combined precision and have a separate calls-per-minute denominator. Gaps between reviewed ranges are unscored.

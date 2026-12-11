@@ -114,6 +114,7 @@ function save() {
   return saving;
 }
 $('#saved').onclick = save;
+window.addEventListener('pagehide', () => { if (id) remember(); });
 window.addEventListener('beforeunload', e => {
   if (dirty || saving) { e.preventDefault(); e.returnValue = ''; }
 });
@@ -191,7 +192,10 @@ $('#back').onclick = () => seek(frame-1);
 $('#next').onclick = () => seek(frame+1);
 $('#speed').onchange = e => { video.playbackRate = Number(e.target.value); e.target.blur(); };
 $('#frame').onfocus = e => { pause(); e.target.select(); };
-$('#frame').onchange = e => seek(/^\d+$/.test(e.target.value) ? +e.target.value : frame);
+$('#frame').onchange = e => {
+  seek(/^\d+$/.test(e.target.value) ? +e.target.value : frame);
+  e.target.value = frame;
+};
 $('#frame').onblur = e => e.target.value = frame;
 $('#frame').onkeydown = e => {
   if (e.key === 'Enter') e.target.blur();
@@ -361,7 +365,9 @@ function render(scroll = false) {
   $('#redo').disabled = done || !redo.length;
   $('#editor').hidden = !selected || done;
   if (selected && !done) {
-    $('#editTitle').textContent = names[selected.kind]+' · #'+selected.frame;
+    $('#editTitle').textContent = names[selected.kind]+' · #'+selected.frame+(selected.automatic ? ' · Auto' : '');
+    $('#remove').disabled = !!selected.automatic;
+    $('#remove').title = selected.automatic ? 'This start follows the hit. Edit the hit to change it.' : 'Delete mark';
     $('#hitFields').hidden = selected.kind !== 'hit';
     $('#details').hidden = isPhase(selected.kind);
     $('#side').value = selected.side || '';
@@ -383,7 +389,20 @@ function record() {
   redo = [];
 }
 function commit() {
-  marks().sort((a,b) => a.frame-b.frame || Number(isPhase(b.kind))-Number(isPhase(a.kind)));
+  // Rebuild inferred starts after moving or deleting a hit. Explicit state
+  // changes, including a point that started before the first visible hit, win.
+  const ordered = marks().filter(m => !m.automatic).sort((a,b) =>
+    a.frame-b.frame || Number(isPhase(b.kind))-Number(isPhase(a.kind)));
+  draft().marks = [];
+  let current;
+  for (const m of ordered) {
+    if (isPhase(m.kind)) current = m.kind;
+    if (m.kind === 'hit' && current !== 'live') {
+      marks().push({kind:'live',frame:m.frame,automatic:true});
+      current = 'live';
+    }
+    marks().push(m);
+  }
   render(true);
   save();
 }
@@ -401,17 +420,16 @@ function add(kind,side='') {
   pause();
   filter = 'all';
   const existing = marks().find(m => m.frame === frame && (m.kind === kind || isPhase(m.kind) && isPhase(kind)));
-  if (existing?.kind === kind && (!side || existing.side === side)) return select(existing);
+  if (existing?.kind === kind && !existing.automatic && (!side || existing.side === side)) return select(existing);
   if (kind === 'dead' && hits().some(m => m.frame === frame)) return toast('Move the hit or start downtime one frame later.');
   record();
-  if (kind === 'hit' && phase(frame) !== 'live') {
-    const change = boundaries().find(m => m.frame === frame);
-    if (change) change.kind = 'live';
-    else marks().push({kind:'live',frame});
+  if (kind === 'hit') {
+    draft().marks = marks().filter(m => m.frame !== frame || m.kind !== 'dead');
   }
   if (existing) {
     selected = existing;
     selected.kind = kind;
+    delete selected.automatic;
   } else {
     selected = {kind,frame};
     marks().push(selected);
@@ -434,7 +452,11 @@ $('#move').onclick = () => {
   const phaseMark = isPhase(selected.kind);
   if (marks().some(m => m.frame === frame && (m.kind === selected.kind || phaseMark && isPhase(m.kind))))
     return toast('That frame already has a mark of this kind.');
+  if ((selected.kind === 'dead' && hits().some(m => m.frame === frame)) ||
+      (selected.kind === 'hit' && boundaries().some(m => m.frame === frame && m.kind === 'dead')))
+    return toast('A hit and the start of downtime must be on different frames.');
   record();
+  delete selected.automatic;
   selected.frame = frame;
   commit();
 };
@@ -452,7 +474,7 @@ for (const key of ['side','stroke','uncertain','note']) {
     $('#redo').disabled = true;
     save();
   };
-  if (field.tagName === 'SELECT') field.onchange = () => field.blur();
+  if (key !== 'note') field.onchange = () => field.blur();
 }
 $('#finish').onclick = () => {
   pause();
@@ -481,7 +503,10 @@ document.addEventListener('keydown', e => {
     if (key === 'z') { e.preventDefault(); (e.shiftKey ? $('#redo') : $('#undo')).click(); }
     return;
   }
-  if (e.repeat && !['arrowleft','arrowright'].includes(key)) return;
+  if (e.repeat && !['arrowleft','arrowright'].includes(key)) {
+    if (key === ' ') e.preventDefault();
+    return;
+  }
   const actions = {
     ' ': play, arrowleft:()=>seek(e.shiftKey ? frameAt(times[frame]-1) : frame-1),
     arrowright:()=>seek(e.shiftKey ? frameAt(times[frame]+1) : frame+1),

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from threading import Lock
 from urllib.parse import urlsplit
+from urllib.request import urlopen
 import webbrowser
 
 from pilot import reviewed_labels
@@ -271,6 +272,17 @@ def main():
     clips, videos = prepare(args.pilot or pilot_directory(), args.output)
     if args.prepare_only:
         return
+    if args.open and args.port:
+        url = f"http://127.0.0.1:{args.port}/"
+        try:
+            with urlopen(url + "api/session", timeout=1) as response:
+                running = json.load(response)
+        except (OSError, ValueError):
+            pass
+        else:
+            if running.get("clips") == clips:
+                webbrowser.open(url)
+                return
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.videos = videos
         server.session = Session(args.output, clips)
