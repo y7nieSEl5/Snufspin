@@ -78,6 +78,8 @@ On synthetic test, two-arc acceptance rose from 5,200 to 5,346 of 5,620. Landing
 
 The [scaled Stage 2 comparison](scaled.md) uses three additional sessions. March 6 and March 22 are regression checks there because they informed the bounce guards.
 
+The [targeted launch comparison](targeted.md) isolates the camera orientation change using those same checkpoints, then evaluates a fresh 48-epoch procedural model. It adds the February 24 and 25 recordings and reports both ODE coverage and errors on matched views.
+
 ## Reproduce
 
 Run from the repository root with the WASB requirements, a CUDA device, the [pinned WASB checkout and weights](../../../snufspin/wasb.py) under `data/wasb`, and the calibrated Stage 2 checkpoint. Set `DATASET`, `CHECKPOINT` and `BIN` to the dataset root, checkpoint directory and release binary. Use the binary built from `fe4a989` for the baseline. Each preparation and inference run needs a new result path.
