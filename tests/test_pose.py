@@ -34,3 +34,16 @@ class PoseTests(unittest.TestCase):
             path.write_bytes(b"wrong model")
             with self.assertRaisesRegex(ValueError, "checkpoint"):
                 PoseDetector(path, "cpu", 640, 1)
+
+    def test_zoom_restores_source_pixels_and_rejects_artificial_edges(self):
+        from snufspin.pose import Pose, merge_views
+
+        video = SimpleNamespace(width=800, height=600)
+        original = Pose([120, 120, 159, 200], .8, [[140, 160, .8]] * 17)
+        zoom = Pose([20, 21, 60, 100], .9, [[40, 60, .95]] * 17)
+        clipped = Pose([0, 5, 10, 190], .99, [[0, 0, 0]] * 17)
+        merged = merge_views([original], [clipped, zoom], [100, 100, 500, 300], video)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0].box, [120, 121, 160, 200])
+        self.assertEqual(merged[0].keypoints[9], [140, 160, .95])
+        self.assertEqual(merge_views([], [clipped], [0, 0, 400, 300], video), [clipped])

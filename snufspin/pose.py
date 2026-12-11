@@ -8,6 +8,7 @@ import sys
 
 import numpy as np
 
+from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE
 from .tracking import file_sha256
 from .video import Video, decode_bgr_frames
 
@@ -58,7 +59,10 @@ class PoseDetector:
         self.source = dict(engine="yolo11m-pose", weights_sha256=WEIGHTS_SHA256,
                            ultralytics=ultralytics.__version__, batch_size=batch_size, **self.options)
 
-    def frames(self, video: Video):
+    def frames(self, video: Video, camera=None):
+        crop = distant_crop(video, camera)
+        self.source["distant_crop_xyxy_px"] = crop
+
         def predict(batch):
             with redirect_stdout(sys.stderr):
                 return self.model.predict(batch, **self.options)
@@ -66,4 +70,59 @@ class PoseDetector:
         with closing(decode_bgr_frames(video)) as frames:
             images = (np.frombuffer(frame, np.uint8).reshape(video.height, video.width, 3)
                       for frame in frames)
-            yield from _predict_batches(images, predict, self.batch_size)
+            while batch := list(islice(images, self.batch_size)):
+                whole = list(_predict_batches(batch, predict, self.batch_size))
+                if crop is None:
+                    yield from whole
+                    continue
+                x, y, right, bottom = crop
+                tiles = [im[y:bottom, x:right] for im in batch]
+                zoom = _predict_batches(tiles, predict, self.batch_size)
+                for original, tile in zip(whole, zoom, strict=True):
+                    yield merge_views(original, tile, crop, video)
+
+
+def distant_crop(video, camera):
+    """Magnify small players behind the service line on the distant end."""
+    if camera is None:
+        return None
+    xs = [LENGTH / 2 + SERVICE_DISTANCE, LENGTH + 5]
+    if camera.center[0] > LENGTH / 2:
+        xs = [LENGTH - x for x in xs]
+    corners = [[x, y, z] for x in xs for y in (-1.5, DOUBLES_WIDTH + 1.5) for z in (0, 2.5)]
+    if min(camera.depth(corners)) <= 0:
+        return None
+    pixels = camera.project(corners)
+    pad = .055 * video.width
+    x, y = np.floor(pixels.min(axis=0) - pad).astype(int)
+    r, b = np.ceil(pixels.max(axis=0) + pad).astype(int)
+    x, y, r, b = max(0, x), max(0, y), min(video.width, r), min(video.height, b)
+    if min(r - x, b - y) < 32 or max(r - x, b - y) > .85 * max(video.width, video.height):
+        return None
+    return list(map(int, (x, y, r, b)))
+
+
+def _duplicate(a, b):
+    left, top, right, bottom = np.maximum(a[:2], b[:2]).tolist() + np.minimum(a[2:], b[2:]).tolist()
+    intersection = max(0, right - left) * max(0, bottom - top)
+    areas = [(r - l) * (d - u) for l, u, r, d in (a, b)]
+    return intersection > .45 * (sum(areas) - intersection) or intersection > .8 * min(areas)
+
+
+def merge_views(original, tile, crop, video):
+    x, y, right, bottom = crop
+    merged = original.copy()
+    for p in tile:
+        l, t, r, b = p.box
+        # A cut introduced by our crop is not evidence of off-screen play.
+        if ((x > 0 and l < 3) or (y > 0 and t < 3)
+                or (right < video.width and r > right - x - 3)
+                or (bottom < video.height and b > bottom - y - 3)):
+            continue
+        merged.append(Pose([l + x, t + y, r + x, b + y], p.confidence,
+                           [[u + x, v + y, score] for u, v, score in p.keypoints]))
+    kept = []
+    for pose in sorted(merged, key=lambda p: -p.confidence):
+        if not any(_duplicate(pose.box, other.box) for other in kept):
+            kept.append(pose)
+    return kept
