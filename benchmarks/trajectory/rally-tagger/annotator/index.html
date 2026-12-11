@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Rally review · Snufspin</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true">
+    <circle cx="16" cy="16" r="15" fill="currentColor"/>
+    <path d="M2 22Q19 24 21 2M11 30Q13 9 30 10" fill="none" stroke="#101214" stroke-width="2.2"/>
+  </svg>Rally review</div>
+  <nav id="clips" aria-label="Pilot clips"></nav>
+  <div class="actions"><button id="saved" class="subtle" title="Save status" disabled>Loading…</button>
+    <button id="keys" class="plain" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" data-icon="keys"></button>
+    <button id="exportBtn" class="primary"><span data-icon="export"></span>Export</button>
+  </div>
+</header>
+<main>
+  <section class="workspace" aria-label="Video and timeline">
+    <div id="stage">
+      <div id="picture"><video muted playsinline preload="auto" disablepictureinpicture></video></div>
+      <div id="badge"><i></i><span>Unmarked</span></div>
+      <button id="resetZoom" hidden>Reset zoom</button>
+      <div id="loading">Opening clip…</div>
+    </div>
+    <div class="player">
+      <div class="transport">
+        <div class="position"><span id="time">00:00.000</span>
+          <label>Frame <input id="frame" aria-label="Go to frame" inputmode="numeric" size="4" value="0"></label>
+        </div>
+        <div class="controls">
+          <button id="prevMark" title="Previous mark ([)" aria-label="Previous mark" data-icon="prev"></button>
+          <button id="back" title="Previous frame (←)" aria-label="Previous frame" data-icon="back"></button>
+          <button id="play" title="Play or pause (Space)" aria-label="Play" data-icon="play"></button>
+          <button id="next" title="Next frame (→)" aria-label="Next frame" data-icon="next"></button>
+          <button id="nextMark" title="Next mark (])" aria-label="Next mark" data-icon="skip"></button>
+        </div>
+        <div class="view">
+          <select id="speed" aria-label="Playback speed">
+            <option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option>
+            <option value=".75">0.75×</option><option value="1" selected>1×</option>
+            <option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+          <button id="zoom" title="Zoom (Z)" aria-label="Zoom" data-icon="zoom"></button>
+          <button id="expand" title="Expand workspace" aria-label="Toggle fullscreen" data-icon="expand"></button>
+        </div>
+      </div>
+      <div id="timeline" tabindex="0" role="slider" aria-label="Clip timeline" aria-valuemin="0">
+        <div id="scale"></div><div id="bands"></div><div id="pins"></div><div id="needle"></div><span id="hover" hidden></span>
+      </div>
+    </div>
+    <div class="tools">
+      <button data-kind="live"><i></i>Live play <kbd>L</kbd></button>
+      <button data-kind="dead"><i></i>Downtime <kbd>D</kbd></button>
+      <b></b>
+      <button data-kind="hit"><i></i>Hit <kbd>H</kbd></button>
+      <button data-kind="bounce"><i></i>Bounce <kbd>B</kbd></button>
+      <button data-kind="net"><i></i>Net <kbd>N</kbd></button>
+      <button data-kind="note" title="Add a note at this frame (M)" aria-label="Add note"><span data-icon="note"></span><kbd>M</kbd></button>
+    </div>
+  </section>
+  <aside>
+    <div class="rail-head"><h1>Annotations</h1><span id="count">0</span>
+      <button id="undo" title="Undo (⌘Z)" aria-label="Undo" data-icon="undo"></button>
+      <button id="redo" title="Redo (⇧⌘Z)" aria-label="Redo" data-icon="redo"></button>
+    </div>
+    <div class="filters"><button class="chosen" data-filter="all">All</button><button data-filter="hit">Hits</button><button data-filter="phase">Play states</button></div>
+    <div id="log"></div>
+    <div id="editor" hidden>
+      <div class="edit-top"><strong id="editTitle"></strong><button id="remove" title="Delete mark" aria-label="Delete mark" data-icon="trash"></button>
+        <button id="closeEdit" title="Close details" aria-label="Close details" data-icon="close"></button>
+      </div>
+      <div id="hitFields"><select id="side" aria-label="Hitter side"><option value="">Side unknown</option><option>Near</option><option>Far</option></select>
+        <select id="stroke" aria-label="Shot type"><option value="">Shot type</option><option>Serve</option><option>Forehand</option><option>Backhand</option><option>Volley</option><option>Overhead</option><option>Other</option></select>
+      </div>
+      <div id="details"><input id="note" maxlength="1000" placeholder="Optional note" aria-label="Annotation note">
+        <label><input type="checkbox" id="uncertain"> Approximate frame</label>
+      </div>
+      <button id="move">Move here</button>
+    </div>
+    <footer><div class="stats"><span id="hits">0 hits</span><span id="downtime">0.0 s downtime</span></div>
+      <button id="finish">Finish clip <span data-icon="check"></span></button>
+    </footer>
+  </aside>
+</main>
+<div id="message" role="status" hidden></div>
+<dialog id="dialog">
+  <div class="dialogTitle"><h2></h2><button aria-label="Close" data-icon="close" id="dismiss"></button></div>
+  <div id="body"></div>
+  <div class="dialogActions" id="choices"></div>
+</dialog>
+</body>
+</html>
