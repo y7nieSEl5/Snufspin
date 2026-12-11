@@ -68,6 +68,8 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Decode long calibrated tracks into hits and unmarked physics windows.
+    InferRallies(rally_tagger::infer::InferArgs),
     /// Fit a sparse ray tagger to the synthetic training and validation splits.
     TrainRallies(rally_tagger::TrainArgs),
     /// Generate annotated two-arc phone tracks with the shared physics kernel.
@@ -1335,6 +1337,7 @@ fn main() -> Result<()> {
     let args = Arguments::parse();
     let device = Device::cuda(args.gpu);
     match args.operation {
+        Operation::InferRallies(args) => rally_tagger::infer::infer(args, &device),
         Operation::TrainRallies(args) => rally_tagger::train(args, &device),
         Operation::GenerateRallies(args) => real_physics_data::rally::generate(args),
         Operation::GenerateRealPhysics(args) => real_physics_data::generate(args),

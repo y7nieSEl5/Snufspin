@@ -20,6 +20,9 @@ use std::{
     time::Instant,
 };
 
+mod decode;
+pub mod infer;
+
 use crate::{
     adamw,
     data::Detection,
