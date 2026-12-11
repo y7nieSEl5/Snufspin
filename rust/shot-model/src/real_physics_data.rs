@@ -97,19 +97,29 @@ impl Arc {
     }
 
     fn trajectory(&self) -> Trajectory {
-        Trajectory {
-            times_s: self.points.iter().map(|p| p.time_s as f32).collect(),
-            positions_m: self
-                .points
-                .iter()
-                .map(|p| p.state.position_m.map(|x| x as f32))
-                .collect(),
-            velocity_m_s: self
-                .points
-                .iter()
-                .map(|p| p.state.velocity_m_s.map(|x| x as f32))
-                .collect(),
+        // A video exposure and a sub-frame contact can round to the same
+        // f32 time. Preserve both boundary states and only distinct interior
+        // times. The observation clock and the original f64 path stay intact.
+        let start = self.points[0].time_s as f32;
+        let end = self.end().time_s as f32;
+        let n = self.points.len();
+        let mut path = Trajectory {
+            times_s: Vec::with_capacity(n),
+            positions_m: Vec::with_capacity(n),
+            velocity_m_s: Vec::with_capacity(n),
+        };
+        for (i, point) in self.points.iter().enumerate() {
+            let t = point.time_s as f32;
+            if i > 0 && i + 1 < n && (t <= start || t >= end) {
+                continue;
+            }
+            path.times_s.push(t);
+            path.positions_m
+                .push(point.state.position_m.map(|v| v as f32));
+            path.velocity_m_s
+                .push(point.state.velocity_m_s.map(|v| v as f32));
         }
+        path
     }
 
     fn intersects_net(&self) -> bool {
@@ -946,6 +956,34 @@ pub fn generate(mut args: GenerateArgs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounded_exposures_do_not_create_zero_length_interpolation_intervals() {
+        let point = |time_s, z| Point {
+            time_s,
+            state: FlightState {
+                position_m: [1., 2., z],
+                velocity_m_s: [0.; 3],
+                spin_rad_s: [0.; 3],
+            },
+        };
+        let arc = Arc {
+            points: vec![
+                point(0.5, 0.033),
+                point(0.500000001, 0.034),
+                point(0.7, 1.),
+                point(0.93139404, 0.034),
+                point(0.931394064538395, 0.033),
+            ],
+            ends_at_contact: true,
+        };
+        let path = arc.trajectory();
+        assert_eq!(path.times_s, [0.5, 0.7, 0.93139404]);
+        for t in [0.5, 0.93139404] {
+            assert!((path.sample(t).0[2] - 0.033).abs() < 1e-6);
+        }
+        assert_eq!(arc.exposures().len(), 3);
+    }
 
     #[test]
     fn every_procedural_profile_clears_the_net_and_reaches_both_outcomes() {

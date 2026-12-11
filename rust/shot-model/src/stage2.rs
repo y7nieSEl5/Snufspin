@@ -125,6 +125,13 @@ fn clip(obs: Observation, reference: Reference) -> Result<Clip> {
         obs.id == reference.id,
         "mismatching observation and reference IDs"
     );
+    for path in [&reference.incoming, &reference.outgoing] {
+        ensure!(
+            path.times_s.windows(2).all(|w| w[0] < w[1]),
+            "non-increasing trajectory timestamps on {}",
+            obs.id
+        );
+    }
     ensure!(
         obs.input.detections.len() == reference.incoming_clean.len()
             && obs.input.outgoing_detections.len() == reference.outgoing_clean.len(),
