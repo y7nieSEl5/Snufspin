@@ -8,10 +8,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .alignment import lock_clock
-from .geometry import background_features, calibration, camera_shift, check_frames, triangulate
+from .alignment import lock_clock, retime, source_clock
+from .geometry import (background_features, calibration, camera_shift, check_frames,
+                       sideline_calibration, triangulate)
 from .reference import airborne, matched, segments
-from .sessions import SESSIONS, SURVEY
+from .sessions import ALL_SESSIONS, SIDELINE, SURVEY
 from ..two_arc.ode_benchmark import measured
 
 
@@ -20,7 +21,7 @@ def dumps(value):
 
 
 def setup(day, survey, tracks):
-    split, rough, starts = SESSIONS[day]
+    split, rough, starts = ALL_SESSIONS[day]
     cameras, marks, shifts, residuals, corners = [], [], {}, [], []
     checks = {}
     for side in "WE":
@@ -30,12 +31,17 @@ def setup(day, survey, tracks):
                   for t in starts}
         if any(image is None for image in images.values()):
             raise ValueError(f"incomplete survey for {name}")
-        first = background_features(images[SURVEY[day][0]])
+        anchor = starts[len(starts) // 2] if day in SIDELINE else SURVEY[day][0]
+        first = background_features(images[anchor])
         shifts[name] = {t: camera_shift(first, background_features(image)) for t, image in images.items()}
         if max(shifts[name].values()) > 7:
             raise ValueError(f"mount moved in {name}")
-        camera, error, crossing, corner = calibration([images[t] for t in SURVEY[day]], raw, name)
-        checks[name] = check_frames(images, raw, camera)
+        if day in SIDELINE:
+            camera, error, crossing, checks[name] = sideline_calibration(images, raw, name)
+            corner = max(c["fitted_px"] for c in checks[name].values())
+        else:
+            camera, error, crossing, corner = calibration([images[t] for t in SURVEY[day]], raw, name)
+            checks[name] = check_frames(images, raw, camera)
         corners.append(corner)
         cameras.append(camera)
         residuals.append(error)
@@ -44,7 +50,17 @@ def setup(day, survey, tracks):
     if not (abs(xyz[0, 2]) < 0.03 and angle[0] >= 27 and error[0] < 5):
         raise ValueError(f"failed static check for {day}")
     windows = {t: [np.load(tracks / f"{day}{s}-{t}-90.npy") for s in "WE"] for t in starts}
+    timing = {}
+    if day in SIDELINE:
+        for j, side in enumerate("WE"):
+            with np.load(survey / f"{day}{side}-clock.npz") as data:
+                times, info = source_clock(data["timestamps_s"], int(data["frames"]), float(data["fps"]))
+            timing[side] = info
+            for pair in windows.values():
+                pair[j] = retime(pair[j], times, info["encoded_fps"])
     clock = lock_clock(cameras, windows, rough)
+    if timing:
+        clock["source_mapping"] = timing
     if clock["heldout_median_ms"] >= 3 or max(clock["leave_window_out_shift_ms"].values()) >= 3:
         raise ValueError(f"insufficient clock repeatability for {day}")
     for west, east in windows.values():
@@ -61,7 +77,8 @@ def export_shot(day, start, tracks, cameras, params, pre, post):
     origin = pre[0, 0] - 0.009
     points = np.vstack((pre, post))
     end = points[-1, 0] + 0.009
-    key = f"{'feb' if day == '27' else 'mar'}{day}-{round(1000 * origin)}"
+    month = {"23": "jan", "26": "feb", "27": "feb"}.get(day, "mar")
+    key = f"{month}{day}-{round(1000 * origin)}"
     timeline = [dict(frame=i, time_s=t - origin) for i, t in enumerate(points[:, 0])]
     inputs, views = [], []
     for index, (track, camera) in enumerate(zip(tracks, cameras)):
@@ -126,19 +143,42 @@ def write_cohort(path, splits):
                                  len(ref["time_s"]) - ref["incoming"]])
 
 
+def truncated_pair(inputs, ref):
+    """Replay a measured bounce as two one-view forecasts ending 100 ms early."""
+    cutoff = ref["bounce_s"] - 0.100
+    count = int(np.searchsorted(ref["time_s"], cutoff, side="right"))
+    if count < 4:
+        return None
+    target = dict(ref, incoming=count, forecast_contact_m=ref["contact_m"])
+    del target["bounce_s"], target["contact_m"]
+    for key in ("time_s", "xyz_m", "ray_angle_deg", "reprojection_px"):
+        target[key] = ref[key][:count]
+    clips = []
+    for row in inputs:
+        track = row["input"]
+        detections = [p for p in track["detections"] if p["time_s"] <= cutoff]
+        if len(detections) < 4:
+            return None
+        observed = dict(track, detections=detections, duration_s=detections[-1]["time_s"],
+                        score_frames=track["score_frames"][:count])
+        clips.append(dict(id=row["id"], input=observed))
+    return clips, target
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("survey", type=Path)
     parser.add_argument("tracks", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--holdout", action="store_true")
     args = parser.parse_args()
     cv2.setNumThreads(1)
     args.output.mkdir()
     audits = {}
     splits = {}
-    for split in ("validation", "test"):
+    for split in (("holdout",) if args.holdout else ("validation", "test")):
         shots = []
-        for day, (partition, _, _) in SESSIONS.items():
+        for day, (partition, _, _) in ALL_SESSIONS.items():
             if partition != split:
                 continue
             entries, audit = prepare_session(day, args.survey, args.tracks)
@@ -156,6 +196,13 @@ def main():
             "".join(dumps(row) + "\n" for inputs, _, _ in shots for row in inputs))
         (args.output / f"{split}-joint.json").write_text(
             dumps([joint for _, _, joint in shots if joint is not None]))
+        if split == "holdout":
+            partial = [pair for inputs, ref, _ in shots if "bounce_s" in ref
+                       if (pair := truncated_pair(inputs, ref)) is not None]
+            (args.output / "truncated-reference.json").write_text(
+                dumps({ref["id"]: ref for _, ref in partial}))
+            (args.output / "truncated-inputs.jsonl").write_text(
+                "".join(dumps(row) + "\n" for inputs, _ in partial for row in inputs))
     (args.output / "audit.json").write_text(dumps(audits))
     write_cohort(args.output / "cohort.csv", splits)
 

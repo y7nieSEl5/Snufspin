@@ -5,10 +5,13 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
-from snufspin.court import LANDMARKS, LINES
+from snufspin.court import LANDMARKS, LENGTH, LINES
 from snufspin.court_paint import _ridge_strength, _sample_segment
 
 SEGMENTS = np.array([[LANDMARKS[key] for key in ends] for ends in LINES.values()])
+HALF_SEGMENTS = SEGMENTS.copy()
+HALF_SEGMENTS[:, :, 0] = np.minimum(HALF_SEGMENTS[:, :, 0], LENGTH / 2)
+HIDDEN_LINES = {"baseline_b", "service_b"}
 
 
 def project(camera, xyz):
@@ -179,28 +182,29 @@ def line_equations(segments):
     return lines / np.linalg.norm(lines[:, :2], axis=1, keepdims=True)
 
 
-def refine(gray, seed, crossing):
+def refine(gray, seed, crossing, *, segments=SEGMENTS, exclude=None):
     def adjusted(params):
         return dict(seed, world_to_camera=Rotation.from_rotvec(params[:3]).as_matrix() @ seed["world_to_camera"],
                     position_m=seed["position_m"] + params[3:6],
                     focal_px=seed["focal_px"] * (1 + params[6]))
 
     def residual(params):
-        lines = line_equations(project(adjusted(params), SEGMENTS))
+        lines = line_equations(project(adjusted(params), segments))
         distance = np.sum(lines[labels, :2] * pixels, axis=1) + lines[labels, 2]
         prior = params / [0.01, 0.01, 0.01, 0.07, 0.07, 0.03, 0.01]
         return np.r_[distance, np.tile(prior, 16)]
 
     params = np.zeros(7)
-    far = "baseline_b" if seed["position_m"][0] < 12 else "baseline_a"
+    if exclude is None:
+        exclude = {"baseline_b" if seed["position_m"][0] < 12 else "baseline_a"}
     for radius in [18, 10, 6, 4]:
         camera = adjusted(params)
         reserved = project(camera, crossing)
         data = []
-        projected = project(camera, SEGMENTS)
+        projected = project(camera, segments)
         for i, name in enumerate(LINES):
             # The net tape can outscore the far baseline in a low corner view.
-            if name == far:
+            if name in exclude:
                 continue
             points = line_pixels(gray, projected[i], radius)
             points = points[np.linalg.norm(points - reserved, axis=1) > 110]
@@ -213,11 +217,11 @@ def refine(gray, seed, crossing):
     return adjusted(params), float(np.median(abs(residual(params)[:len(pixels)])))
 
 
-def observe_crossing(gray, camera, key):
+def observe_crossing(gray, camera, key, *, segments=SEGMENTS, arms=None):
     center = project(camera, np.array(LANDMARKS[key]))
     measured = []
-    for name, segment in zip(LINES, project(camera, SEGMENTS)):
-        if name not in (key.removesuffix("_center"), "center_service"):
+    for name, segment in zip(LINES, project(camera, segments)):
+        if name not in (arms or (key.removesuffix("_center"), "center_service")):
             continue
         points = line_pixels(gray, segment, 8)
         distance = np.linalg.norm(points - center, axis=1)
@@ -226,6 +230,34 @@ def observe_crossing(gray, camera, key):
             return None
         measured.append(fit_line(near))
     return intersection(measured)
+
+
+def sideline_calibration(images, raw, name):
+    """Net-side cameras face a single baseline. Reserve the service T for stereo QA."""
+    gray = np.median(list(images.values()), axis=0).astype(np.uint8)
+    seed = nominal_camera(raw, gray)
+    if seed["world_to_camera"][2, 0] >= 0:
+        raise ValueError("expected a sideline pair facing baseline A")
+    # The opposite half is behind these cameras. Exclude those two lines and
+    # shorten the longitudinal ridges at the net before perspective projection.
+    key = "service_a_center"
+    camera, error = refine(gray, seed, np.array(LANDMARKS[key]), segments=HALF_SEGMENTS,
+                           exclude=HIDDEN_LINES)
+    crossing = observe_crossing(gray, camera, key, segments=HALF_SEGMENTS)
+    if (error > 2 or crossing is None or
+            np.linalg.norm(crossing - project(camera, np.array(LANDMARKS[key]))) > 10):
+        raise ValueError(f"failed service T check for {name}")
+    side = "doubles_high" if camera["position_m"][1] > 5.485 else "doubles_low"
+    corner = f"baseline_a_{side}"
+    xyz = np.array(LANDMARKS[corner])
+    checks = {}
+    for t, frame in images.items():
+        point = observe_crossing(frame, camera, corner, segments=HALF_SEGMENTS, arms=("baseline_a", side))
+        if point is None or np.linalg.norm(point - project(camera, xyz)) > 8:
+            raise ValueError(f"failed doubles corner check for {name} at {t}")
+        checks[t] = dict(nominal_px=np.linalg.norm(point - project(seed, xyz)),
+                         fitted_px=np.linalg.norm(point - project(camera, xyz)))
+    return camera, error, crossing, checks
 
 
 def calibration(images, raw, name):

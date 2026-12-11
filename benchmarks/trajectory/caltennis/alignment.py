@@ -7,6 +7,37 @@ from scipy.stats import theilslopes
 from .geometry import rays
 
 
+def source_clock(timestamps_s, frames, fps):
+    """Map encoded frame indices to the original camera PTS for these sideline pairs."""
+    if (timestamps_s.ndim != 1 or len(timestamps_s) < 2 or timestamps_s[0] != 0
+            or not np.all(np.diff(timestamps_s) > 0) or not 59 < fps < 61):
+        raise ValueError("invalid 60 Hz recording clock")
+    # The container FPS and source PTS grid differ. The encoded count over
+    # the sidecar duration distinguishes the 60 and 60000/1001 grids.
+    hz = min((60., 60000/1001), key=lambda rate: abs(frames / rate - timestamps_s[-1]))
+    if abs(timestamps_s[-1] * hz + 1 - frames) > 2:
+        raise ValueError("frame count inconsistent with source timestamps")
+    # Empirical drop phase from epipolar residuals, shared across recordings
+    # with fewer encoded frames. The sideline clips with duplicates use nearest.
+    phase = -0.6 if frames < len(timestamps_s) else 0.
+    frame_time = np.arange(frames) / hz
+    fractional = np.interp(frame_time, timestamps_s, np.arange(len(timestamps_s)))
+    index = np.rint(fractional + phase).astype(int).clip(0, len(timestamps_s) - 1)
+    return timestamps_s[index], dict(source_hz=hz, phase_frames=phase, encoded_fps=float(fps),
+                                     repeats=int(np.count_nonzero(np.diff(index) == 0)),
+                                     skips=int(np.maximum(np.diff(index) - 1, 0).sum()))
+
+
+def retime(track, times, encoded_fps):
+    frames = np.rint(track[:, 0] * encoded_fps).astype(int)
+    if frames[0] < 0 or frames[-1] >= len(times) or not np.all(np.diff(frames) > 0):
+        raise ValueError("invalid frame indices in WASB track")
+    t = times[frames]
+    # Each repeated image is one exposure. A missing exposure stays a gap.
+    keep = np.r_[True, np.diff(t) > 0]
+    return np.column_stack((t[keep], track[keep, 1:]))
+
+
 def interpolate(track, targets):
     right = np.searchsorted(track[:, 0], targets).clip(1, len(track) - 1)
     a, b = track[right - 1], track[right]

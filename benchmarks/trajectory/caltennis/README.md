@@ -76,6 +76,8 @@ On airborne-only clips, forecasts fell from 118/120 to 109/120. All 120 still ab
 
 On synthetic test, two-arc acceptance rose from 5,200 to 5,346 of 5,620. Landing p90 fell from 0.491 to 0.285 m with 5,508 reports, previously 5,524. On 5,436 shared reports it fell from 0.448 to 0.281 m. Single-arc landing coverage fell from 1,842 to 1,641 of 1,873 with effectively unchanged errors on the shared reports. No single arc was accepted by the ODE. The calibrated spin interval covered 3,431 of 3,542 published two-arc RPMs.
 
+The [scaled Stage 2 comparison](scaled.md) uses three additional sessions. March 6 and March 22 are regression checks there because they informed the bounce guards.
+
 ## Reproduce
 
 Run from the repository root with the WASB requirements, a CUDA device, the [pinned WASB checkout and weights](../../../snufspin/wasb.py) under `data/wasb`, and the calibrated Stage 2 checkpoint. Set `DATASET`, `CHECKPOINT` and `BIN` to the dataset root, checkpoint directory and release binary. Use the binary built from `fe4a989` for the baseline. Each preparation and inference run needs a new result path.

@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 # West PTS is the common clock. Approximate east-minus-west offsets only
 # initialize alignment. All cameras from one recording share the same split.
@@ -13,6 +14,21 @@ SESSIONS = {
     "06": ("test", -25, (620, 715, 810, 910, 1020, 1120, 1220, 1320, 1420, 1550, 1660, 1780, 1880)),
     "22": ("test", 212, (185, 350, 580, 695, 815, 970, 1090, 1200, 1720)),
 }
+
+# Half-court sideline pairs, reserved before evaluating the scaled models.
+# Each tuple selects the date, west recording and east recording.
+SIDELINE = {
+    "23": ("01_23", "02", "01"),
+    "03": ("03_03", "03", "01"),
+    "26": ("02_26", "02", "03"),
+}
+HOLDOUT = {
+    "23": ("holdout", 30, tuple(range(300, 2200, 100))),
+    "03": ("holdout", 99, tuple(t for t in range(1200, 3200, 100) if t % 300 != 200)),
+    "26": ("holdout", -850, (900, 1000, 1100, 1350, 1450, 1600, 1700, 1850, 1950, 2100,
+                             2200, 2350, 2450, 2600, 2700, 3000, 3100, 3350)),
+}
+ALL_SESSIONS = SESSIONS | HOLDOUT
 
 # Frozen paint survey before adding more rally windows from the same mounts.
 SURVEY = {
@@ -24,7 +40,11 @@ SURVEY = {
 
 
 def video(root, day, side):
-    if day == "27":
+    if day in SIDELINE:
+        date, west, east = SIDELINE[day]
+        index = west if side == "W" else east
+        path, = root.glob(f"{date}_2026_*/*_{side}_{index}_*.mp4")
+    elif day == "27":
         index = 3 if side == "W" else 4
         path, = root.glob(f"02_27*/*_X_{index}_*.mp4")
     else:
@@ -32,16 +52,22 @@ def video(root, day, side):
     return path
 
 
-def survey(root, output):
+def survey(root, output, sessions=SESSIONS):
     output.mkdir(parents=True, exist_ok=True)
-    for day, (_, offset, starts) in SESSIONS.items():
+    for day, (_, offset, starts) in sessions.items():
         for side in "WE":
             path = video(root, day, side)
             name = day + side
-            cal = root / "camera_calibration" / path.parent.name / path.stem / "calib.json"
+            folder = root / "camera_calibration" / path.parent.name
+            cal, = [f for f in folder.glob("*/calib.json") if f.parent.name.strip() == path.stem.strip()]
             (output / f"{name}.json").write_bytes(cal.read_bytes())
             capture = cv2.VideoCapture(str(path), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 4])
             try:
+                if day in SIDELINE:
+                    timestamps = np.load(path.with_name(path.stem + "_timestamps.npy"))
+                    np.savez(output / f"{name}-clock.npz", timestamps_s=timestamps / 1000,
+                             frames=int(capture.get(cv2.CAP_PROP_FRAME_COUNT)),
+                             fps=capture.get(cv2.CAP_PROP_FPS))
                 for start in starts:
                     t = start + 45 + (offset if side == "E" else 0)
                     capture.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
@@ -57,5 +83,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--holdout", action="store_true")
     args = parser.parse_args()
-    survey(args.dataset, args.output)
+    survey(args.dataset, args.output, HOLDOUT if args.holdout else SESSIONS)

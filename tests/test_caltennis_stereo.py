@@ -4,13 +4,17 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from benchmarks.trajectory.caltennis.alignment import interpolate, measure_offset, robust_clock
+from benchmarks.trajectory.caltennis.alignment import (
+    interpolate, measure_offset, retime, robust_clock, source_clock,
+)
 from benchmarks.trajectory.caltennis.geometry import (
-    SEGMENTS, calibration, check_frames, near_corner, project, triangulate,
+    HALF_SEGMENTS, HIDDEN_LINES, LINES, SEGMENTS, calibration, check_frames, near_corner,
+    project, sideline_calibration, triangulate,
 )
 from benchmarks.trajectory.caltennis.reference import segments
+from benchmarks.trajectory.caltennis.prepare import truncated_pair
 from benchmarks.trajectory.caltennis.score import score_view, summarize
-from benchmarks.trajectory.caltennis.sessions import SESSIONS, SURVEY
+from benchmarks.trajectory.caltennis.sessions import HOLDOUT, SESSIONS, SIDELINE, SURVEY
 
 
 def camera(y):
@@ -24,6 +28,24 @@ def camera(y):
 
 
 class StereoTests(unittest.TestCase):
+    def test_forecast_replay_keeps_contact_out_of_inputs(self):
+        ts = np.arange(20) / 60
+        track = dict(detections=[dict(time_s=float(t)) for t in ts],
+                     score_frames=[dict(frame=i, time_s=float(t)) for i, t in enumerate(ts)])
+        rows = [dict(id="shot-" + s, input=track) for s in "WE"]
+        ref = dict(bounce_s=0.3, time_s=ts, xyz_m=np.zeros((20, 3)), contact_m=[1., 2., 0.033],
+                   ray_angle_deg=ts, reprojection_px=ts)
+        inputs, target = truncated_pair(rows, ref)
+        self.assertNotIn("bounce_s", target)
+        self.assertEqual(target["forecast_contact_m"], ref["contact_m"])
+        self.assertEqual(len(track["detections"]), len(ts))
+        for row in inputs:
+            obs = row["input"]
+            self.assertEqual(set(obs), {"detections", "score_frames", "duration_s"})
+            self.assertLessEqual(obs["duration_s"], 0.2)
+            self.assertLessEqual(obs["score_frames"][-1]["time_s"], 0.2)
+            self.assertEqual(len(obs["score_frames"]), target["incoming"])
+
     def test_airborne_forecast_counts_as_coverage_without_a_landing_label(self):
         t = np.arange(8) / 60
         xyz = np.column_stack((5 + 12 * t, 4 + t, 1 - 2 * t))
@@ -38,6 +60,32 @@ class StereoTests(unittest.TestCase):
         report = summarize([forecast, abstention])
         self.assertEqual(report["landing_reports"], 1)
         self.assertNotIn("landing_error_m", report)
+        direction = xyz - c["position_m"]
+        shifted = xyz + direction / np.linalg.norm(direction, axis=1, keepdims=True)
+        pred["samples"] = [dict(time_s=s, position_m=p) for s, p in zip(t, shifted)]
+        self.assertAlmostEqual(score_view(ref, obs, pred, None)["incoming_depth_bias_m"], 1.)
+
+    def test_half_court_survey_reserves_service_t(self):
+        center = np.array([11., -3.4, 1.68])
+        forward = np.array([-0.75, 0.66, -0.02])
+        forward /= np.linalg.norm(forward)
+        right = np.cross(forward, [0., 0., 1.])
+        right /= np.linalg.norm(right)
+        rotation = np.array([right, np.cross(forward, right), forward])
+        c = dict(position_m=center, world_to_camera=rotation, focal_px=[1650., 1650.],
+                 principal_px=[960., 540.])
+        gray = np.full((1080, 1920), 95, np.uint8)
+        for name, (a, b) in zip(LINES, np.rint(project(c, HALF_SEGMENTS)).astype(int)):
+            if name not in HIDDEN_LINES:
+                cv2.line(gray, a, b, 235, 3, cv2.LINE_AA)
+        raw = dict(C=center, R_w2c=rotation, K=[[1650.]])
+        _, error, point, checks = sideline_calibration({0: gray}, raw, "test")
+        self.assertLess(error, 1.)
+        self.assertLess(checks[0]["fitted_px"], 3.)
+        self.assertLess(np.linalg.norm(point - project(c, np.array([5.485, 5.485, 0.]))), 3.)
+        gray[round(point[1])-115:round(point[1])+115, round(point[0])-115:round(point[0])+115] = 95
+        with self.assertRaises(ValueError):
+            sideline_calibration({0: gray}, raw, "test")
 
     def test_orientation_recovery_and_mount_change(self):
         for y in (-3.3, 14.27):
@@ -85,6 +133,24 @@ class StereoTests(unittest.TestCase):
         np.testing.assert_allclose(pixels[0], [110., 50.])
         self.assertTrue(np.isnan(pixels[1:]).all())
 
+    def test_sidecar_timing_deduplicates_but_does_not_fill_gaps(self):
+        n = 3600
+        track = np.column_stack((np.arange(n) / 59.97, np.ones((n, 2))))
+        for delta in (-2, 2):
+            original = np.linspace(0, (n - 1) / 60., n + delta)
+            times, info = source_clock(original, n, 59.97)
+            self.assertEqual(info["source_hz"], 60.)
+            self.assertEqual(info["phase_frames"], -0.6 if delta > 0 else 0.)
+            aligned = retime(track, times, 59.97)
+            self.assertTrue(np.all(np.diff(aligned[:, 0]) > 0))
+            self.assertTrue(np.isin(aligned[:, 0], original).all())
+            if delta < 0:
+                self.assertEqual(len(aligned), len(original))
+            else:
+                self.assertGreater(np.diff(aligned[:, 0]).max(), 0.03)
+        with self.assertRaises(ValueError):
+            source_clock(np.arange(100) / 60, n, 59.97)
+
     def test_stereo_contact_needs_two_supported_arcs(self):
         t = np.arange(-26, 15) / 60
         velocity = np.where(t[:, None] < 0., [17., 1., -5.], [11., 0.5, 3.])
@@ -97,6 +163,12 @@ class StereoTests(unittest.TestCase):
         self.assertEqual(list(segments(samples[t <= 0.])), [])
 
     def test_frozen_survey_and_disjoint_windows(self):
+        self.assertFalse(HOLDOUT.keys() & SESSIONS.keys())
+        self.assertEqual(SIDELINE.keys(), HOLDOUT.keys())
+        for split, offset, windows in HOLDOUT.values():
+            self.assertEqual(split, "holdout")
+            self.assertGreaterEqual(min(windows) + offset, 0)
+            self.assertTrue(np.all(np.diff(windows) >= 90))
         self.assertEqual(SESSIONS["09"][0], "validation")
         for day, (_, _, windows) in SESSIONS.items():
             self.assertTrue(set(SURVEY[day]).issubset(windows))

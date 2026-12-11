@@ -13,7 +13,7 @@ import yaml
 
 from snufspin.tracking import file_sha256
 from snufspin.wasb import WEIGHTS_SHA256
-from .sessions import SESSIONS, video
+from .sessions import ALL_SESSIONS, SESSIONS, video
 
 
 def batches(path, start, duration, batch):
@@ -135,7 +135,7 @@ def main():
     parser.add_argument("dataset", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("side", choices=("W", "E"))
-    parser.add_argument("--days", nargs="+", choices=SESSIONS, default=list(SESSIONS))
+    parser.add_argument("--days", nargs="+", choices=ALL_SESSIONS, default=list(SESSIONS))
     parser.add_argument("--batch", type=int, default=24)
     parser.add_argument("--assets", type=Path, default=Path("data/wasb"))
     args = parser.parse_args()
@@ -144,7 +144,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     for day in args.days:
         path = video(args.dataset, day, args.side)
-        _, offset, starts = SESSIONS[day]
+        _, offset, starts = ALL_SESSIONS[day]
         for start in starts:
             out = args.output / f"{day}{args.side}-{start}-90.npy"
             if out.exists():

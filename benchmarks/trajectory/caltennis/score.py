@@ -20,7 +20,7 @@ def smooth_speed(time, xyz):
     return 3.6 * speed_m_s(smooth, time)
 
 
-def score_path(row, ref, prediction):
+def score_path(row, ref, prediction, camera):
     times = np.array(ref["time_s"])
     xyz = np.array(ref["xyz_m"])
     estimates = {round(p["time_s"], 5): p["position_m"] for p in prediction["samples"]}
@@ -32,6 +32,9 @@ def score_path(row, ref, prediction):
         fitted = np.array([estimates[round(value, 5)] for value in t])
         row[name + "_samples"] = len(idx)
         row[name + "_rmse_m"] = float(np.sqrt(np.mean(np.sum((fitted - xyz[idx])**2, axis=1))))
+        center = np.array(camera["position_m"])
+        row[name + "_depth_bias_m"] = float(np.mean(
+            np.linalg.norm(fitted - center, axis=1) - np.linalg.norm(xyz[idx] - center, axis=1)))
         if name == "incoming" and len(idx) >= 8 and np.ptp(t) >= 0.25:
             row["reference_kmh"] = smooth_speed(t, xyz[idx])
             row["speed_error_kmh"] = abs(3.6 * speed_m_s(fitted, t) - row["reference_kmh"])
@@ -58,13 +61,20 @@ def score_view(ref, observation, prediction, joint):
     row = dict(id=prediction["id"], day=ref["day"], method=prediction["method"],
                reason=prediction["reason"], spin=prediction["spin"]["status"],
                subset="bounce" if "bounce_s" in ref else "airborne")
-    score_path(row, ref, prediction)
+    row["focal_px"] = observation["camera"]["focal_px"][0]
+    score_path(row, ref, prediction, observation["camera"])
     score_tracking(row, ref, observation, prediction)
     event = prediction["detected_bounce"]
     row["proposed"] = event is not None
     # An extrapolation can be emitted even when stereo never sees a turn.
     # Count those estimates separately from landings with measurable errors.
     row["landing_reported"] = prediction["landing_m"] is not None
+    if "forecast_contact_m" in ref:
+        row["subset"] = "truncated"
+        if row["landing_reported"]:
+            row["landing_error_m"] = float(np.linalg.norm(
+                np.subtract(prediction["landing_m"][:2], ref["forecast_contact_m"][:2])))
+        return row
     if "bounce_s" not in ref:
         return row
     if event:
@@ -95,7 +105,8 @@ def summarize(rows):
                                        scored=sum("class_agrees" in row for row in rows)))
     for field in ("track_checked", "track_outliers", "outliers_rejected"):
         result[field] = sum(row[field] for row in rows)
-    for key in ("incoming_rmse_m", "outgoing_rmse_m", "speed_error_kmh", "landing_error_m",
+    for key in ("incoming_rmse_m", "outgoing_rmse_m", "incoming_depth_bias_m", "outgoing_depth_bias_m",
+                "speed_error_kmh", "landing_error_m",
                 "bounce_error_ms", "refined_error_ms", "rpm_difference", "max_detection_gap_ms"):
         observed = [row[key] for row in rows if key in row]
         if observed:
@@ -106,7 +117,7 @@ def summarize(rows):
 
 def score(root, split):
     refs = read(root / f"{split}-reference.json")
-    joint_rows = read(root / f"{split}-fits.json")
+    joint_rows = [] if split == "truncated" else read(root / f"{split}-fits.json")
     joint = {row["id"]: row for row in joint_rows}
     if joint.keys() != {key for key, ref in refs.items() if "bounce_s" in ref}:
         raise ValueError("missing joint fits")
@@ -126,8 +137,10 @@ def score(root, split):
                   by_session={day: summarize([r for r in rows if r["day"] == day])
                               for day in sorted({r["day"] for r in rows})},
                   by_view={side: summarize([r for r in rows if r["id"].endswith(side)]) for side in "WE"})
-    for subset in ("bounce", "airborne"):
+    for subset in (("truncated",) if split == "truncated" else ("bounce", "airborne")):
         report[subset] = summarize([r for r in rows if r["subset"] == subset])
+        report[subset + "_1750_1820"] = summarize(
+            [r for r in rows if r["subset"] == subset and 1750 <= r["focal_px"] <= 1820])
     (root / f"{split}-summary.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     (root / f"{split}-rows.json").write_text(json.dumps(rows, allow_nan=False) + "\n")
     return report
@@ -136,6 +149,6 @@ def score(root, split):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("split", choices=("validation", "test"))
+    parser.add_argument("split", choices=("validation", "test", "holdout", "truncated"))
     args = parser.parse_args()
     print(json.dumps(score(args.root, args.split)["all_views"], indent=2))

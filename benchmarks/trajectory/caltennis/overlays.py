@@ -7,13 +7,16 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .geometry import SEGMENTS, project
-from .sessions import SESSIONS
+from .geometry import HALF_SEGMENTS, HIDDEN_LINES, LINES, SEGMENTS, project
+from .sessions import ALL_SESSIONS, SIDELINE
 
 
-def overlay(image, camera):
+def overlay(image, camera, sideline=False):
     output = image.copy()
-    for start, end in project(camera, SEGMENTS):
+    segments = HALF_SEGMENTS if sideline else SEGMENTS
+    for name, (start, end) in zip(LINES, project(camera, segments)):
+        if sideline and name in HIDDEN_LINES:
+            continue
         length = np.linalg.norm(end - start)
         unit = (end - start) / length
         for distance in np.arange(0, length, 32):
@@ -33,12 +36,12 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     for day, session in json.loads(args.audit.read_text()).items():
         for side, camera in zip("WE", session["cameras"], strict=True):
-            for t in SESSIONS[day][2]:
+            for t in ALL_SESSIONS[day][2]:
                 name = f"{day}{side}-{t}.jpg"
                 source = cv2.imread(str(args.survey / name))
                 if source is None or list(source.shape[1::-1]) != camera["image_size_px"]:
                     raise ValueError(f"missing or wrong-size source frame for {name}")
-                if not cv2.imwrite(str(args.output / name), overlay(source, camera),
+                if not cv2.imwrite(str(args.output / name), overlay(source, camera, day in SIDELINE),
                                    [cv2.IMWRITE_JPEG_QUALITY, 96]):
                     raise OSError(f"failed to write {name}")
 
