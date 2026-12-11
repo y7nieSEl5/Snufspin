@@ -407,3 +407,46 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::motion::values;
+
+    #[test]
+    fn encoder_uses_elapsed_time_and_masks_context_labels() {
+        let dev = Device::cuda(0);
+        let model = Tagger::new(&dev, 2).valid();
+        let input = tensor(
+            (0..4 * WIDTH).map(|i| (i as f32).sin()).collect(),
+            [1, 4, WIDTH],
+            &dev,
+        );
+        let predict = |times| {
+            let mask = Tensor::from_data(TensorData::new(vec![false; 4], [1, 4]), &dev);
+            values(model.forward(input.clone(), mask, tensor(times, [1, 4], &dev)))
+        };
+        let base = predict(vec![0., 0.125, 0.25, 0.375]);
+        let shifted = predict(vec![16., 16.125, 16.25, 16.375]);
+        let gap = predict(vec![0., 0.125, 1.25, 1.375]);
+        assert!(base.iter().zip(shifted).all(|(a, b)| (a - b).abs() < 1e-5));
+        assert!(base.iter().zip(gap).any(|(a, b)| (a - b).abs() > 1e-4));
+
+        let mut crop: Vec<_> = (0..4)
+            .map(|i| Token {
+                time_s: i as f32 * 0.125,
+                supervised: i > 0,
+                input: [i as f32; WIDTH],
+                clean: false,
+                phase: 0,
+                offset: None,
+            })
+            .collect();
+        let loss = |v: &[Token]| model.loss(&[v], &dev).into_scalar::<f32>();
+        let before = loss(&crop);
+        crop[0].clean = true;
+        crop[0].phase = 3;
+        crop[0].offset = Some(0.1);
+        assert!((before - loss(&crop)).abs() < 1e-5);
+    }
+}

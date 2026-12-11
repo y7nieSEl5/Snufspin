@@ -195,3 +195,32 @@ pub(super) fn generate(
     }
     Some((camera, fps, events, samples))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extended_timelines_cover_downtime_net_and_clean_onsets() {
+        let mut rng = ChaCha8Rng::seed_from_u64(833);
+        let noise = Noise::load().unwrap();
+        let (mut quiet, mut net, mut multiple) = (false, false, false);
+        for _ in 0..64 {
+            let (_, _, events, samples) = generate(true, &noise, &mut rng).unwrap();
+            quiet |= events.is_empty() && samples.iter().all(|s| s.phase == "dead");
+            net |= events.iter().any(|e| e.kind == "net");
+            multiple |= events.windows(2).any(|w| w[1].time_s - w[0].time_s >= 4.);
+            assert!(samples.windows(2).all(|w| w[0].time_s < w[1].time_s));
+            for s in samples {
+                if let Some(dt) = s.onset_offset_s {
+                    assert!(s.clean && s.phase != "dead");
+                    assert!(
+                        events.iter().any(|e| e.kind == "hit"
+                            && (e.time_s - f64::from(s.time_s - dt)).abs() < 1e-4)
+                    );
+                }
+            }
+        }
+        assert!(quiet && net && multiple);
+    }
+}
