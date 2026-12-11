@@ -60,6 +60,7 @@ def score(reference, directory):
     predictions = index(read_rows(directory / "events.jsonl"))
     clips = {}
     selected_ids = []
+    quiet = {}
     observed = 0
     synthetic = True
     for row in read_rows(reference):
@@ -79,6 +80,15 @@ def score(reference, directory):
             start, stop = row["interval_s"]
             if not 0 <= start < stop or any(not start <= t < stop for t in truth):
                 raise ValueError(f"Invalid scoring interval for {key}")
+            ranges = row.get("quiet_s", [])
+            if ranges:
+                previous = -1
+                for a, b in sorted([[start, stop], *ranges]):
+                    if not previous <= a < b or a < 0 or not math.isfinite(b):
+                        raise ValueError(f"Overlapping or invalid intervals for {key}")
+                    previous = b
+                quiet[key] = dict(seconds=sum(b - a for a, b in ranges),
+                                  calls=sum(any(a <= h["time_s"] < b for a, b in ranges) for h in hits))
             hits = [h for h in hits if start <= h["time_s"] < stop]
         calls = [h["time_s"] for h in hits]
         selected_ids.extend(h["id"] for h in hits)
@@ -90,6 +100,17 @@ def score(reference, directory):
     report = dict(clips=len(clips), complete=all(v[2] for v in clips.values()))
     for ms in (50, 100):
         report[f"within_{ms}ms"] = summarize(clips.values(), ms / 1000)
+    if quiet:
+        seconds = sum(s["seconds"] for s in quiet.values())
+        count = sum(s["calls"] for s in quiet.values())
+        report["quiet"] = dict(seconds=seconds, calls=count, calls_per_minute=count * 60 / seconds,
+                               per_clip=quiet)
+        for ms in (50, 100):
+            active = report[f"within_{ms}ms"]
+            calls = active["calls"] + count
+            report[f"combined_{ms}ms"] = dict(calls=calls, matched=active["matched"],
+                                             precision=active["matched"] / calls if calls else None,
+                                             recall=active["recall"])
     if synthetic:
         report["unobserved_hits"] = report["within_100ms"]["references"] - observed
     else:

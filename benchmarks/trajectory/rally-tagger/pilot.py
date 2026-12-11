@@ -31,6 +31,27 @@ def export(directory, source, manifest, clip, windows):
     return dict(id=clip, camera=camera, samples=samples), dict(id=clip, hits_s=marks, complete=False)
 
 
+def reviewed_labels(name, review, times):
+    """Translate disjoint inclusive frame ranges to half-open PTS intervals."""
+    start, end = review["frames"]
+    hits = review["hit_frames"]
+    if hits != sorted(set(hits)) or any(not start <= f <= end for f in hits):
+        raise ValueError(f"Invalid contact list for {name}")
+    quiet = review.get("quiet_frames", [])
+    previous = -1
+    for first, last in sorted([review["frames"], *quiet]):
+        if not previous < first <= last < len(times):
+            raise ValueError(f"Invalid or overlapping frame ranges for {name}")
+        previous = last
+
+    def interval(first, last):
+        stop = times[last + 1] if last + 1 < len(times) else times[last] + (times[last] - times[last - 1])
+        return [times[first], stop]
+
+    return dict(id=name, complete=True, interval_s=interval(start, end),
+                quiet_s=[interval(*bounds) for bounds in quiet], hits_s=[times[f] for f in hits])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("caltennis", type=Path)
@@ -50,13 +71,6 @@ if __name__ == "__main__":
             if reviewed is not None:
                 review = reviewed[name]
                 times = json.loads((args.pilot / name / "track.json").read_text())["timestamps_s"]
-                start, end = review["frames"]
-                hits = review["hit_frames"]
-                if not 0 <= start <= end < len(times) or hits != sorted(set(hits)) or any(
-                        not start <= f <= end for f in hits):
-                    raise ValueError(f"Invalid frame interval or contact list for {name}")
-                stop = times[end+1] if end+1 < len(times) else times[end] + (times[end] - times[end-1])
-                labels = dict(id=name, complete=True, interval_s=[times[start], stop],
-                              hits_s=[times[f] for f in hits])
+                labels = reviewed_labels(name, review, times)
             print(json.dumps(data), file=tracks)
             print(json.dumps(labels), file=marks)
