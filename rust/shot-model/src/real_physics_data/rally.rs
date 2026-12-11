@@ -1,6 +1,7 @@
 //! Continuous rallies on one camera clock. Racket impulses change velocity at
 //! the previous arc's position; ground contacts use the shared bounce kernel.
 mod noise;
+mod timeline;
 use super::*;
 use noise::Noise;
 use rand::seq::IndexedRandom;
@@ -13,6 +14,9 @@ pub struct Args {
     rallies: usize,
     #[arg(long, default_value_t = 731)]
     seed: u64,
+    /// Include multi-point timelines, downtime, longer distractors and net errors.
+    #[arg(long)]
+    timelines: bool,
 }
 
 #[derive(Serialize)]
@@ -98,16 +102,13 @@ fn assign_onsets(events: &[Event], samples: &mut [Sample]) {
 
 fn rally(
     hits: usize,
+    camera: &Camera,
+    clock: CaptureClock,
+    timelines: bool,
     noise: &Noise,
     rng: &mut impl Rng,
-) -> Option<(Camera, u32, Vec<Event>, Vec<Sample>)> {
-    let fps = if rng.random_bool(0.5) { 30 } else { 60 };
-    let clock = CaptureClock {
-        fps,
-        phase_s: rng.random_range(0.000001..1.0 / f64::from(fps)),
-    };
-    let oblique = rng.random_bool(0.35);
-    let camera = sample_camera(oblique, rng);
+) -> Option<(Vec<Event>, Vec<Sample>)> {
+    let fps = clock.fps;
     let params = Parameters::sample(rng);
     let aero = AeroParams {
         cd0: params.cd0,
@@ -146,6 +147,7 @@ fn rally(
         };
         let allow_error = shot + 1 == hits && rng.random_bool(0.35);
         let lob = shot > 0 && rng.random_bool(0.10);
+        let net_error = timelines && shot + 1 == hits && rng.random_bool(0.14);
         let (launch, incoming, rebound, intercept, to_far, out) = (0..128).find_map(|_| {
             let spin = profile.spin_rad_s(rng);
             let (pos, vel) = if let Some(p) = racket {
@@ -168,6 +170,12 @@ fn rally(
             } else {
                 procedural_launch(profile, spin, aero, rng)
             };
+            let mut vel = vel;
+            if net_error {
+                // Aim low on the last shot, accepting only actual cord/mesh intersections.
+                let dt = 1.13 * (COURT_LENGTH_M / 2. - pos[0]) / vel[0];
+                vel[2] = (rng.random_range(0.25..0.9) - pos[2]) / dt + 0.5 * GRAVITY_M_S2 * dt;
+            }
             let launch = Point {
                 time_s: racket.map_or(toss_duration, |p| p.time_s),
                 state: FlightState {
@@ -183,8 +191,12 @@ fn rally(
                 clock,
                 next_frame(clock, launch.time_s),
             );
-            let bounce = incoming.end();
             let far = vel[0] > 0.;
+            if net_error {
+                let (before, drop) = timeline::net_drop(incoming, aero, clock)?;
+                return Some((launch, before, drop, None, far, true));
+            }
+            let bounce = incoming.end();
             let landing = if far {
                 bounce.state.position_m
             } else {
@@ -259,7 +271,7 @@ fn rally(
                     }
                 })
                 .collect();
-            append_samples(&mut samples, &toss, &camera, "dead", rng);
+            append_samples(&mut samples, &toss, camera, "dead", rng);
         }
         events.push(Event::at(launch, "hit"));
         let end = intercept.map_or(f64::INFINITY, |p| p.time_s);
@@ -289,12 +301,18 @@ fn rally(
                 continue;
             }
             let mut visible = Vec::new();
-            append_samples(&mut visible, &points[..count], &camera, phase, rng);
-            noise.corrupt(&mut visible, &camera, fps, rng);
+            append_samples(&mut visible, &points[..count], camera, phase, rng);
+            noise.corrupt(&mut visible, camera, fps, rng);
+            if timelines && rng.random_bool(0.20) {
+                timeline::replace_run(&mut visible, camera, fps, rng);
+            }
             samples.extend(visible);
         }
         if !volley {
-            events.push(Event::at(incoming.end(), "bounce"));
+            events.push(Event::at(
+                incoming.end(),
+                if net_error { "net" } else { "bounce" },
+            ));
         }
         if intercept.is_none() {
             let second = rebound.end();
@@ -309,7 +327,7 @@ fn rally(
                 clock,
                 next_frame(clock, second.time_s),
             );
-            append_samples(&mut samples, tail.exposures(), &camera, "dead", rng);
+            append_samples(&mut samples, tail.exposures(), camera, "dead", rng);
             if tail.ends_at_contact {
                 let third = tail.end();
                 events.push(Event::at(third, "bounce"));
@@ -325,7 +343,7 @@ fn rally(
                     }
                     roll.push(Point { time_s, state });
                 }
-                append_samples(&mut samples, &roll, &camera, "dead", rng);
+                append_samples(&mut samples, &roll, camera, "dead", rng);
             }
         }
         racket = intercept;
@@ -356,7 +374,7 @@ fn rally(
             e.time_s -= start;
         }
     }
-    Some((camera, fps, events, samples))
+    Some((events, samples))
 }
 
 pub fn generate(args: Args) -> Result<()> {
@@ -365,11 +383,9 @@ pub fn generate(args: Args) -> Result<()> {
     let mut writer = BufWriter::new(File::create_new(&args.output)?);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
     for id in 0..args.rallies {
-        let hits = rng.random_range(1..=10);
         let (camera, fps, events, samples) =
-            (0..100)
-                .find_map(|_| rally(hits, &noise, &mut rng))
-                .with_context(|| format!("could not generate rally {id} with {hits} hits"))?;
+            timeline::generate(args.timelines, &noise, &mut rng)
+                .with_context(|| format!("could not generate timeline {id}"))?;
         write_line(
             &mut writer,
             &json!({"rally_id":id,"camera":camera,"fps":fps,"events":events,"samples":samples}),

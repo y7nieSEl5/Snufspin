@@ -107,8 +107,12 @@ impl Arc {
     }
 
     fn intersects_net(&self) -> bool {
+        self.net_segment().is_some()
+    }
+
+    fn net_segment(&self) -> Option<&[Point]> {
         let half_width = COURT_WIDTH_M / 2.0 + NET_POST_OFFSET_M;
-        self.points.windows(2).any(|pair| {
+        self.points.windows(2).find(|pair| {
             let [x0, y0, z0] = pair[0].state.position_m;
             let [x1, y1, z1] = pair[1].state.position_m;
             let u = (COURT_LENGTH_M / 2.0 - x0) / (x1 - x0);
