@@ -70,7 +70,7 @@ Choose `--mode singles` for one slot per half or `--mode doubles` for two. The d
 
 In `players.json`, `frames[i].near` and `frames[i].far` contain the numbered player slots. `near` uses calibrated x < 11.885 m. Check `camera_end` for which half is in the foreground. Each visible slot includes `x_m`, `y_m`, `position_source`, `edge_clipped`, `box_xyxy_px`, detector confidence and 17 [COCO keypoints](https://docs.ultralytics.com/tasks/pose/) as source-pixel `[x, y, confidence]` triples. Missing slots keep their IDs with `visible=false` and null observations. IDs describe short-term continuity within a court half. Occlusions, similar clothing and changes of ends can still break identity.
 
-The [pilot notes](benchmarks/trajectory/rally-tagger/players.md) explain the court envelope, position estimates, movement windows, measured coverage and limits of wrist evidence. The current Rust tagger and shot labels are unchanged.
+The [pilot notes](benchmarks/trajectory/rally-tagger/players.md) explain the court envelope, position estimates, movement windows, measured coverage and limits of wrist evidence. With an undistorted pinhole camera and ball track, the context file also serves as one input row for the Rust rally tagger. Set `--rally-id` to choose its ID. [Schema 3](benchmarks/trajectory/rally-tagger/players.md#full-body-scale-and-the-rally-token) uses a fixed 55-feature token with nine pooled features per half. Older checkpoints continue to use 35 features.
 
 ## Import existing tennis-vision results
 

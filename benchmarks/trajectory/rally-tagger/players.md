@@ -25,9 +25,30 @@ The envelope extends 5 m behind the baselines and 1.5 m beyond the doubles sidel
 
 Only unclipped ankle observations contribute to the three court zones or foot speed. Zone time is the elapsed presentation time between consecutive usable observations, classified by their midpoint. The net zone ends at the service line. Foot speed compares median positions over the first and last 100 ms of a window of up to 300 ms on either side, requiring at least 250 ms of continuous observations. Gaps over 150 ms split runs. Median speed uses the valid frame estimates. All summaries cover the full clip, so live-play stats require restricting them to rally intervals.
 
-## Contact evidence
+## Full-body scale and the rally token
 
-Each measured ball point keeps its original frame, timestamp and pixel. Wrist and box proximity use exp(-2d/h), where h is the detected box height and d is pixel distance to the closest confident wrist or the box. Wrist peak speed is in box heights per second. It uses same-wrist differences at 35–100 ms spacing within ±80 ms of the token, split at weak joints or missing observations. Normalized position uses the native calibrated axes, including values outside the painted rectangle. Missing values must be masked downstream. The current 35-feature Rust checkpoint does not consume this export.
+Wrist and box proximity use exp(-2d/h) with d in source pixels. Unclipped players use box height h. For clipped players with reliable ankle depth, project a 1.75 m vertical segment through the calibrated camera at the player's XY. For an unreliable foot estimate, prefer three times the distance between the shoulder and hip midpoints when all four joint confidences reach 0.5. A plane-only mapping also uses that torso estimate. If the torso is unavailable, use the projected height when possible. The visible box height is a lower bound and the last fallback. A projected height based on the box bottom still has uncertain depth.
+
+Wrist speed uses the average of the two endpoint scales, in body heights per second. It uses same-wrist differences at 35–100 ms spacing within ±80 ms of the token, split at weak joints or missing observations. Clipped poses and box-based foot estimates still have no normalized position or foot speed in the token.
+
+Mar 9's 856 clipped near frames were all side clips. Their median estimated scale was 1.076 times the box height. The median wrist peak over the 432 clipped near tokens with a valid peak changed from 0.709 to 0.684 heights/s. Oct 2 had 457 bottom clips with median scale ratio 1.149. The upper tail includes partial torsos with very little of the body visible. Of 61 Oct 2 frames with ratios above two, ten had ball measurements and none of those ten had a confident wrist for that player.
+
+Context JSON schema 2 preserves the per-slot arrays for inspection. Each sample also contains `players.near` and `players.far`. Pooling considers only visible slots, selecting the highest available wrist proximity. Box proximity breaks ties and selects the player if no wrist is usable. Remaining ties use the other selected fields in column order. Slot order and IDs never decide a tie. The selected player's attributes stay together. The maximum swing cue and visibility flags cover the entire side.
+
+| Zero-based Rust columns | Meaning |
+| --- | --- |
+| 0–34 | Same ray, timing and ground-plane features as the ball-only model |
+| 35–43 | Near side |
+| 44–52 | Far side |
+| 53–54 | Signed ray elevation in radians, 5% image-border flag |
+
+Each side contributes `any_visible`, `any_clipped`, `wrist_proximity`, `box_proximity`, `wrist_peak_heights_s`, `foot_speed_m_s`, `x_normalized`, `y_normalized`, `max_wrist_peak_heights_s`, in that order. Position uses the calibrated axes divided by 23.77 and 10.97 m, allowing runoff. A missing side encodes as nine zeros. A null measurement on a visible side encodes as −1, outside the permitted ranges. Missing pose never removes a ball token.
+
+For an undistorted pinhole clip, `player-context` with a ball track produces one JSONL-compatible row for `infer-rallies`. Use `--rally-id mar4` to set the clip ID, which otherwise defaults to the video hash. Cameras with distortion or only a court homography export `camera: null` and require compatible pinhole inputs for Rust. Source pixels remain unchanged.
+
+Rust checkpoint schemas 1 and 2 read the original 35 columns. Use `train-rallies DATASET CHECKPOINT --player-context` to train schema 3 with all 55 columns. This requires the named `players` summaries on every labeled training and validation sample. The existing procedural generator still emits ball-only rows. At inference, schema 3 also accepts missing pose with both sides zeroed and computes missing elevation and border directly from camera and pixel. The training and reload check used six synthetic training rows and two synthetic validation rows with artificial player features for one epoch. It tests data flow only. Neither the frozen v2 nor v3 model was retrained.
+
+## Contact evidence
 
 For each marked contact, [player_audit.py](player_audit.py) takes the largest wrist proximity over both sides and measured detections within ±100 ms. Ten of 63 hits had no measured ball in that window. With two slots on Mar 9 the other 53 hits had median peak 0.569. The four net contacts had median 0.299, with a maximum of 0.521 at Oct 2 frame 3,172. A cutoff above that maximum would also reject 19 of the 53 measured hits. With one Mar 9 slot the corresponding count is 21. These are retrospective comparisons of marked events. No proposed filter was applied to predicted hits.
 
