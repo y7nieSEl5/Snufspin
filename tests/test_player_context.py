@@ -64,3 +64,33 @@ class PlayerContextTests(unittest.TestCase):
         self.assertAlmostEqual(max(x for x in peaks if x is not None), 1)
         result = player_context(self.report, None)
         self.assertAlmostEqual(result["tracks"][0]["observed_s"], .96)
+
+    def test_cropped_scale_restores_proximity_and_wrist_speed(self):
+        # A 50 px box with a 100/3 px torso represents a 100 px player.
+        point = BallPoint(25, 200, 130, "measured")
+        expected = player_context(self.report, None, [point])["samples"][0]["near"][0]
+        for p in self.near:
+            p.update(edge_clipped=True, position_source="box_bottom", box_xyxy_px=[100, 100, 150, 150])
+            for i in (5, 6, 11, 12):
+                p["keypoints"][i] = [110 + (i % 2) * 20, 110 + (100 / 3 if i > 6 else 0), .9]
+        actual = player_context(self.report, None, [point])["samples"][0]["near"][0]
+        for key in ("wrist_proximity", "box_proximity", "wrist_peak_heights_s"):
+            self.assertAlmostEqual(actual[key], expected[key])
+        self.assertIsNone(actual["foot_speed_m_s"])
+        self.assertIsNone(actual["x_normalized"])
+
+    def test_clipped_scale_projection_and_degraded_pose(self):
+        from snufspin.player_context import _height
+
+        camera = camera_fixture()
+        p = self.near[0]
+        p.update(box_xyxy_px=[100, 100, 120, 130], edge_clipped=True)
+        expected = camera.project([[p["x_m"], 5, 0], [p["x_m"], 5, 1.75]])
+        import math
+        self.assertAlmostEqual(_height(p, camera), math.dist(*expected))
+        p["keypoints"][11] = [0, 0, .1]
+        self.assertEqual(_height(p), 30)
+        p["box_xyxy_px"][3] = 400
+        self.assertEqual(_height(p, camera), 300)
+        p.update(edge_clipped=False, box_xyxy_px=[100, 100, 120, 130])
+        self.assertEqual(_height(p, camera), 30)

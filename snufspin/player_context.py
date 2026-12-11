@@ -20,8 +20,27 @@ def _wrist(p, joint):
     return None
 
 
-def _height(p):
-    return p["box_xyxy_px"][3] - p["box_xyxy_px"][1]
+def _height(p, camera=None):
+    """Full-body scale in pixels, shared by both proximity and motion."""
+    _, top, _, bottom = p["box_xyxy_px"]
+    box = bottom - top
+    if not p["edge_clipped"]:
+        return box
+
+    # A cropped box bottom can give the wrong depth. Prefer an observed
+    # torso in that case, and project directly when both ankles were usable.
+    joints = [p["keypoints"][i] for i in (5, 6, 11, 12)]
+    torso = None
+    if all(c >= .5 for _, _, c in joints):
+        shoulders = [(a + b) / 2 for a, b in zip(joints[0][:2], joints[1][:2])]
+        hips = [(a + b) / 2 for a, b in zip(joints[2][:2], joints[3][:2])]
+        torso = 3 * math.dist(shoulders, hips)
+    if camera is not None and (p["position_source"] == "ankles" or not torso):
+        points = [[p["x_m"], p["y_m"], z] for z in (0., 1.75)]
+        if min(camera.depth(points)) > 0:
+            foot, head = camera.project(points)
+            return max(box, math.dist(foot, head))
+    return max(box, torso or 0.)
 
 
 def _runs(times, track, usable):
@@ -57,7 +76,9 @@ def _foot_speeds(times, track):
     return speed
 
 
-def _wrist_peaks(times, track):
+def _wrist_peaks(times, track, heights=None):
+    if heights is None:
+        heights = [_height(p) if p["visible"] else None for p in track]
     peaks = [None] * len(track)
     for joint in (9, 10):
         for first, stop in _runs(times, track, lambda p: _wrist(p, joint) is not None):
@@ -66,7 +87,7 @@ def _wrist_peaks(times, track):
                 if j == stop or times[j] - times[i] > .10:
                     continue
                 span = times[j] - times[i]
-                size = (_height(track[i]) + _height(track[j])) * .5
+                size = (heights[i] + heights[j]) * .5
                 speed = math.dist(_wrist(track[i], joint), _wrist(track[j], joint)) / (size * span)
                 # Both endpoints must lie inside the same +/-80ms contact window.
                 lo = bisect_left(times, times[j] - .08, first, stop)
@@ -95,7 +116,7 @@ def _summary(times, track, speed):
                 zone_seconds=zones, median_speed_m_s=median(valid) if valid else None)
 
 
-def _features(p, point, speed, peak):
+def _features(p, point, speed, peak, height):
     row = dict(track_id=p["track_id"], visible=p["visible"], edge_clipped=p["edge_clipped"],
                wrist_proximity=None, box_proximity=None, wrist_peak_heights_s=peak,
                foot_speed_m_s=speed, x_normalized=None, y_normalized=None)
@@ -106,11 +127,11 @@ def _features(p, point, speed, peak):
     x, y = point.x_px, point.y_px
     l, t, r, b = p["box_xyxy_px"]
     distance = math.hypot(max(l - x, 0, x - r), max(t - y, 0, y - b))
-    row["box_proximity"] = math.exp(-2 * distance / _height(p))
+    row["box_proximity"] = math.exp(-2 * distance / height)
     wrists = [w for j in (9, 10) if (w := _wrist(p, j)) is not None]
     if wrists:
         closest = min(math.dist((x, y), w) for w in wrists)
-        row["wrist_proximity"] = math.exp(-2 * closest / _height(p))
+        row["wrist_proximity"] = math.exp(-2 * closest / height)
     return row
 
 
@@ -134,8 +155,9 @@ def player_context(report, camera, points=()):
             speed = _foot_speeds(times, track)
             result["tracks"].append(_summary(times, track, speed))
             if measured:
-                peaks = _wrist_peaks(times, track)
+                heights = [_height(p, camera) if p["visible"] else None for p in track]
+                peaks = _wrist_peaks(times, track, heights)
                 for point, sample in zip(measured, result["samples"]):
                     i = point.frame
-                    sample[s].append(_features(track[i], point, speed[i], peaks[i]))
+                    sample[s].append(_features(track[i], point, speed[i], peaks[i], heights[i]))
     return result
