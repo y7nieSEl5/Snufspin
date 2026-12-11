@@ -41,7 +41,8 @@ const MAX_SIDESPIN_RPM: f64 = 3000.0;
 const MPH_TO_M_S: f64 = 0.44704;
 pub(crate) const MAX_GROUNDSTROKE_M_S: f64 = 80.0 * MPH_TO_M_S;
 pub(crate) const MAX_SERVE_M_S: f64 = 130.0 * MPH_TO_M_S;
-const FORMAT_VERSION: u32 = 3;
+const FORMAT_VERSION: u32 = 4;
+const FOCAL_PX: std::ops::RangeInclusive<f32> = 850.0..=2000.0;
 
 #[derive(Args)]
 pub struct GenerateArgs {
@@ -49,10 +50,13 @@ pub struct GenerateArgs {
     ad_shots: PathBuf,
     /// New directory for observation, reference and summary files.
     output: PathBuf,
-    #[arg(long, default_value_t = 50000)]
+    #[arg(long, default_value_t = 150000)]
     flights: usize,
     #[arg(long, default_value_t = 731)]
     seed: u64,
+    /// Use the export only to match split sizes. Generate all launches procedurally.
+    #[arg(long)]
+    procedural_only: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -470,7 +474,7 @@ fn sample_camera(oblique: bool, rng: &mut impl Rng) -> Camera {
             rng.random_range(4.6..=6.37),
             rng.random_range(0.85..=1.75),
         ],
-        rng.random_range(920.0..=1450.0),
+        rng.random_range(FOCAL_PX),
     );
     if rng.random_bool(0.5) {
         camera.half_turn()
@@ -550,6 +554,16 @@ struct RenderPlan {
     fps: u32,
     one_arc: bool,
     oblique: bool,
+    occluded: bool,
+}
+
+// Count the inter-frame interval already present at impact. Randomize the
+// asymmetry so the true turn cannot be inferred from the gap midpoint.
+fn contact_dropouts(fps: u32, rng: &mut impl Rng) -> (usize, usize) {
+    let intervals = rng.random_range((80 * fps).div_ceil(1000)..=200 * fps / 1000);
+    let missing = intervals as usize - 1;
+    let before = rng.random_range(0..=missing);
+    (before, missing - before)
 }
 
 struct Rendered {
@@ -568,12 +582,23 @@ fn render(
     let camera = sample_camera(plan.oblique, rng);
     let contact = flight.incoming.end();
     let mut incoming_frames = flight.incoming.exposures();
+    let mut outgoing_frames = flight.outgoing.exposures();
+    let mut removed = 0;
     if plan.one_arc {
         let cutoff = contact.time_s * rng.random_range(0.82..=0.98);
         incoming_frames =
             &incoming_frames[..incoming_frames.partition_point(|frame| frame.time_s <= cutoff)];
     } else {
         camera.project(contact.state.position_m.map(|x| x as f32))?;
+        if plan.occluded {
+            let (pre, post) = contact_dropouts(plan.fps, rng);
+            incoming_frames = &incoming_frames[..incoming_frames.len().checked_sub(pre)?];
+            outgoing_frames = outgoing_frames.get(post..)?;
+            removed = pre + post;
+        }
+    }
+    if incoming_frames.len() < 6 || (!plan.one_arc && outgoing_frames.len() < 4) {
+        return None;
     }
     let incoming = render_arc(incoming_frames, &camera, augment, plan.fps, rng);
     if !incoming.supported(6, 0.12) {
@@ -583,12 +608,12 @@ fn render(
     let (bounce, outgoing) = if plan.one_arc {
         (None, Track::default())
     } else {
-        let track = render_arc(flight.outgoing.exposures(), &camera, augment, plan.fps, rng);
+        let track = render_arc(outgoing_frames, &camera, augment, plan.fps, rng);
         if !track.supported(4, 0.07) {
             return None;
         }
         let first_post = track.detections.first()?.time_s;
-        if first_post - contact.time_s as f32 > 0.15 || contact.time_s as f32 - last_pre > 0.15 {
+        if first_post - last_pre > 0.200_001 {
             return None;
         }
         let half_interval_s = 0.5 * (first_post - last_pre);
@@ -611,7 +636,7 @@ fn render(
         },
         incoming_clean: incoming.clean,
         outgoing_clean: outgoing.clean,
-        gaps: incoming.gaps + outgoing.gaps,
+        gaps: incoming.gaps + outgoing.gaps + removed,
     })
 }
 
@@ -644,6 +669,7 @@ struct Reference<'a> {
     incoming_clean: &'a [bool],
     outgoing_clean: &'a [bool],
     gap_detections: usize,
+    contact_occluded: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -654,6 +680,7 @@ struct Counts {
     one_arc: usize,
     oblique: usize,
     with_gaps: usize,
+    contact_occluded: usize,
     with_wrong_tracks: usize,
     ends_at_second_bounce: usize,
     ad_seeds: usize,
@@ -673,9 +700,9 @@ fn schedule(n: usize, fraction: usize, rng: &mut impl Rng) -> Vec<bool> {
     order
 }
 
-fn launch_schedule(n: usize, rng: &mut impl Rng) -> Vec<LaunchProfile> {
+fn launch_schedule(n: usize, procedural_only: bool, rng: &mut impl Rng) -> Vec<LaunchProfile> {
     use LaunchProfile::*;
-    let procedural = n / 5;
+    let procedural = if procedural_only { n } else { n / 5 };
     let rec_serves = procedural / 5;
     let per_competitive_serve = procedural / 10;
     let competitive_groundstrokes = 3 * procedural / 20;
@@ -715,6 +742,9 @@ fn generate_split(
         1 << 20,
         File::create(args.output.join(format!("{split}-reference.jsonl")))?,
     );
+    if args.procedural_only {
+        seeds.clear();
+    }
     let mut counts = Counts {
         ad_seeds: seeds.len(),
         ..Counts::default()
@@ -724,16 +754,24 @@ fn generate_split(
     let mut ad = seeds.into_iter().cycle();
     let fps_30 = schedule(n, 4, rng);
     let one_arc = schedule(n, 4, rng);
-    let profiles = launch_schedule(n, rng);
+    let profiles = launch_schedule(n, args.procedural_only, rng);
     let oblique = schedule(n, 2, rng);
+    let mut occlusions =
+        schedule(one_arc.iter().filter(|&&single| !single).count(), 4, rng).into_iter();
     for (i, profile) in profiles.into_iter().enumerate() {
         let plan = RenderPlan {
             fps: if fps_30[i] { 30 } else { 60 },
             one_arc: one_arc[i],
             oblique: oblique[i],
+            occluded: !one_arc[i] && occlusions.next().unwrap(),
+        };
+        let variant = if args.procedural_only {
+            "-procedural"
+        } else {
+            ""
         };
         let id = format!(
-            "real-physics-v{FORMAT_VERSION}/{}/{split}/{i:05}",
+            "real-physics-v{FORMAT_VERSION}{variant}/{}/{split}/{i:05}",
             args.seed
         );
         let mut accepted = None;
@@ -793,6 +831,7 @@ fn generate_split(
                 incoming_clean: &view.incoming_clean,
                 outgoing_clean: &view.outgoing_clean,
                 gap_detections: view.gaps,
+                contact_occluded: plan.occluded,
             },
         )?;
         represented.extend(source_shot_id);
@@ -802,6 +841,7 @@ fn generate_split(
         counts.one_arc += usize::from(plan.one_arc);
         counts.oblique += usize::from(plan.oblique);
         counts.with_gaps += usize::from(view.gaps > 0);
+        counts.contact_occluded += usize::from(plan.occluded);
         counts.with_wrong_tracks += usize::from(
             view.incoming_clean
                 .iter()
@@ -874,8 +914,11 @@ pub fn generate(args: GenerateArgs) -> Result<()> {
     let report = json!({
         "format_version": FORMAT_VERSION,
         "ad_shots": args.ad_shots,
+        "procedural_only": args.procedural_only,
         "seed": args.seed,
         "flights": args.flights,
+        "focal_px": [FOCAL_PX.start(), FOCAL_PX.end()],
+        "contact_gap_ms": [80, 200],
         "generation_seconds": start.elapsed().as_secs_f64(),
         "splits": { "train": train_counts, "validation": validation_counts, "test": test_counts },
     });
@@ -888,6 +931,52 @@ pub fn generate(args: GenerateArgs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn procedural_control_has_no_ad_launches() {
+        let mut rng = ChaCha8Rng::seed_from_u64(731);
+        for (only, expected) in [(false, 80), (true, 0)] {
+            let profiles = launch_schedule(100, only, &mut rng);
+            assert_eq!(profiles.len(), 100);
+            assert_eq!(
+                profiles.iter().filter(|&&p| p == LaunchProfile::Ad).count(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn dropout_brackets_contact_at_both_cadences() {
+        let mut rng = ChaCha8Rng::seed_from_u64(731);
+        for fps in [30, 60] {
+            let mut sides = [false; 2];
+            for _ in 0..200 {
+                let (before, after) = contact_dropouts(fps, &mut rng);
+                let gap = (before + after + 1) as f64 / fps as f64;
+                assert!((0.08..=0.20).contains(&gap));
+                sides[0] |= before > after;
+                sides[1] |= before < after;
+            }
+            assert_eq!(sides, [true; 2]);
+        }
+    }
+
+    #[test]
+    fn both_camera_families_cover_wide_and_zoomed_tripods() {
+        let mut rng = ChaCha8Rng::seed_from_u64(731);
+        for oblique in [false, true] {
+            let mut seen = [false; 2];
+            for _ in 0..1000 {
+                let cam = sample_camera(oblique, &mut rng);
+                assert!((1.2..=4.8).contains(&cam.position_m[2]));
+                let f = cam.focal_px[0];
+                assert!((850.0..=2000.0).contains(&f));
+                seen[0] |= f < 900.;
+                seen[1] |= f > 1900.;
+            }
+            assert_eq!(seen, [true; 2]);
+        }
+    }
 
     #[test]
     fn spin_sampling_reaches_both_sides_of_the_wider_envelope() {
