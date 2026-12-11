@@ -1,5 +1,7 @@
 //! Render synthetic two-arc observations and disjoint geometry labels on sc4.
 
+pub mod rally;
+
 use anyhow::{Context, Result, ensure};
 use clap::Args;
 use rand::{Rng, SeedableRng, seq::SliceRandom};
@@ -262,6 +264,11 @@ fn groundstroke_launch(profile: LaunchProfile, rng: &mut impl Rng) -> (Vector3, 
         rng.random_range(0.6..=10.4),
         rng.random_range(0.65..=2.25),
     ];
+    (position, groundstroke_velocity(position, profile, rng))
+}
+
+// Aim from the actual contact point, expressed in the near-side frame.
+fn groundstroke_velocity(position: Vector3, profile: LaunchProfile, rng: &mut impl Rng) -> Vector3 {
     let slow = profile == LaunchProfile::RecreationalGroundstroke && rng.random_bool(0.72);
     let speed_kmh = match profile {
         LaunchProfile::CompetitiveGroundstroke => 90.0..=3.6 * MAX_GROUNDSTROKE_M_S,
@@ -276,12 +283,11 @@ fn groundstroke_launch(profile: LaunchProfile, rng: &mut impl Rng) -> (Vector3, 
     // Aim toward the far court with a launch elevation chosen for the target range.
     let pitch = ((0.5 * GRAVITY_M_S2 * time - (position[2] - BALL_RADIUS_M) / time) / speed).atan()
         + rng.random_range(-0.025..=0.025);
-    let velocity = [
+    [
         speed * pitch.cos() * dx / distance,
         speed * pitch.cos() * dy / distance,
         speed * pitch.sin(),
-    ];
-    (position, velocity)
+    ]
 }
 
 fn serve_launch(

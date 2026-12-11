@@ -69,6 +69,8 @@ struct Arguments {
 enum Operation {
     /// Generate annotated two-arc phone tracks with the shared physics kernel.
     GenerateRealPhysics(real_physics_data::GenerateArgs),
+    /// Generate continuous procedural rallies with labeled racket contacts and bounces.
+    GenerateRallies(real_physics_data::rally::Args),
     /// Verify the coupled 11-control spline on CUDA at batch size 128.
     VerifyCoupledSpline,
     /// Train the expanded two-arc encoder from fresh weights.
@@ -1330,6 +1332,7 @@ fn main() -> Result<()> {
     let args = Arguments::parse();
     let device = Device::cuda(args.gpu);
     match args.operation {
+        Operation::GenerateRallies(args) => real_physics_data::rally::generate(args),
         Operation::GenerateRealPhysics(args) => real_physics_data::generate(args),
         Operation::VerifyCoupledSpline => coupled_spline::verify(&device),
         Operation::TrainRealPhysics(args) => stage2::train(args, &device),
