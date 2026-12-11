@@ -4,7 +4,14 @@ The Burn tagger trains from fresh weights on procedurally generated rallies. Eac
 
 A clean sample tracks the ball, including an out-of-play ball in the dead state. Distractors receive a negative cleanliness label and no phase loss. The first clean in-play observation after each hit supplies its onset and timing target. An entirely missed shot still contributes a reference event. Cropping a rally preserves the original observation labels.
 
-With `--timelines`, each example has zero, one or two points with probabilities 10%, 60% and 30%. Quiet spans last 4–12 seconds and can also precede or follow play. Stationary latches, drifting tracks and stray parabolic tracks last 5–30 frames before clipping or missing detections. These longer distractors are simulated. Projected out-of-play balls can bounce or roll through quiet intervals. A low final shot may strike the net. Its simulated speed drops at the mesh and its subsequent fall is dead. Omitting the flag preserves the seeded single-rally generator.
+With `--timelines`, each example has zero, one or two points with probabilities 10%, 60% and 30%. Quiet spans last 4–12 seconds and can precede or follow play. A low final shot may strike the net. Its simulated speed drops at the mesh and its subsequent fall is dead. Omitting the flag preserves the seeded single-rally generator.
+
+The timeline generator samples focal length uniformly from 850–1,850 px. The historical single-rally and two-arc generators keep their original 920–1,450 px range. All new motion comes from sampled parameters and the synthetic camera. The only external noise templates are the existing GridTrackNet gaps and short hand latch.
+
+- Each timeline has 2–4 stationary spots distributed across 2–98% of frame width and 5–95% of frame height. A burst alternates between two of these spots for 3–6 runs with 1–5 missing frames between runs. Active-play replacements can revisit the same spots.
+- Synthetic tracks last 5–90 frames before clipping, visibility loss or the end of an arc. Each track draws one per-axis jitter limit with equal probability of zero, 0.1–0.4 px or 1–2 px. Zero gives exact repeated pixels on stationary tracks.
+- World-space walks move horizontally at 0.5–2.5 m/s. Carried, bouncing and rolling balls belonging to the target court are clean and dead. Shoe and shirt tracks are distractors. Adjacent-court balls use the flight and bounce integrator and stay at `y < −3 m` or `y > 14 m`. They are distractors even when a full arc is visible.
+- On 60% of sampled serve openings, the server bounces the ball vertically in place before the toss. Floor contacts and hand taps in this routine generate no shot events or onset labels. A later crop can remove part or all of the routine.
 
 Each detection contributes 35 features including the calibrated ray, angular jumps, log gaps and ground-plane position. Five residual convolutions with dilations 1, 2, 4, 8 and 16 precede four transformer layers of width 160. At each layer, the four attention heads use fixed additive biases for signed separation `d = key time − query time` in seconds. The biases are `−3|d| − 2.5d`, `−3|d| + 2.5d`, `−10|d|` and zero. The first two favor opposite temporal directions, the third favors nearby observations and the fourth has unrestricted range. Schema 1 weights still load with the original two convolutions and standard attention.
 
@@ -20,11 +27,11 @@ Run from the checkout root with a CUDA device available. Use new output paths fo
 cargo build --locked --release --manifest-path rust/shot-model/Cargo.toml
 bin=rust/shot-model/target/release/snufspin-shot
 tools=benchmarks/trajectory/rally-tagger
-run=outputs/rally-tagger/v2
+run=outputs/rally-tagger/v3
 mkdir -p "$run"
-"$bin" generate-rallies "$run/train.jsonl" --timelines --rallies 15000 --seed 831
-"$bin" generate-rallies "$run/validation.jsonl" --timelines --rallies 480 --seed 832
-"$bin" generate-rallies "$run/test.jsonl" --timelines --rallies 640 --seed 833
+"$bin" generate-rallies "$run/train.jsonl" --timelines --rallies 15000 --seed 931
+"$bin" generate-rallies "$run/validation.jsonl" --timelines --rallies 480 --seed 932
+"$bin" generate-rallies "$run/test.jsonl" --timelines --rallies 640 --seed 933
 "$bin" train-rallies "$run" "$run/model" --epochs 20 --batch-size 32 --seed 831
 "$bin" infer-rallies "$run/model" "$run/test.jsonl" "$run/synthetic-pred"
 "$bin" infer-real-physics "$STAGE2" "$run/synthetic-pred/shots.jsonl" "$run/synthetic-pred/physics.jsonl"
@@ -34,6 +41,25 @@ python3 "$tools/physics.py" "$pred" --prepare "$run/test.jsonl"
 "$bin" infer-real-physics "$STAGE2" "$pred/oracle-shots.jsonl" "$pred/oracle-physics.jsonl"
 python3 "$tools/physics.py" "$pred"
 python3 -m unittest discover -s "$tools"
+~~~
+
+### Additional downtime-only check
+
+Use a fourth seed and keep only complete synthetic timelines with no reference events. Selection reads the generated event list before inference and does not depend on model output. The scorer counts every call on these clips as a false positive. The standard 640-timeline test still includes all of its original downtime and all of its hit references.
+
+~~~sh
+"$bin" generate-rallies "$run/challenge-all.jsonl" --timelines --rallies 5000 --seed 934
+python3 - "$run" <<'PYTHON'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+with (root / "challenge-all.jsonl").open() as src, (root / "challenge.jsonl").open("x") as dst:
+    for line in src:
+        if not json.loads(line)["events"]:
+            dst.write(line)
+PYTHON
+"$bin" infer-rallies "$run/model" "$run/challenge.jsonl" "$run/quiet"
+python3 "$tools/score.py" "$run/challenge.jsonl" "$run/quiet"
 ~~~
 
 For a measured clip, supply a JSONL row with a unique string `id`, the same calibrated pinhole `camera` as a ShotInput, and ordered `samples` containing `time_s` and undistorted `pixel` pairs. Use seconds since the start of the clip. The output file `events.jsonl` gives clip-relative racket times. Each row of `shots.jsonl` has the matching shot ID and unmarked physics input with times relative to that hit.
@@ -87,7 +113,9 @@ Six synthetic hits lacked a clean onset. Of 2,584 decoded synthetic shots, 1,455
 
 The short intervals were selected from known active play and reviewed after inference. Racket overlap and occlusion make some frame marks approximate. Mar 4 missed the serve, Oct 2 matched all three hits, and Mar 9 produced three extra calls and one miss at 100 ms. The sample is too small for a general real-world accuracy estimate. Across the full three minutes, 9 of the 15 earlier preliminary marks matched within 100 ms. Most of the 150 calls fall outside fully reviewed footage.
 
-## Timeline run (schema 2)
+## Original timeline run (schema 2)
+
+The original 5–30-frame timeline generator is available at commit `9ccc94f`. Its training, validation and test seeds were 831, 832 and 833. The extended generator uses new data seeds and keeps the same model schema, optimizer seed and 20-epoch schedule.
 
 Epoch 20 of 20 gave the lowest validation loss, 0.20473. The 15,000 training timelines contained 87,988 hits, 87,111 supervised onsets, 1,531 dead-only examples and 2,569 net contacts. The new validation set includes downtime, so its loss is not directly comparable with the first run. The historical test regenerated byte for byte with seed 733. On all 640 new test timelines, removing labels before inference reproduced both prediction files byte for byte. All 3,955 reference hits count toward recall, including 40 without a clean onset.
 
@@ -135,3 +163,25 @@ The bounds oracle uses the true contact time and all measured pixels until the n
 | All three returned a landing (2,532) | Clean oracle | 0.141 m | 3.013 m | 1,892 |
 
 The small median difference coexists with long error tails. These are conditional synthetic estimates. The pilot clips lack verified court-plane landing coordinates.
+
+## Extended downtime run (v3, schema 2)
+
+The 15,000 training timelines contained 87,449 racket contacts and 86,293 clean onsets. The generator produced 21,577 constant-pixel runs of at least five frames in training, including 102 lasting 90 frames. Sampled training focal lengths spanned 850.03–1,849.89 px. The training, validation and test files were generated in an isolated source copy with only the GridTrackNet noise file and the scorer staged under benchmarks. No CalTennis inputs, predictions, labels or calibration files were used for this run.
+
+The new tagger trained from scratch with the same architecture, optimizer seed and schedule as v2. Epoch 20 had the lowest synthetic validation loss (0.24877). The new test included 3,779 reference hits, including 44 without a clean onset. Stripping labels reproduced both the event and shot files byte for byte. The original 512-rally generator still reproduced its test file byte for byte.
+
+| Synthetic test at ±100 ms | v2 precision / recall | v3 precision / recall | v2 → v3 matched hits | v2 → v3 median matched error |
+| --- | ---: | ---: | ---: | ---: |
+| 640 extended timelines, seed 933 | 89.1% / 89.8% | 93.6% / 90.9% | 3,395 → 3,435 | 15.0 → 13.2 ms |
+| 640 original timelines, seed 833 | 92.8% / 91.0% | 92.3% / 91.4% | 3,598 → 3,614 | 14.1 → 13.6 ms |
+| 512 single rallies, seed 733 | 95.8% / 94.6% | 95.9% / 94.7% | 2,356 → 2,359 | 12.7 → 11.4 ms |
+
+At ±50 ms on the extended test, precision and recall changed from 79.1% / 79.8% to 84.0% / 81.6%. The new model emitted 3,671 calls, including 3,084 matches within 50 ms.
+
+| Synthetic downtime only | Clips | v2 false calls (affected clips) | v3 false calls (affected clips) |
+| --- | ---: | ---: | ---: |
+| Independent subset, seed 934 | 499 | 48 (42) | 0 (0) |
+| Extended test, seed 933 | 62 | 12 (11) | 0 (0) |
+| Original timeline test, seed 833 | 73 | 0 (0) | 4 (4) |
+
+The original downtime subset regressed. The other two checks measure rejection on draws from the new simulator and do not establish real-footage performance. Keep both checkpoints for a paired comparison once the manual review is complete.
