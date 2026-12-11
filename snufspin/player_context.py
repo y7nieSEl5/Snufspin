@@ -1,0 +1,141 @@
+"""Position coverage and optional ball-relative cues from a cached player track."""
+
+from bisect import bisect_left, bisect_right
+import math
+from statistics import median
+
+from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE
+from .players import SIDES, SLOTS
+
+
+def _grounded(p):
+    return p["visible"] and not p["edge_clipped"] and p["position_source"] == "ankles"
+
+
+def _wrist(p, joint):
+    if p["visible"]:
+        x, y, confidence = p["keypoints"][joint]
+        if confidence >= .5:
+            return x, y
+    return None
+
+
+def _height(p):
+    return p["box_xyxy_px"][3] - p["box_xyxy_px"][1]
+
+
+def _runs(times, track, usable):
+    """Contiguous usable ranges, split at misses and large timestamp gaps."""
+    start = None
+    for i, p in enumerate(track):
+        valid = usable(p)
+        if start is not None and (not valid or times[i] - times[i - 1] > .15):
+            yield start, i
+            start = None
+        if start is None and valid:
+            start = i
+    if start is not None:
+        yield start, len(track)
+
+
+def _foot_speeds(times, track):
+    # Compare two short medians, not successive noisy ankle projections.
+    speed = [None] * len(track)
+    for first, stop in _runs(times, track, _grounded):
+        def midpoint(a, b):
+            return [median(p[key] for p in track[a:b]) for key in ("x_m", "y_m")]
+
+        for i in range(first, stop):
+            left = bisect_left(times, times[i] - .30, first, i)
+            right = bisect_right(times, times[i] + .30, i, stop)
+            if times[right - 1] - times[left] < .25:
+                continue
+            a = bisect_right(times, times[left] + .10, left, right)
+            b = bisect_left(times, times[right - 1] - .10, a, right)
+            dt = median(times[b:right]) - median(times[left:a])
+            speed[i] = math.dist(midpoint(left, a), midpoint(b, right)) / dt
+    return speed
+
+
+def _wrist_peaks(times, track):
+    peaks = [None] * len(track)
+    for joint in (9, 10):
+        for first, stop in _runs(times, track, lambda p: _wrist(p, joint) is not None):
+            for i in range(first, stop):
+                j = bisect_left(times, times[i] + .035, i + 1, stop)
+                if j == stop or times[j] - times[i] > .10:
+                    continue
+                span = times[j] - times[i]
+                size = (_height(track[i]) + _height(track[j])) * .5
+                speed = math.dist(_wrist(track[i], joint), _wrist(track[j], joint)) / (size * span)
+                # Both endpoints must lie inside the same +/-80ms contact window.
+                lo = bisect_left(times, times[j] - .08, first, stop)
+                hi = bisect_right(times, times[i] + .08, lo, stop)
+                for k in range(lo, hi):
+                    peaks[k] = max(peaks[k] or 0., speed)
+    return peaks
+
+
+def _summary(times, track, speed):
+    zones = {"net_to_service": 0., "service_to_baseline": 0., "behind_baseline": 0.}
+    seconds = 0.
+    for i, (p, q) in enumerate(zip(track, track[1:])):
+        dt = times[i + 1] - times[i]
+        if dt > .15 or not (_grounded(p) and _grounded(q)):
+            continue
+        seconds += dt
+        depth = abs((p["x_m"] + q["x_m"]) / 2 - LENGTH / 2)
+        zone = ("net_to_service" if depth <= SERVICE_DISTANCE else
+                "service_to_baseline" if depth <= LENGTH / 2 else "behind_baseline")
+        zones[zone] += dt
+    valid = [s for s in speed if s is not None]
+    return dict(track_id=track[0]["track_id"], visible_frames=sum(p["visible"] for p in track),
+                clipped_frames=sum(p["edge_clipped"] for p in track),
+                usable_position_frames=sum(map(_grounded, track)), observed_s=seconds,
+                zone_seconds=zones, median_speed_m_s=median(valid) if valid else None)
+
+
+def _features(p, point, speed, peak):
+    row = dict(track_id=p["track_id"], visible=p["visible"], edge_clipped=p["edge_clipped"],
+               wrist_proximity=None, box_proximity=None, wrist_peak_heights_s=peak,
+               foot_speed_m_s=speed, x_normalized=None, y_normalized=None)
+    if not p["visible"]:
+        return row
+    if _grounded(p):
+        row.update(x_normalized=p["x_m"] / LENGTH, y_normalized=p["y_m"] / DOUBLES_WIDTH)
+    x, y = point.x_px, point.y_px
+    l, t, r, b = p["box_xyxy_px"]
+    distance = math.hypot(max(l - x, 0, x - r), max(t - y, 0, y - b))
+    row["box_proximity"] = math.exp(-2 * distance / _height(p))
+    wrists = [w for j in (9, 10) if (w := _wrist(p, j)) is not None]
+    if wrists:
+        closest = min(math.dist((x, y), w) for w in wrists)
+        row["wrist_proximity"] = math.exp(-2 * closest / _height(p))
+    return row
+
+
+def player_context(report, camera, points=()):
+    """Keep each measured ball token, including those with zero visible players."""
+    times = report["timestamps_s"]
+    measured = sorted((p for p in points if p.provenance == "measured"), key=lambda p: p.frame)
+    result = {k: report[k] for k in ("video_sha256", "calibration_sha256", "mode", "camera_end")}
+    result.update(schema_version=1, span_s=times[-1] - times[0], tracks=[], samples=[])
+    for point in measured:
+        x, y = point.x_px, point.y_px
+        w, h = report["width"], report["height"]
+        border = min(x / w, y / h, (w - x) / w, (h - y) / h)
+        elevation = None if camera is None else math.asin(camera.pixel_ray([x, y])[1][2])
+        result["samples"].append(dict(frame=point.frame, time_s=times[point.frame], pixel=[x, y],
+                                      ray_elevation_rad=elevation, ball_near_border=border <= .05,
+                                      near=[], far=[]))
+    for s in SIDES:
+        for index in range(SLOTS[report["mode"]]):
+            track = [f[s][index] for f in report["frames"]]
+            speed = _foot_speeds(times, track)
+            result["tracks"].append(_summary(times, track, speed))
+            if measured:
+                peaks = _wrist_peaks(times, track)
+                for point, sample in zip(measured, result["samples"]):
+                    i = point.frame
+                    sample[s].append(_features(track[i], point, speed[i], peaks[i]))
+    return result
