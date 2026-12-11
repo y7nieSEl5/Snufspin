@@ -119,7 +119,10 @@ struct Token {
     offset: Option<f32>,
 }
 
-fn read_split(path: &Path) -> Result<Vec<Vec<Vec<Token>>>> {
+type Crop = Vec<Token>;
+type Timeline = Vec<Crop>;
+
+fn read_split(path: &Path) -> Result<Vec<Timeline>> {
     let mut clips = Vec::new();
     for (index, line) in BufReader::new(File::open(path)?).lines().enumerate() {
         let rally: Rally = serde_json::from_str(&line?)
