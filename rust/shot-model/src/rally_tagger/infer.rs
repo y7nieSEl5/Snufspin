@@ -18,7 +18,7 @@ struct Input {
     #[serde(alias = "rally_id")]
     id: serde_json::Value,
     camera: Camera,
-    samples: Vec<Detection>,
+    samples: Vec<Observation>,
 }
 
 pub(super) fn windows(d: &[Detection]) -> Vec<(std::ops::Range<usize>, std::ops::Range<usize>)> {
@@ -42,19 +42,18 @@ pub(super) fn windows(d: &[Detection]) -> Vec<(std::ops::Range<usize>, std::ops:
     ranges
 }
 
-fn predict(
-    model: &Tagger,
-    camera: &Camera,
-    d: &[Detection],
-    device: &Device,
-) -> Result<Vec<Score>> {
-    let x = features(camera, d)?;
+fn predict(model: &Tagger, inputs: &Inputs, device: &Device) -> Result<Vec<Score>> {
+    let width = model.input_width();
+    let d = &inputs.detections;
     let mut scores = Vec::with_capacity(d.len());
     for (context, interior) in windows(d) {
         let n = context.len();
         let input = tensor(
-            x[context.clone()].as_flattened().to_vec(),
-            [1, n, WIDTH],
+            inputs.rows[context.clone()]
+                .iter()
+                .flat_map(|row| row[..width].iter().copied())
+                .collect(),
+            [1, n, width],
             device,
         );
         let mask = Tensor::from_data(TensorData::new(vec![false; n], [1, n]), device);
@@ -87,7 +86,7 @@ pub fn infer(args: InferArgs, device: &Device) -> Result<()> {
     }
     let meta: Metadata = crate::read_json(&args.checkpoint.join("tagger.json"))?;
     ensure!(
-        matches!(meta.schema_version, 1 | 2),
+        matches!(meta.schema_version, 1..=3),
         "unknown tagger schema"
     );
     let model = Tagger::new(device, meta.schema_version)
@@ -101,12 +100,13 @@ pub fn infer(args: InferArgs, device: &Device) -> Result<()> {
     for (index, line) in inputs.lines().enumerate() {
         let row: Input = serde_json::from_str(&line?)
             .with_context(|| format!("invalid rally at line {}", index + 1))?;
+        let inputs = features(&row.camera, row.samples.iter())?;
         ensure!(
-            row.samples.first().is_none_or(|d| d.time_s >= 0.),
+            inputs.detections.first().is_none_or(|d| d.time_s >= 0.),
             "negative clip timestamp"
         );
-        let scores = predict(&model, &row.camera, &row.samples, device)?;
-        let decoded = decode(&row.samples, &scores);
+        let scores = predict(&model, &inputs, device)?;
+        let decoded = decode(&inputs.detections, &scores);
         let mut hits = Vec::new();
         for (j, shot) in decoded.into_iter().enumerate() {
             let id = format!(

@@ -1,5 +1,4 @@
-//! Sparse, camera-calibrated shot tagging. Only timestamps, pixels and camera
-//! parameters enter the feature extractor. Labels are consumed by loss alone.
+//! Sparse shot tagging with optional pooled player context. Labels are consumed by loss alone.
 use anyhow::{Context, Result, ensure};
 use burn::{
     nn::{
@@ -25,6 +24,8 @@ use std::{
 
 mod decode;
 pub mod infer;
+mod players;
+use players::Observation;
 
 use crate::{
     adamw,
@@ -35,7 +36,8 @@ use crate::{
     ray_features, write_json,
 };
 
-const WIDTH: usize = ray_features::COUPLED_WIDTH + 9;
+const BALL_WIDTH: usize = ray_features::COUPLED_WIDTH + 9;
+const WIDTH: usize = BALL_WIDTH + 2 * players::SIDE_WIDTH + 2;
 const HIDDEN: usize = 160;
 const WINDOW: f32 = 12.;
 const OFFSET_UNIT: f32 = 0.05;
@@ -58,12 +60,15 @@ pub struct TrainArgs {
     batch_size: usize,
     #[arg(long, default_value_t = 731)]
     seed: u64,
+    /// Train a schema-3 checkpoint using per-sample pooled player summaries.
+    #[arg(long)]
+    player_context: bool,
 }
 
 #[derive(Deserialize)]
 struct Sample {
     #[serde(flatten)]
-    detection: Detection,
+    observation: Observation,
     clean: bool,
     phase: String,
     onset_offset_s: Option<f32>,
@@ -75,7 +80,16 @@ struct Rally {
     samples: Vec<Sample>,
 }
 
-fn features(camera: &Camera, detections: &[Detection]) -> Result<Vec<[f32; WIDTH]>> {
+struct Inputs {
+    detections: Vec<Detection>,
+    rows: Vec<[f32; WIDTH]>,
+}
+
+fn features<'a>(
+    camera: &Camera,
+    samples: impl Iterator<Item = &'a Observation> + Clone,
+) -> Result<Inputs> {
+    let detections: Vec<_> = samples.clone().map(|s| s.detection.clone()).collect();
     camera.validate()?;
     ensure!(
         detections
@@ -85,11 +99,12 @@ fn features(camera: &Camera, detections: &[Detection]) -> Result<Vec<[f32; WIDTH
         "invalid rally detections"
     );
     let rays: Vec<_> = detections.iter().map(|d| camera.ray(d.pixel)).collect();
-    Ok((0..detections.len())
-        .map(|i| {
+    let rows: Vec<_> = samples
+        .enumerate()
+        .map(|(i, sample)| {
             let mut row = [0.; WIDTH];
             let n = ray_features::COUPLED_WIDTH;
-            row[..n].copy_from_slice(&ray_features::coupled_token(detections, &rays, camera, i));
+            row[..n].copy_from_slice(&ray_features::coupled_token(&detections, &rays, camera, i));
             for (j, other) in [i.checked_sub(1), Some(i + 1)].into_iter().enumerate() {
                 if let Some(k) = other.filter(|&k| k < rays.len()) {
                     let dt = (detections[k].time_s - detections[i].time_s).abs();
@@ -104,9 +119,16 @@ fn features(camera: &Camera, detections: &[Detection]) -> Result<Vec<[f32; WIDTH
                 row[n + 7] = (ground[0] / 23.77).clamp(-4., 4.);
                 row[n + 8] = (ground[1] / 10.97).clamp(-4., 4.);
             }
+            sample.append(&mut row, camera, rays[i][2]);
             row
         })
-        .collect())
+        .collect();
+    ensure!(
+        rows.iter()
+            .all(|r| r[BALL_WIDTH..].iter().all(|x| x.is_finite())),
+        "nonfinite player context"
+    );
+    Ok(Inputs { detections, rows })
 }
 
 #[derive(Clone)]
@@ -122,13 +144,21 @@ struct Token {
 type Crop = Vec<Token>;
 type Timeline = Vec<Crop>;
 
-fn read_split(path: &Path) -> Result<Vec<Timeline>> {
+fn read_split(path: &Path, player_context: bool) -> Result<Vec<Timeline>> {
     let mut clips = Vec::new();
     for (index, line) in BufReader::new(File::open(path)?).lines().enumerate() {
         let rally: Rally = serde_json::from_str(&line?)
             .with_context(|| format!("{} row {}", path.display(), index + 1))?;
-        let ds: Vec<_> = rally.samples.iter().map(|s| s.detection.clone()).collect();
-        let inputs = features(&rally.camera, &ds)?;
+        ensure!(
+            !player_context || rally.samples.iter().all(|s| s.observation.has_players()),
+            "{} row {} lacks pooled players for --player-context",
+            path.display(),
+            index + 1
+        );
+        let Inputs {
+            detections: ds,
+            rows: inputs,
+        } = features(&rally.camera, rally.samples.iter().map(|s| &s.observation))?;
         let mut crops = Vec::new();
         for (context, interior) in infer::windows(&ds) {
             let mut tokens = Vec::with_capacity(context.len());
@@ -179,7 +209,8 @@ struct Tagger {
 impl Tagger {
     fn new(dev: &Device, version: u32) -> Self {
         Self {
-            project: LinearConfig::new(WIDTH, HIDDEN).init(dev),
+            project: LinearConfig::new(if version == 3 { WIDTH } else { BALL_WIDTH }, HIDDEN)
+                .init(dev),
             temporal: (0..if version == 1 { 2 } else { 5 })
                 .map(|_| LinearConfig::new(3 * HIDDEN, HIDDEN).init(dev))
                 .collect(),
@@ -272,10 +303,15 @@ impl Tagger {
         )
     }
 
+    fn input_width(&self) -> usize {
+        self.project.weight.val().dims()[0]
+    }
+
     fn loss(&self, clips: &[&[Token]], dev: &Device) -> Tensor<1> {
+        let width = self.input_width();
         let b = clips.len();
         let n = clips.iter().map(|v| v.len()).max().unwrap();
-        let mut x = vec![0.; b * n * WIDTH];
+        let mut x = vec![0.; b * n * width];
         let mut mask = vec![true; b * n];
         let mut times = vec![0.; b * n];
         let mut supervised = vec![0.; b * n];
@@ -286,7 +322,7 @@ impl Tagger {
         for (i, clip) in clips.iter().enumerate() {
             for (j, t) in clip.iter().enumerate() {
                 let k = i * n + j;
-                x[k * WIDTH..(k + 1) * WIDTH].copy_from_slice(&t.input);
+                x[k * width..(k + 1) * width].copy_from_slice(&t.input[..width]);
                 mask[k] = false;
                 times[k] = t.time_s;
                 if !t.supervised {
@@ -306,7 +342,7 @@ impl Tagger {
         let mask: Tensor<2, Bool> = Tensor::from_data(TensorData::new(mask, [b, n]), dev);
         let valid = tensor(supervised, [b, n], dev);
         let pred = self.forward(
-            tensor(x, [b, n, WIDTH], dev),
+            tensor(x, [b, n, width], dev),
             mask,
             tensor(times, [b, n], dev),
         );
@@ -338,13 +374,14 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
         args.epochs > 0 && args.batch_size > 0,
         "require positive epochs and batch size"
     );
-    let train = read_split(&args.dataset.join("train.jsonl"))?;
-    let validation = read_split(&args.dataset.join("validation.jsonl"))?;
+    let version = if args.player_context { 3 } else { 2 };
+    let train = read_split(&args.dataset.join("train.jsonl"), args.player_context)?;
+    let validation = read_split(&args.dataset.join("validation.jsonl"), args.player_context)?;
     fs::create_dir(&args.output).context("use a fresh checkpoint directory")?;
     let dev = device.clone().autodiff();
     dev.seed(args.seed);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
-    let mut model = Tagger::new(&dev, 2).train();
+    let mut model = Tagger::new(&dev, version).train();
     let mut optimizer = adamw();
     let mut best = f32::INFINITY;
     let mut eval: Vec<_> = validation.iter().flatten().map(Vec::as_slice).collect();
@@ -401,7 +438,7 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
                 .map_err(|e| anyhow::anyhow!("save tagger: {e:?}"))?;
             write_json(
                 &args.output.join("tagger.json"),
-                &serde_json::json!({"epoch":epoch+1,"validation_loss":val,"seed":args.seed,"schema_version":2}),
+                &serde_json::json!({"epoch":epoch+1,"validation_loss":val,"seed":args.seed,"schema_version":version}),
             )?;
         }
     }
@@ -414,12 +451,36 @@ mod tests {
     use crate::motion::values;
 
     #[test]
+    fn pooled_model_consumes_the_added_features() {
+        let device = Device::cuda(0);
+        let model = Tagger::new(&device, 3).valid();
+        assert_eq!(model.input_width(), WIDTH);
+        let mut crop: Vec<_> = (0..4)
+            .map(|i| Token {
+                time_s: i as f32 * 0.05,
+                supervised: true,
+                input: [0.; WIDTH],
+                clean: true,
+                phase: 1,
+                offset: None,
+            })
+            .collect();
+        let loss = |v: &[Token]| model.loss(&[v], &device).into_scalar::<f32>();
+        let before = loss(&crop);
+        crop[0].input[44] = 1.;
+        crop[0].input[52] = 3.;
+        let after = loss(&crop);
+        assert!(before.is_finite() && after.is_finite());
+        assert!((before - after).abs() > 1e-6);
+    }
+
+    #[test]
     fn encoder_uses_elapsed_time_and_masks_context_labels() {
         let dev = Device::cuda(0);
         let model = Tagger::new(&dev, 2).valid();
         let input = tensor(
-            (0..4 * WIDTH).map(|i| (i as f32).sin()).collect(),
-            [1, 4, WIDTH],
+            (0..4 * BALL_WIDTH).map(|i| (i as f32).sin()).collect(),
+            [1, 4, BALL_WIDTH],
             &dev,
         );
         let predict = |times| {
