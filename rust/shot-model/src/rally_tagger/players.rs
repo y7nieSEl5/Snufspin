@@ -2,21 +2,21 @@
 //! unpooled keypoints never reach the network.
 use super::{BALL_WIDTH, WIDTH};
 use crate::{data::Detection, geometry::Camera};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub(super) const SIDE_WIDTH: usize = 9;
 
-#[derive(Deserialize)]
-struct Side {
-    any_visible: bool,
-    any_clipped: bool,
-    wrist_proximity: Option<f32>,
-    box_proximity: Option<f32>,
-    wrist_peak_heights_s: Option<f32>,
-    foot_speed_m_s: Option<f32>,
-    x_normalized: Option<f32>,
-    y_normalized: Option<f32>,
-    max_wrist_peak_heights_s: Option<f32>,
+#[derive(Default, Deserialize, Serialize)]
+pub(crate) struct Side {
+    pub(crate) any_visible: bool,
+    pub(crate) any_clipped: bool,
+    pub(crate) wrist_proximity: Option<f32>,
+    pub(crate) box_proximity: Option<f32>,
+    pub(crate) wrist_peak_heights_s: Option<f32>,
+    pub(crate) foot_speed_m_s: Option<f32>,
+    pub(crate) x_normalized: Option<f32>,
+    pub(crate) y_normalized: Option<f32>,
+    pub(crate) max_wrist_peak_heights_s: Option<f32>,
 }
 
 impl Side {
@@ -40,10 +40,10 @@ impl Side {
     }
 }
 
-#[derive(Deserialize)]
-struct Players {
-    near: Side,
-    far: Side,
+#[derive(Default, Deserialize, Serialize)]
+pub(crate) struct Players {
+    pub(crate) near: Side,
+    pub(crate) far: Side,
 }
 
 #[derive(Deserialize)]

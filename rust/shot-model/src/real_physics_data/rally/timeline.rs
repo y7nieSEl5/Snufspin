@@ -228,6 +228,7 @@ fn dead_sample(
             phase: "dead",
             clean,
             onset_offset_s: None,
+            players: None,
         });
     }
 }

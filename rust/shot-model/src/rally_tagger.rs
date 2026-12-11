@@ -24,7 +24,7 @@ use std::{
 
 mod decode;
 pub mod infer;
-mod players;
+pub(crate) mod players;
 use players::Observation;
 
 use crate::{
@@ -63,6 +63,9 @@ pub struct TrainArgs {
     /// Train a schema-3 checkpoint using per-sample pooled player summaries.
     #[arg(long)]
     player_context: bool,
+    /// Relative weight of the clean onset offset regression loss.
+    #[arg(long, default_value_t = 0.35)]
+    timing_weight: f32,
 }
 
 #[derive(Deserialize)]
@@ -307,7 +310,7 @@ impl Tagger {
         self.project.weight.val().dims()[0]
     }
 
-    fn loss(&self, clips: &[&[Token]], dev: &Device) -> Tensor<1> {
+    fn loss(&self, clips: &[&[Token]], dev: &Device, timing_weight: f32) -> Tensor<1> {
         let width = self.input_width();
         let b = clips.len();
         let n = clips.iter().map(|v| v.len()).max().unwrap();
@@ -365,7 +368,7 @@ impl Tagger {
             huber(softplus(field(7), 1.) - tensor(offsets, [b, n], dev)),
             onset,
         );
-        cleanliness + phase + hits + timing * 0.35
+        cleanliness + phase + hits + timing * timing_weight
     }
 }
 
@@ -373,6 +376,10 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
     ensure!(
         args.epochs > 0 && args.batch_size > 0,
         "require positive epochs and batch size"
+    );
+    ensure!(
+        args.timing_weight.is_finite() && args.timing_weight >= 0.,
+        "invalid timing weight"
     );
     let version = if args.player_context { 3 } else { 2 };
     let train = read_split(&args.dataset.join("train.jsonl"), args.player_context)?;
@@ -407,7 +414,7 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
         batches.shuffle(&mut rng);
         let mut total = 0.;
         for (step, batch) in batches.iter().enumerate() {
-            let loss = model.loss(batch, &dev);
+            let loss = model.loss(batch, &dev, args.timing_weight);
             let value = loss.clone().into_scalar::<f32>();
             ensure!(value.is_finite(), "nonfinite training loss");
             let gradients = GradientsParams::from_grads(loss.backward(), &model);
@@ -421,7 +428,12 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
         let snapshot = model.valid();
         let val = eval
             .chunks(args.batch_size)
-            .map(|batch| snapshot.loss(batch, device).into_scalar::<f32>() * batch.len() as f32)
+            .map(|batch| {
+                snapshot
+                    .loss(batch, device, args.timing_weight)
+                    .into_scalar::<f32>()
+                    * batch.len() as f32
+            })
             .sum::<f32>()
             / eval.len() as f32;
         ensure!(val.is_finite(), "nonfinite validation loss");
@@ -438,7 +450,7 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
                 .map_err(|e| anyhow::anyhow!("save tagger: {e:?}"))?;
             write_json(
                 &args.output.join("tagger.json"),
-                &serde_json::json!({"epoch":epoch+1,"validation_loss":val,"seed":args.seed,"schema_version":version}),
+                &serde_json::json!({"epoch":epoch+1,"validation_loss":val,"seed":args.seed,"schema_version":version,"timing_weight":args.timing_weight}),
             )?;
         }
     }
@@ -465,7 +477,7 @@ mod tests {
                 offset: None,
             })
             .collect();
-        let loss = |v: &[Token]| model.loss(&[v], &device).into_scalar::<f32>();
+        let loss = |v: &[Token]| model.loss(&[v], &device, 0.35).into_scalar::<f32>();
         let before = loss(&crop);
         crop[0].input[44] = 1.;
         crop[0].input[52] = 3.;
@@ -503,7 +515,7 @@ mod tests {
                 offset: None,
             })
             .collect();
-        let loss = |v: &[Token]| model.loss(&[v], &dev).into_scalar::<f32>();
+        let loss = |v: &[Token]| model.loss(&[v], &dev, 0.35).into_scalar::<f32>();
         let before = loss(&crop);
         crop[0].clean = true;
         crop[0].phase = 3;

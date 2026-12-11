@@ -126,13 +126,19 @@ impl Camera {
     }
 
     pub fn project(&self, position: Vec3) -> Option<[f32; 2]> {
+        let p = self.project_unclipped(position)?;
+        self.contains(p).then_some(p)
+    }
+
+    pub(crate) fn project_unclipped(&self, position: Vec3) -> Option<[f32; 2]> {
         let xyz = sub(position, self.position_m);
         let q = self.world_to_camera.map(|row| dot(row, xyz));
         if q[2] <= 0.01 {
             return None;
         }
-        let p = std::array::from_fn(|i| q[i] / q[2] * self.focal_px[i] + self.principal_px[i]);
-        self.contains(p).then_some(p)
+        Some(std::array::from_fn(|i| {
+            q[i] / q[2] * self.focal_px[i] + self.principal_px[i]
+        }))
     }
 
     pub fn contains(&self, p: [f32; 2]) -> bool {

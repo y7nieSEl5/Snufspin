@@ -1,6 +1,7 @@
 //! Continuous rallies on one camera clock. Racket impulses change velocity at
 //! the previous arc's position; ground contacts use the shared bounce kernel.
 mod noise;
+mod players;
 mod timeline;
 use super::*;
 use noise::Noise;
@@ -17,6 +18,9 @@ pub struct Args {
     /// Include multi-point timelines, downtime, longer distractors and net errors.
     #[arg(long)]
     timelines: bool,
+    /// Attach synthetic player context to each measured and distractor ball token.
+    #[arg(long)]
+    player_context: bool,
 }
 
 #[derive(Serialize)]
@@ -24,6 +28,8 @@ struct Event {
     time_s: f64,
     position_m: Vector3,
     kind: &'static str,
+    #[serde(skip)]
+    serve: bool,
 }
 
 impl Event {
@@ -32,6 +38,7 @@ impl Event {
             time_s: point.time_s,
             position_m: point.state.position_m,
             kind,
+            serve: false,
         }
     }
 }
@@ -43,6 +50,8 @@ struct Sample {
     phase: &'static str,
     clean: bool,
     onset_offset_s: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    players: Option<crate::rally_tagger::players::Players>,
 }
 
 fn next_frame(clock: CaptureClock, time: f64) -> usize {
@@ -70,6 +79,7 @@ fn append_samples(
                 phase,
                 clean: true,
                 onset_offset_s: None,
+                players: None,
             });
         }
     }
@@ -281,7 +291,9 @@ fn rally(
                 .collect();
             append_samples(&mut samples, &toss, camera, "dead", rng);
         }
-        events.push(Event::at(launch, "hit"));
+        let mut hit = Event::at(launch, "hit");
+        hit.serve = shot == 0 && opener.is_serve();
+        events.push(hit);
         let end = intercept.map_or(f64::INFINITY, |p| p.time_s);
         for (arc, phase) in [
             (
@@ -392,10 +404,15 @@ pub fn generate(args: Args) -> Result<()> {
     let noise = Noise::load()?;
     let mut writer = BufWriter::new(File::create_new(&args.output)?);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
+    // Keep the seeded ball tracks byte-for-byte independent of this augmentation.
+    let mut pose_rng = ChaCha8Rng::seed_from_u64(args.seed ^ 0x927b_043c_137e_7921);
     for id in 0..args.rallies {
-        let (camera, fps, events, samples) =
+        let (camera, fps, events, mut samples) =
             timeline::generate(args.timelines, &noise, &mut rng)
                 .with_context(|| format!("could not generate timeline {id}"))?;
+        if args.player_context {
+            players::attach(&camera, fps, &events, &mut samples, &mut pose_rng);
+        }
         write_line(
             &mut writer,
             &json!({"rally_id":id,"camera":camera,"fps":fps,"events":events,"samples":samples}),
@@ -414,6 +431,7 @@ mod tests {
             time_s,
             position_m: [0.; 3],
             kind: "hit",
+            serve: false,
         });
         let mut samples = [
             (0.1, false),
@@ -428,6 +446,7 @@ mod tests {
             phase: "incoming_to_far",
             clean,
             onset_offset_s: None,
+            players: None,
         });
         assign_onsets(&events, &mut samples);
         assert!(samples[0].onset_offset_s.is_none() && samples[1].onset_offset_s.is_none());
