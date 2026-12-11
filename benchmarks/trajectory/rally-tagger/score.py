@@ -8,22 +8,26 @@ from pathlib import Path
 from statistics import median
 
 
-def match(truth, predicted, tolerance):
+def match_pairs(truth, predicted, tolerance):
     # For ordered events, maximizing cardinality then minimizing absolute error
     # has a noncrossing optimum. A call can match at most one reference hit.
-    previous = [(0, 0.0, ())] * (len(predicted) + 1)
-    ordered = sorted(predicted)
-    for t in sorted(truth):
-        row = [(0, 0.0, ())]
-        for j, p in enumerate(ordered, 1):
+    previous = [(0, 0.0, (), ())] * (len(predicted) + 1)
+    ordered = sorted((t, i) for i, t in enumerate(predicted))
+    for t, ti in sorted((t, i) for i, t in enumerate(truth)):
+        row = [(0, 0.0, (), ())]
+        for j, (p, pi) in enumerate(ordered, 1):
             best = max(previous[j], row[-1])
             error = abs(t - p)
             if error <= tolerance:
-                n, cost, errors = previous[j - 1]
-                best = max(best, (n + 1, cost - error, errors + (error,)))
+                n, cost, errors, pairs = previous[j - 1]
+                best = max(best, (n + 1, cost - error, errors + (error,), pairs + ((ti, pi),)))
             row.append(best)
         previous = row
-    return previous[-1][2]
+    return previous[-1][3]
+
+
+def match(truth, predicted, tolerance):
+    return [abs(truth[i] - predicted[j]) for i, j in match_pairs(truth, predicted, tolerance)]
 
 
 def read_rows(path):
