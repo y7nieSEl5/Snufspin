@@ -5,6 +5,7 @@ import numpy as np
 from scipy.optimize import approx_fprime, least_squares
 
 from benchmarks.trajectory.two_arc.launch_audit import target_outcome
+from benchmarks.trajectory.two_arc.stage2_benchmark import group_errors
 from benchmarks.trajectory.two_arc.fit import (
     BASIS, RADIUS, IncomingProblem, ReboundProblem, forward_rebound, integrate,
     BouncePolicy, local_rebound, rebound_heading_prior, rebound_velocity, select,
@@ -12,6 +13,16 @@ from benchmarks.trajectory.two_arc.fit import (
 
 
 class TargetAuditTests(unittest.TestCase):
+    def test_group_errors_separate_coverage_from_accuracy(self):
+        fit = dict(mount="sideline", actual_stroke="volley", predicted_stroke="volley",
+                   method="two_arc_ode", landing_m=0.08)
+        miss = dict(mount="sideline", actual_stroke="lob", predicted_stroke="short",
+                    method="one_arc_spline")
+        stats = group_errors([fit, miss], lambda r: r["mount"])["sideline"]
+        self.assertEqual((stats["cases"], stats["ode"], stats["stroke_correct"]), (2, 1, 1))
+        self.assertEqual(stats["landing_m"], dict(n=1, median=0.08, p90=0.08))
+        self.assertIsNone(stats["reported_rpm"]["median"])
+
     def test_service_and_singles_limits_from_either_end(self):
         for start, good, long, wide in [
             ([0., 4.], [17., 6.], [19., 6.], [17., 10.]),

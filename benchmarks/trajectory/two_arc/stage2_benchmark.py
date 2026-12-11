@@ -83,7 +83,41 @@ def synthetic(dataset, split, predictions):
                              target=truth.get("target"),
                              focal_px=obs["input"]["camera"]["focal_px"][0],
                              contact_occluded=truth.get("contact_occluded", False), **error))
-    return {name: stat.summary() for name, stat in stats.items()}, detailed
+    report = {name: stat.summary() for name, stat in stats.items()}
+    for name, summary in report.items():
+        selected = [r for r in detailed if r["paired"] == (name == "two_arc")]
+        summary["by_mount"] = group_errors(selected, lambda r: r["mount"])
+        summary["by_profile"] = group_errors(selected, lambda r: r["profile"])
+        summary["by_target"] = group_errors(selected, lambda r: (r["target"] or {}).get("outcome"))
+        if name == "two_arc":
+            summary["by_contact"] = group_errors(
+                selected, lambda r: "occluded" if r["contact_occluded"] else "ordinary")
+    return report, detailed
+
+
+def error_stats(rows, field):
+    values = [r[field] for r in rows if field in r]
+    return dict(n=len(values), median=median(values),
+                p90=float(np.percentile(values, 90)) if values else None)
+
+
+def group_errors(rows, key):
+    """Keep reporting coverage next to conditional errors, including for short flights."""
+    groups = {}
+    for row in rows:
+        label = key(row)
+        if label is not None:
+            groups.setdefault(label, []).append(row)
+    report = {}
+    for label, group in sorted(groups.items()):
+        strokes = [r for r in group if r["actual_stroke"] and r["predicted_stroke"]]
+        stats = dict(cases=len(group), ode=sum(r["method"] == "two_arc_ode" for r in group),
+                     stroke_scored=len(strokes),
+                     stroke_correct=sum(r["actual_stroke"] == r["predicted_stroke"] for r in strokes))
+        for field in ("landing_m", "speed_kmh", "reported_rpm"):
+            stats[field] = error_stats(group, field)
+        report[label] = stats
+    return report
 
 
 def calibrate_spin(dataset, predictions, checkpoint, output, depth_anchor_sigma_m=None):
@@ -133,11 +167,7 @@ class Reporter:
     def summary(self):
         rows = self.rows
         fields = ("bounce_ms", "refined_ms", "landing_m", "speed_kmh", "reported_rpm", "neural_rpm")
-        measures = {}
-        for field in fields:
-            present = [row[field] for row in rows if field in row]
-            measures[field] = dict(n=len(present), median=median(present),
-                                   p90=float(np.percentile(present, 90)) if present else None)
+        measures = {field: error_stats(rows, field) for field in fields}
         def tally(field):
             return dict(correct=sum(row.get(field, False) for row in rows),
                         scored=sum(field in row for row in rows))
