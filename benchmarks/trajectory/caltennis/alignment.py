@@ -1,0 +1,90 @@
+"""Measure east PTS minus west PTS using moving WASB tracks."""
+
+import numpy as np
+from scipy.optimize import minimize_scalar
+from scipy.stats import theilslopes
+
+from .geometry import rays
+
+
+def interpolate(track, targets):
+    right = np.searchsorted(track[:, 0], targets).clip(1, len(track) - 1)
+    a, b = track[right - 1], track[right]
+    fraction = (targets - a[:, 0]) / (b[:, 0] - a[:, 0])
+    xy = a[:, 1:] + fraction[:, None] * (b[:, 1:] - a[:, 1:])
+    invalid = ((fraction < 0) | (fraction > 1) | (b[:, 0] - a[:, 0] > 0.022)
+               | (np.linalg.norm(b[:, 1:] - a[:, 1:], axis=1) > 145))
+    xy[invalid] = np.nan
+    return xy
+
+
+def measure_offset(cameras, west, east, rough, search=3.0):
+    if len(west) < 2 or len(east) < 2:
+        return rough, 0., 0.
+    left, right = cameras
+    step = np.linalg.norm(np.diff(west[:, 1:], axis=0), axis=1)
+    motion = (step > 3) & (step < 145)
+    track = west[np.r_[False, motion] | np.r_[motion, False]]
+    baseline = np.subtract(right["position_m"], left["position_m"])
+    normals = np.cross(baseline, rays(left, track[:, 1:])) @ np.array(right["world_to_camera"]).T
+    normals[:, :2] /= right["focal_px"]
+    normals /= np.linalg.norm(normals[:, :2], axis=1)[:, None]
+
+    def score(offset, width):
+        xy = interpolate(east, track[:, 0] + offset) - right["principal_px"]
+        error = np.sum(xy * normals[:, :2], axis=1) + normals[:, 2]
+        return np.nansum(np.exp(-0.5 * (error / width)**2))
+
+    offsets = np.arange(rough - search, rough + search + 0.005, 0.01)
+    coarse = np.array([score(t, 9) for t in offsets])
+    peak = offsets[np.argmax(coarse)]
+    result = minimize_scalar(lambda t: -score(t, 4), bounds=(peak - 0.022, peak + 0.022),
+                             method="bounded", options={"xatol": 0.00001})
+    return float(result.x), float(-result.fun), float(np.median(coarse))
+
+
+def robust_clock(samples):
+    times, offsets, weight = samples.T
+    slope = theilslopes(offsets, times).slope
+    intercept = np.median(offsets - slope * times)
+    for _ in range(3):
+        keep = abs(offsets - slope * times - intercept) < 0.008
+        if keep.sum() < 4:
+            raise ValueError("insufficient consistent offset measurements")
+        slope, intercept = np.polyfit(times[keep], offsets[keep], 1, w=np.sqrt(weight[keep]))
+    return intercept, slope
+
+
+def lock_clock(cameras, windows, rough):
+    samples = []
+    for start, (west, east) in windows.items():
+        coarse, _, _ = measure_offset(cameras, west, east, rough)
+        for t in range(start, start + 90, 10):
+            block = west[(west[:, 0] > t) & (west[:, 0] < t + 10)]
+            offset, support, background = measure_offset(cameras, block, east, coarse, 0.12)
+            if support >= 22 and support >= 1.15 * background:
+                samples.append((t + 5, offset, support))
+    if len(samples) < 10:
+        raise ValueError("insufficient motion to lock the clocks")
+    samples = np.array(samples)
+    # Measure repeatability on disjoint ten-second blocks before fitting all of them.
+    residual = np.empty(len(samples))
+    for fold in range(2):
+        check = np.arange(len(samples)) % 2 == fold
+        intercept, slope = robust_clock(samples[~check])
+        residual[check] = 1000 * (samples[check, 1] - intercept - slope * samples[check, 0])
+    intercept, slope = robust_clock(samples)
+    # Estimate the sensitivity of the session clock to removing an entire
+    # excerpt, including adjacent rallies that may share localization errors.
+    shifts = {}
+    for start in windows:
+        inside = (samples[:, 0] >= start) & (samples[:, 0] < start + 90)
+        if not inside.any():
+            continue
+        offset, rate = robust_clock(samples[~inside])
+        shifts[start] = 1000 * abs(offset - intercept + (rate - slope) * (start + 45))
+    return dict(offset_s=intercept, drift=slope, blocks=len(samples),
+                heldout_median_ms=float(np.median(abs(residual))),
+                heldout_p90_ms=float(np.percentile(abs(residual), 90)),
+                leave_window_out_shift_ms=shifts,
+                measurements=np.column_stack((samples, residual)).tolist())
