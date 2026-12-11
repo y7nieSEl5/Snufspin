@@ -1,0 +1,738 @@
+{
+  "mask": "spot-008-recall-1.5s",
+  "sha256": {
+    "reference": "7a20ca30acfb0c7d2d1cdcd824f22000ee3a009b916338a155879c17c5dc7e04",
+    "native": "39e85073a7d790301eab3290110bac09dab6a1c76c2e8a6b0396434d16f8f4d4",
+    "intervals": "ce8e4a1cd1519bfc2ed96e7701558ac29ac2f00753c178593894460732322af0",
+    "v3_events": "81ed4efbab25c97cf1c1d1d85184cf9aaf9a8b9096b011f4a1140c865a4d7eae",
+    "reference_score": "6829aaf1370c1dfb07fa9904c9e098425a1097f23a9871ec222379a1db2147c1"
+  },
+  "overall": {
+    "spot_contacts": {
+      "within_50ms": {
+        "calls": 3,
+        "references": 63,
+        "matched": 3,
+        "false_calls": 0,
+        "misses": 60,
+        "precision": 1.0,
+        "recall": 0.047619047619047616,
+        "f1": 0.09090909090909091,
+        "median_abs_error_ms": 16.683
+      },
+      "within_100ms": {
+        "calls": 3,
+        "references": 63,
+        "matched": 3,
+        "false_calls": 0,
+        "misses": 60,
+        "precision": 1.0,
+        "recall": 0.047619047619047616,
+        "f1": 0.09090909090909091,
+        "median_abs_error_ms": 16.683
+      },
+      "downtime_false_calls_100ms": 0
+    },
+    "spot_bounces": {
+      "within_50ms": {
+        "calls": 3,
+        "references": 62,
+        "matched": 2,
+        "false_calls": 1,
+        "misses": 60,
+        "precision": 0.6666666666666666,
+        "recall": 0.03225806451612903,
+        "f1": 0.06153846153846154,
+        "median_abs_error_ms": 16.684
+      },
+      "within_100ms": {
+        "calls": 3,
+        "references": 62,
+        "matched": 2,
+        "false_calls": 1,
+        "misses": 60,
+        "precision": 0.6666666666666666,
+        "recall": 0.03225806451612903,
+        "f1": 0.06153846153846154,
+        "median_abs_error_ms": 16.684
+      },
+      "downtime_false_calls_100ms": 1
+    },
+    "v3": {
+      "within_50ms": {
+        "calls": 98,
+        "references": 63,
+        "matched": 36,
+        "false_calls": 62,
+        "misses": 27,
+        "precision": 0.3673469387755102,
+        "recall": 0.5714285714285714,
+        "f1": 0.4472049689440994,
+        "median_abs_error_ms": 12.389
+      },
+      "within_100ms": {
+        "calls": 98,
+        "references": 63,
+        "matched": 44,
+        "false_calls": 54,
+        "misses": 19,
+        "precision": 0.4489795918367347,
+        "recall": 0.6984126984126984,
+        "f1": 0.546583850931677,
+        "median_abs_error_ms": 18.584
+      },
+      "downtime_false_calls_100ms": 20
+    },
+    "v3_gated": {
+      "within_50ms": {
+        "calls": 80,
+        "references": 63,
+        "matched": 36,
+        "false_calls": 44,
+        "misses": 27,
+        "precision": 0.45,
+        "recall": 0.5714285714285714,
+        "f1": 0.5034965034965035,
+        "median_abs_error_ms": 12.389
+      },
+      "within_100ms": {
+        "calls": 80,
+        "references": 63,
+        "matched": 44,
+        "false_calls": 36,
+        "misses": 19,
+        "precision": 0.55,
+        "recall": 0.6984126984126984,
+        "f1": 0.6153846153846154,
+        "median_abs_error_ms": 18.584
+      },
+      "downtime_false_calls_100ms": 6
+    }
+  },
+  "per_clip": {
+    "mar4": {
+      "spot_contacts": {
+        "within_50ms": {
+          "calls": 0,
+          "references": 10,
+          "matched": 0,
+          "false_calls": 0,
+          "misses": 10,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "median_abs_error_ms": null
+        },
+        "within_100ms": {
+          "calls": 0,
+          "references": 10,
+          "matched": 0,
+          "false_calls": 0,
+          "misses": 10,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "median_abs_error_ms": null
+        },
+        "downtime_false_calls_100ms": 0
+      },
+      "spot_bounces": {
+        "within_50ms": {
+          "calls": 2,
+          "references": 10,
+          "matched": 1,
+          "false_calls": 1,
+          "misses": 9,
+          "precision": 0.5,
+          "recall": 0.1,
+          "f1": 0.16666666666666666,
+          "median_abs_error_ms": 16.686
+        },
+        "within_100ms": {
+          "calls": 2,
+          "references": 10,
+          "matched": 1,
+          "false_calls": 1,
+          "misses": 9,
+          "precision": 0.5,
+          "recall": 0.1,
+          "f1": 0.16666666666666666,
+          "median_abs_error_ms": 16.686
+        },
+        "downtime_false_calls_100ms": 1
+      },
+      "v3": {
+        "within_50ms": {
+          "calls": 28,
+          "references": 10,
+          "matched": 6,
+          "false_calls": 22,
+          "misses": 4,
+          "precision": 0.21428571428571427,
+          "recall": 0.6,
+          "f1": 0.3157894736842105,
+          "median_abs_error_ms": 15.729
+        },
+        "within_100ms": {
+          "calls": 28,
+          "references": 10,
+          "matched": 7,
+          "false_calls": 21,
+          "misses": 3,
+          "precision": 0.25,
+          "recall": 0.7,
+          "f1": 0.3684210526315789,
+          "median_abs_error_ms": 22.281
+        },
+        "downtime_false_calls_100ms": 13
+      },
+      "v3_gated": {
+        "within_50ms": {
+          "calls": 15,
+          "references": 10,
+          "matched": 6,
+          "false_calls": 9,
+          "misses": 4,
+          "precision": 0.4,
+          "recall": 0.6,
+          "f1": 0.48,
+          "median_abs_error_ms": 15.729
+        },
+        "within_100ms": {
+          "calls": 15,
+          "references": 10,
+          "matched": 7,
+          "false_calls": 8,
+          "misses": 3,
+          "precision": 0.4666666666666667,
+          "recall": 0.7,
+          "f1": 0.56,
+          "median_abs_error_ms": 22.281
+        },
+        "downtime_false_calls_100ms": 3
+      },
+      "native_events": [
+        {
+          "label": "near_court_bounce",
+          "frame": 1035,
+          "score": 0.726318359375,
+          "kind": "bounce",
+          "source_frame": 2070,
+          "time_s": 34.540297,
+          "matched_reference_frame_100ms": null,
+          "nearest_hit_frame": 2716,
+          "delta_from_nearest_hit_ms": -10779.242
+        },
+        {
+          "label": "near_court_bounce",
+          "frame": 1612,
+          "score": 0.616455078125,
+          "kind": "bounce",
+          "source_frame": 3224,
+          "time_s": 53.796095,
+          "matched_reference_frame_100ms": 3223,
+          "nearest_hit_frame": 3250,
+          "delta_from_nearest_hit_ms": -433.84
+        }
+      ],
+      "first_hits": [
+        {
+          "frame": 331,
+          "time_s": 5.52311,
+          "live_start_s": 4.555315,
+          "after_pause": true,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": true,
+            "v3_gated": true
+          }
+        },
+        {
+          "frame": 2716,
+          "time_s": 45.319539,
+          "live_start_s": 38.561655,
+          "after_pause": true,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": false,
+            "v3_gated": false
+          }
+        }
+      ],
+      "removed_v3_calls": [
+        {
+          "id": "mar4-3",
+          "time_s": 7.61621618270874,
+          "in_reviewed_downtime": false,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-4",
+          "time_s": 8.811180114746094,
+          "in_reviewed_downtime": false,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-5",
+          "time_s": 9.162611961364746,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-6",
+          "time_s": 10.357151985168457,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-7",
+          "time_s": 11.703344345092773,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-8",
+          "time_s": 12.674216270446777,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-9",
+          "time_s": 13.345057487487793,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-10",
+          "time_s": 29.4442138671875,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-11",
+          "time_s": 30.638444900512695,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-12",
+          "time_s": 31.314584732055664,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-13",
+          "time_s": 32.23738479614258,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-16",
+          "time_s": 38.31840133666992,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar4-18",
+          "time_s": 43.19944381713867,
+          "in_reviewed_downtime": false,
+          "baseline_matched_hit_frame_100ms": null
+        }
+      ],
+      "v3_lost_hit_frames": [],
+      "v3_gained_hit_frames": []
+    },
+    "oct2": {
+      "spot_contacts": {
+        "within_50ms": {
+          "calls": 2,
+          "references": 27,
+          "matched": 2,
+          "false_calls": 0,
+          "misses": 25,
+          "precision": 1.0,
+          "recall": 0.07407407407407407,
+          "f1": 0.13793103448275862,
+          "median_abs_error_ms": 16.684
+        },
+        "within_100ms": {
+          "calls": 2,
+          "references": 27,
+          "matched": 2,
+          "false_calls": 0,
+          "misses": 25,
+          "precision": 1.0,
+          "recall": 0.07407407407407407,
+          "f1": 0.13793103448275862,
+          "median_abs_error_ms": 16.684
+        },
+        "downtime_false_calls_100ms": 0
+      },
+      "spot_bounces": {
+        "within_50ms": {
+          "calls": 1,
+          "references": 28,
+          "matched": 1,
+          "false_calls": 0,
+          "misses": 27,
+          "precision": 1.0,
+          "recall": 0.03571428571428571,
+          "f1": 0.06896551724137931,
+          "median_abs_error_ms": 16.683
+        },
+        "within_100ms": {
+          "calls": 1,
+          "references": 28,
+          "matched": 1,
+          "false_calls": 0,
+          "misses": 27,
+          "precision": 1.0,
+          "recall": 0.03571428571428571,
+          "f1": 0.06896551724137931,
+          "median_abs_error_ms": 16.683
+        },
+        "downtime_false_calls_100ms": 0
+      },
+      "v3": {
+        "within_50ms": {
+          "calls": 34,
+          "references": 27,
+          "matched": 20,
+          "false_calls": 14,
+          "misses": 7,
+          "precision": 0.5882352941176471,
+          "recall": 0.7407407407407407,
+          "f1": 0.6557377049180327,
+          "median_abs_error_ms": 12.048
+        },
+        "within_100ms": {
+          "calls": 34,
+          "references": 27,
+          "matched": 22,
+          "false_calls": 12,
+          "misses": 5,
+          "precision": 0.6470588235294118,
+          "recall": 0.8148148148148148,
+          "f1": 0.7213114754098361,
+          "median_abs_error_ms": 14.464
+        },
+        "downtime_false_calls_100ms": 0
+      },
+      "v3_gated": {
+        "within_50ms": {
+          "calls": 33,
+          "references": 27,
+          "matched": 20,
+          "false_calls": 13,
+          "misses": 7,
+          "precision": 0.6060606060606061,
+          "recall": 0.7407407407407407,
+          "f1": 0.6666666666666666,
+          "median_abs_error_ms": 12.048
+        },
+        "within_100ms": {
+          "calls": 33,
+          "references": 27,
+          "matched": 22,
+          "false_calls": 11,
+          "misses": 5,
+          "precision": 0.6666666666666666,
+          "recall": 0.8148148148148148,
+          "f1": 0.7333333333333333,
+          "median_abs_error_ms": 14.464
+        },
+        "downtime_false_calls_100ms": 0
+      },
+      "native_events": [
+        {
+          "label": "far_court_bounce",
+          "frame": 212,
+          "score": 0.508544921875,
+          "kind": "bounce",
+          "source_frame": 424,
+          "time_s": 7.07374,
+          "matched_reference_frame_100ms": 423,
+          "nearest_hit_frame": 365,
+          "delta_from_nearest_hit_ms": 984.317
+        },
+        {
+          "label": "near_court_swing",
+          "frame": 733,
+          "score": 0.5986328125,
+          "kind": "swing",
+          "source_frame": 1466,
+          "time_s": 24.457791,
+          "matched_reference_frame_100ms": 1464,
+          "nearest_hit_frame": 1464,
+          "delta_from_nearest_hit_ms": 33.367
+        },
+        {
+          "label": "near_court_swing",
+          "frame": 998,
+          "score": 0.658935546875,
+          "kind": "swing",
+          "source_frame": 1996,
+          "time_s": 33.299967,
+          "matched_reference_frame_100ms": 1996,
+          "nearest_hit_frame": 1996,
+          "delta_from_nearest_hit_ms": 0.0
+        }
+      ],
+      "first_hits": [
+        {
+          "frame": 23,
+          "time_s": 0.383717,
+          "live_start_s": 0.0,
+          "after_pause": false,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": true,
+            "v3_gated": true
+          }
+        },
+        {
+          "frame": 581,
+          "time_s": 9.693026,
+          "live_start_s": 8.908909,
+          "after_pause": true,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": true,
+            "v3_gated": true
+          }
+        },
+        {
+          "frame": 2967,
+          "time_s": 49.499499,
+          "live_start_s": 49.065732,
+          "after_pause": true,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": true,
+            "v3_gated": true
+          }
+        },
+        {
+          "frame": 3358,
+          "time_s": 56.022689,
+          "live_start_s": 54.721388,
+          "after_pause": true,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": true,
+            "v3_gated": true
+          }
+        }
+      ],
+      "removed_v3_calls": [
+        {
+          "id": "oct2-29",
+          "time_s": 53.1485481262207,
+          "in_reviewed_downtime": false,
+          "baseline_matched_hit_frame_100ms": null
+        }
+      ],
+      "v3_lost_hit_frames": [],
+      "v3_gained_hit_frames": []
+    },
+    "mar9": {
+      "spot_contacts": {
+        "within_50ms": {
+          "calls": 1,
+          "references": 26,
+          "matched": 1,
+          "false_calls": 0,
+          "misses": 25,
+          "precision": 1.0,
+          "recall": 0.038461538461538464,
+          "f1": 0.07407407407407407,
+          "median_abs_error_ms": 16.683
+        },
+        "within_100ms": {
+          "calls": 1,
+          "references": 26,
+          "matched": 1,
+          "false_calls": 0,
+          "misses": 25,
+          "precision": 1.0,
+          "recall": 0.038461538461538464,
+          "f1": 0.07407407407407407,
+          "median_abs_error_ms": 16.683
+        },
+        "downtime_false_calls_100ms": 0
+      },
+      "spot_bounces": {
+        "within_50ms": {
+          "calls": 0,
+          "references": 24,
+          "matched": 0,
+          "false_calls": 0,
+          "misses": 24,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "median_abs_error_ms": null
+        },
+        "within_100ms": {
+          "calls": 0,
+          "references": 24,
+          "matched": 0,
+          "false_calls": 0,
+          "misses": 24,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "median_abs_error_ms": null
+        },
+        "downtime_false_calls_100ms": 0
+      },
+      "v3": {
+        "within_50ms": {
+          "calls": 36,
+          "references": 26,
+          "matched": 10,
+          "false_calls": 26,
+          "misses": 16,
+          "precision": 0.2777777777777778,
+          "recall": 0.38461538461538464,
+          "f1": 0.3225806451612903,
+          "median_abs_error_ms": 12.731
+        },
+        "within_100ms": {
+          "calls": 36,
+          "references": 26,
+          "matched": 15,
+          "false_calls": 21,
+          "misses": 11,
+          "precision": 0.4166666666666667,
+          "recall": 0.5769230769230769,
+          "f1": 0.4838709677419355,
+          "median_abs_error_ms": 25.211
+        },
+        "downtime_false_calls_100ms": 7
+      },
+      "v3_gated": {
+        "within_50ms": {
+          "calls": 32,
+          "references": 26,
+          "matched": 10,
+          "false_calls": 22,
+          "misses": 16,
+          "precision": 0.3125,
+          "recall": 0.38461538461538464,
+          "f1": 0.3448275862068966,
+          "median_abs_error_ms": 12.731
+        },
+        "within_100ms": {
+          "calls": 32,
+          "references": 26,
+          "matched": 15,
+          "false_calls": 17,
+          "misses": 11,
+          "precision": 0.46875,
+          "recall": 0.5769230769230769,
+          "f1": 0.5172413793103449,
+          "median_abs_error_ms": 25.211
+        },
+        "downtime_false_calls_100ms": 3
+      },
+      "native_events": [
+        {
+          "label": "near_court_swing",
+          "frame": 636,
+          "score": 0.531982421875,
+          "kind": "swing",
+          "source_frame": 1272,
+          "time_s": 21.221221,
+          "matched_reference_frame_100ms": 1271,
+          "nearest_hit_frame": 1271,
+          "delta_from_nearest_hit_ms": 16.683
+        }
+      ],
+      "first_hits": [
+        {
+          "frame": 38,
+          "time_s": 0.633967,
+          "live_start_s": 0.0,
+          "after_pause": false,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": true,
+            "v3_gated": true
+          }
+        },
+        {
+          "frame": 697,
+          "time_s": 11.628295,
+          "live_start_s": 10.927594,
+          "after_pause": true,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": false,
+            "v3_gated": false
+          }
+        },
+        {
+          "frame": 2075,
+          "time_s": 34.617951,
+          "live_start_s": 34.334334,
+          "after_pause": true,
+          "inside_mask": true,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": false,
+            "v3_gated": false
+          }
+        },
+        {
+          "frame": 2708,
+          "time_s": 45.178512,
+          "live_start_s": 44.327661,
+          "after_pause": true,
+          "inside_mask": false,
+          "matched_100ms": {
+            "spot_contacts": false,
+            "v3": false,
+            "v3_gated": false
+          }
+        }
+      ],
+      "removed_v3_calls": [
+        {
+          "id": "mar9-19",
+          "time_s": 28.995662689208984,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar9-20",
+          "time_s": 30.48786163330078,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar9-21",
+          "time_s": 31.816986083984375,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        },
+        {
+          "id": "mar9-22",
+          "time_s": 33.92707443237305,
+          "in_reviewed_downtime": true,
+          "baseline_matched_hit_frame_100ms": null
+        }
+      ],
+      "v3_lost_hit_frames": [],
+      "v3_gained_hit_frames": []
+    }
+  }
+}

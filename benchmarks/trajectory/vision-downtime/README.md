@@ -2,6 +2,8 @@
 
 This comparison uses the same three complete, roughly 60-second CalTennis excerpts as the frozen review. The only labels in [review.json](review.json) are inclusive downtime frame ranges. They come from the review at `70a179f` (SHA-256 `7a20ca30acfb0c7d2d1cdcd824f22000ee3a009b916338a155879c17c5dc7e04`). The branch starts at `4044862`, before the rally tagger. The stock runs use only the uncut RGB videos. The additional RallyClip run uses calibrated player poses. All checkpoints and decoder settings were frozen before the comparison.
 
+The [E2E-Spot event and v3 filtering follow-up](spot-events.md) scores native event times and replays the frozen v3 calls through the 008 activity mask.
+
 ## Results
 
 The three reviews span **123.91 s of play and 56.08 s of downtime**. E2E-Spot 008 with its high-recall foreground export and ±1.5 s windows kept 116.62 s of play and removed 40.19 s of downtime. This setting preserved a majority of all ten live intervals, but missed every pause on Oct 2. RallyClip removed almost all downtime by also cutting 77.61 s of play.
