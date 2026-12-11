@@ -42,9 +42,12 @@ def foreground(scores, mode):
             yield i
 
 
-def collect(pilot, runs):
+def collect(pilot, runs, poses=None):
     review = json.loads(REVIEW.read_text())
     clocks = {clip: clock(pilot / clip / "clean.mp4", r) for clip, r in review.items()}
+    tracked = json.loads(poses.read_text()) if poses else None
+    if tracked is not None and tracked.keys() != clocks.keys():
+        raise ValueError("Expected one tracked prediction per reviewed clip")
     result = {}
     for clip, times in clocks.items():
         raw = json.loads((runs / "rallyclip" / f"{clip}.json").read_text())
@@ -54,6 +57,14 @@ def collect(pilot, runs):
         result[clip] = dict(duration_s=times[-1],
                             downtime_s=[[times[i], times[j + 1]] for i, j in review[clip]["downtime_frames"]],
                             live_s={"rallyclip": union(live, times[-1])})
+        if tracked is not None:
+            head = tracked[clip]
+            clock_hash = hashlib.sha256(json.dumps(times[:-1]).encode()).hexdigest()
+            if (head["video_sha256"] != review[clip]["video_sha256"]
+                    or head["timestamps_sha256"] != clock_hash
+                    or head["fps"] != 5 or head["samples"] != 300):
+                raise ValueError(f"Player video or sampling clock mismatch for {clip}")
+            result[clip]["live_s"]["rallyclip-players"] = union(head["live_s"], times[-1])
     spot = runs / "spot"
     for size in ("002", "008"):
         with gzip.open(spot / f"{size}.score.json.gz") as stream:
@@ -79,5 +90,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pilot", type=Path)
     parser.add_argument("runs", type=Path)
+    parser.add_argument("--poses", type=Path, help="Calibrated temporal predictions from run_poses.py")
     args = parser.parse_args()
-    print(json.dumps(collect(args.pilot, args.runs), indent=2, allow_nan=False))
+    print(json.dumps(collect(args.pilot, args.runs, args.poses), indent=2, allow_nan=False))
