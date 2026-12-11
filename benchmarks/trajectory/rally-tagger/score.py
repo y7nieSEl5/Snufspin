@@ -60,12 +60,65 @@ def summarize(clips, tolerance):
     return result
 
 
+def merge_ranges(ranges):
+    """Union overlapping or touching half-open time intervals."""
+    merged = []
+    for a, b in sorted(ranges):
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
+
+
+def play_agreement(reviews, predictions, shots):
+    """Compare labeled states to time covered by exported shot windows."""
+    per_clip = {}
+    for key, ((start, stop), downtime) in reviews.items():
+        windows = []
+        for hit in predictions[key]["hits"]:
+            t = hit["time_s"]
+            duration = shots[hit["id"]]["input"]["duration_s"]
+            if not math.isfinite(duration) or duration <= 0 or not math.isfinite(t):
+                raise ValueError(f"Invalid shot window for {key}")
+            windows.append((t, t + duration))
+        windows = merge_ranges(windows)
+        # Intersect with each labeled stretch, including shots already in
+        # progress at the start of the review. Gaps between shots stay empty.
+        spans = []
+        cursor = start
+        for a, b in merge_ranges(downtime):
+            if cursor < a:
+                spans.append(("live", cursor, a))
+            spans.append(("downtime", a, b))
+            cursor = b
+        if cursor < stop:
+            spans.append(("live", cursor, stop))
+        per_clip[key] = []
+        for state, a, b in spans:
+            covered = math.fsum(max(0., min(b, end) - max(a, begin)) for begin, end in windows)
+            seconds = b - a
+            agreed = covered if state == "live" else seconds - covered
+            per_clip[key].append(dict(state=state, interval_s=[a, b], seconds=seconds,
+                                      agreed_s=agreed, majority=agreed > seconds / 2 + 1e-9))
+
+    result = dict(per_clip=per_clip)
+    for state in ("live", "downtime"):
+        spans = [s for clip in per_clip.values() for s in clip if s["state"] == state]
+        seconds = sum(s["seconds"] for s in spans)
+        agreed = sum(s["agreed_s"] for s in spans)
+        result[state] = dict(intervals=len(spans), majority_intervals=sum(s["majority"] for s in spans),
+                             seconds=seconds, agreed_s=agreed, fraction=agreed / seconds if seconds else None)
+    return result
+
+
 def score(reference, directory):
     predictions = index(read_rows(directory / "events.jsonl"))
     clips = {}
     selected_ids = []
     quiet = {}
     downtime = {}
+    reviews = {}
     observed = 0
     dead_only = []
     synthetic = True
@@ -107,6 +160,8 @@ def score(reference, directory):
                 if not previous <= a < b <= stop or any(a <= t < b for t in truth):
                     raise ValueError(f"Invalid downtime for {key}")
                 previous = b
+            if complete:
+                reviews[key] = (row["interval_s"], ranges)
             # A call just before a serve may still match it. Only charge
             # unmatched calls as downtime errors, after full-clip matching.
             matched = {j for _, j in match_pairs(truth, calls, 0.1)}
@@ -146,10 +201,16 @@ def score(reference, directory):
                                        clips_with_calls=sum(n > 0 for n in dead_only))
     else:
         report["per_clip_100ms"] = {k: summarize([v], 0.1) for k, v in clips.items()}
+    ids = [hit["id"] for row in predictions.values() for hit in row["hits"]]
+    shots_path = directory / "shots.jsonl"
+    if reviews and shots_path.exists():
+        shots = index(read_rows(shots_path))
+        if len(ids) != len(shots) or set(ids) != shots.keys():
+            raise ValueError("Every predicted hit needs exactly one shot window")
+        report["shot_window_agreement"] = play_agreement(reviews, predictions, shots)
     physics = directory / "physics.jsonl"
     if physics.exists():
         methods = index(read_rows(physics))
-        ids = [hit["id"] for row in predictions.values() for hit in row["hits"]]
         if len(ids) != len(methods) or set(ids) != methods.keys():
             raise ValueError("Every predicted shot needs exactly one physics result")
         report["physics_methods"] = Counter(methods[key]["method"] for key in selected_ids)

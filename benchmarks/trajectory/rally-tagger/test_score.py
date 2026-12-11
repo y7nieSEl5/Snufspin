@@ -37,6 +37,40 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reviewed_labels("a", dict(frames, quiet_frames=[[1, 2]]), list(range(7)))
 
+    def test_live_and_downtime_majorities_are_per_interval_and_by_elapsed_time(self):
+        ref = self.rows("marks.jsonl", dict(id="a", interval_s=[1, 11], complete=True,
+                                            downtime_s=[[3, 4], [4, 7], [9, 11]], hits_s=[7.5]))
+        # Union is [0, 5) and [7.5, 12). The first shot starts before review.
+        hits = [dict(id="x", time_s=0), dict(id="y", time_s=2), dict(id="z", time_s=7.5)]
+        self.rows("events.jsonl", dict(id="a", hits=hits))
+        self.rows("shots.jsonl", *[dict(id=i, input=dict(duration_s=d))
+                                   for i, d in [("x", 4), ("y", 3), ("z", 4.5)]])
+        report = score(ref, self.root)
+        result = report["shot_window_agreement"]
+        self.assertEqual(result["live"]["majority_intervals"], 2)
+        self.assertEqual(result["live"]["fraction"], 3.5 / 4)
+        self.assertEqual(result["downtime"]["intervals"], 2)
+        self.assertEqual(result["downtime"]["majority_intervals"], 0)  # ties do not win
+        self.assertEqual(result["downtime"]["fraction"], 2 / 6)
+        self.assertEqual(report["within_100ms"]["calls"], 2)
+        self.assertEqual(report["within_100ms"]["matched"], 1)
+
+    def test_no_shots_and_no_labeled_play(self):
+        ref = self.rows("marks.jsonl", dict(id="a", interval_s=[0, 6], complete=True,
+                                            downtime_s=[[0, 6]], hits_s=[]))
+        self.rows("events.jsonl", dict(id="a", hits=[]))
+        self.rows("shots.jsonl")
+        result = score(ref, self.root)["shot_window_agreement"]
+        self.assertIsNone(result["live"]["fraction"])
+        self.assertEqual(result["downtime"]["majority_intervals"], 1)
+        self.assertEqual(result["downtime"]["fraction"], 1.)
+        self.rows("events.jsonl", dict(id="a", hits=[dict(id="x", time_s=1)]))
+        with self.assertRaisesRegex(ValueError, "shot window"):
+            score(ref, self.root)
+        self.rows("shots.jsonl", dict(id="x", input=dict(duration_s=-1)))
+        with self.assertRaisesRegex(ValueError, "shot window"):
+            score(ref, self.root)
+
     def test_reference_and_oracle_eligibility_are_separate(self):
         events = [dict(time_s=i, kind=k, position_m=[1., 2., 0.033])
                   for i, k in enumerate(["hit", "hit", "bounce", "bounce", "hit", "net", "bounce"])]
