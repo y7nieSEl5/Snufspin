@@ -23,8 +23,11 @@ def records(root):
             raise ValueError(f"Ambiguous calibration for {key}")
         calibrations[key] = path.relative_to(root).as_posix()
 
+    def is_video(path):
+        return path.suffix.lower() in {".mp4", ".mov"}
+
     rows = []
-    for video in sorted(root.glob("*/*.mp4")):
+    for video in sorted(filter(is_video, root.glob("*/*"))):
         rel = video.relative_to(root).as_posix()
         entry = paths[rel]
         if video.stat().st_size != entry["size"]:
@@ -37,7 +40,7 @@ def records(root):
                          sha256=entry["lfs"]["oid"], revision=snapshot["revision"],
                          timestamps=timestamps.relative_to(root).as_posix() if timestamps.is_file() else None,
                          calibration=calibrations.get((video.parent.name, video.stem))))
-    expected = {p for p in paths if p.endswith(".mp4") and len(Path(p).parts) == 2}
+    expected = {p for p in paths if is_video(Path(p)) and len(Path(p).parts) == 2}
     if {r["video"] for r in rows} != expected:
         raise ValueError("Snapshot and downloaded video inventories differ")
     # Prefer the copy with both sidecars when identical bytes occur twice.
