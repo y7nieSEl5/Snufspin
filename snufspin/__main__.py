@@ -47,6 +47,12 @@ def main() -> None:
     overlay.add_argument("video", type=Path)
     overlay.add_argument("--ball-track", type=Path, required=True)
     overlay.add_argument("--output", type=Path, required=True)
+    analysis = commands.add_parser("render-analysis", help="review a shot-model prediction on its source video")
+    analysis.add_argument("video", type=Path)
+    analysis.add_argument("--input", required=True, type=Path, help="shot-model input JSON with score_frames")
+    analysis.add_argument("--prediction", required=True, type=Path)
+    analysis.add_argument("--output", required=True, type=Path)
+    analysis.add_argument("--html", action="store_true")
     upstream = commands.add_parser("import-tennis-vision", help="convert a tennis-vision upstream.npz ball track")
     upstream.add_argument("video", type=Path)
     upstream.add_argument("artifact", type=Path)
@@ -123,6 +129,11 @@ def main() -> None:
             return
         if args.command == "import-tennis-vision":
             print(json.dumps(import_ball_track(video, args.artifact), indent=2, allow_nan=False))
+            return
+        if args.command == "render-analysis":
+            from .analysis_overlay import render_analysis
+            render_analysis(video, json.loads(args.input.read_text()), json.loads(args.prediction.read_text()),
+                            args.output, args.html)
             return
         if args.command == "render":
             report = json.loads(args.ball_track.read_text(encoding="utf-8"))

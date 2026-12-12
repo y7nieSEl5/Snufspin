@@ -170,6 +170,27 @@ The returned trajectory spans the supporting measurements within the requested i
 A single fit covers one flight segment between contacts or bounces. Drag, spin and speed
 validation against independent 3D measurements are future steps.
 
+Review one fitted shot against the source video used for its detections:
+
+    python -m snufspin render-analysis source.mp4 --input shot-input.json --prediction shot-output.json --output review.mp4 --html
+
+Use the shot-model input with absolute source frame indices in `score_frames` and
+shot-relative timestamps. The renderer reads the model's sampled metric track and
+optional bounce/outgoing path. The H.264 clip shows measured detections in solid
+cyan (incoming) and orange (rebound), with dashed model projections. The HUD uses
+mean fitted speed, top/left spin components in rad/s and ball-center clearance
+above a 0.914 m center-net reference. Missing estimates display as unavailable.
+
+Render a full clip using the tagger events and shot reconstruction from the same run.
+Keep `events.jsonl`, `shots.jsonl`, and `physics.jsonl` together in the calls directory.
+
+    python -m pip install 'Pillow>=10.1'
+    python -m snufspin.rally_overlay source.mp4 --calls calls --clip clip-id --output rally.mp4
+
+The replay keeps a speed meter, four recent shots per side, and a court inset with
+the current trajectory and fitted bounces. The orange circle appears at the
+fitted bounce time. The inset retains earlier bounces in the hitter's color.
+
 ## License
 
 Copyright © 2026 Yifei Lu.
