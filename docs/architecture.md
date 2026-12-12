@@ -1,6 +1,6 @@
 # Snufspin architecture
 
-This document describes `main` at `e7dc40c`. Snufspin analyzes local tennis video from a single fixed camera. Its current workflow produces a 2D ball track, a court mapping or full camera, an optional 3D fit for one annotated airborne interval, and per-shot labels and average speed from supplied observations. Each step runs independently through `python -m snufspin`, so the same cached track or camera can be reused across reviews and experiments. [CLI entry point](../snufspin/__main__.py#L37)
+Snufspin analyzes local tennis video from a single fixed camera. Its current workflow produces a 2D ball track, a court mapping or full camera, an optional 3D fit for one annotated airborne interval, and per-shot labels and average speed from supplied observations. Each step runs independently through `python -m snufspin`, so the same cached track or camera can be reused across reviews and experiments. [CLI entry point](../snufspin/__main__.py#L37)
 
 ## 1. Pipeline and data contracts
 
@@ -110,6 +110,10 @@ The separate benchmark reference command `import-caltennis` converts a supplied 
 ### 3.5 Geometry available downstream
 
 A full camera maps world points to camera coordinates with `R · X + t`. Its world-space center is `−Rᵀ · t`. `Camera.project` applies the intrinsics and distortion. `Camera.pixel_ray` undistorts a pixel and rotates its unit viewing direction back into world coordinates. A camera-derived court homography is `K [r₁ r₂ t]`, using the first two rotation columns. `CourtMapping.pixel_to_court` undistorts a source pixel when needed, inverts the homography and returns a point on `z = 0`. It can map a visible court contact on the surface. A measured ball center at bounce sits above that plane by roughly a ball radius. Airborne reconstruction consumes a full camera and estimates depth along its rays. [Camera geometry](../snufspin/calibration.py#L68) · [Court mapping](../snufspin/calibration.py#L108)
+
+### 3.6 Optional player observations
+
+`track-players` accepts the same video and calibration sidecar. It stores video and calibration hashes, presentation timestamps and near/far player slots with pose keypoints and position provenance. Use `review-players` to inspect poses and court positions on sampled frames, and `player-context` to derive movement summaries and optional wrist and ball proximity from a matching ball track. `analyze --players --calibration` validates the sidecars and makes the window’s player observations available to custom classification and reconstruction callables. [Setup and CLI](../README.md#track-and-review-players)
 
 ## 4. Reconstruct one airborne flight
 

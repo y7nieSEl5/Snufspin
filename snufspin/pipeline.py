@@ -1,5 +1,9 @@
 from dataclasses import asdict, dataclass
+from hashlib import sha256
+import json
 from math import dist, isfinite
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Callable
 
 from .tracking import BallPoint, index_ball_points
@@ -42,6 +46,7 @@ class ShotInput:
     video: Video
     shot: Shot
     ball_track: tuple[BallPoint, ...]
+    player_frames: tuple[dict, ...] = ()
 
 
 Classifier = Callable[[ShotInput], ShotLabels | None]
@@ -88,15 +93,66 @@ def summarize_speed(video: Video, shot: Shot, track: MetricTrack | None) -> dict
     }
 
 
+def load_or_track_players(
+    video: Video, calibration_path: Path, *, cache: Path | None = None,
+    mode: str = "auto", slot_counts: dict | None = None,
+    weights: Path = Path("data/players/yolo11m-pose.pt"), device: str = "cpu",
+    image_size: int = 1920, batch_size: int = 1,
+) -> dict:
+    """Reuse a matching player sidecar before loading the pose model."""
+    from .calibration import read_calibration
+    from .players import SCHEMA_VERSION, player_report, read_players, tracking_capacity
+    from .pose import WEIGHTS_SHA256, PoseDetector
+
+    data = calibration_path.read_bytes()
+    digest = sha256(data).hexdigest()
+    calibration = read_calibration(video, json.loads(data))
+    capacity = tracking_capacity(mode, slot_counts)
+    config = dict(mode=mode, capacity=capacity, weights_sha256=WEIGHTS_SHA256,
+                  device=device, image_size=image_size, batch_size=batch_size)
+    if cache is not None:
+        if cache.resolve() in (video.path.resolve(), calibration_path.resolve()):
+            raise ValueError("player cache path must differ from the video and calibration paths")
+        try:
+            report = json.loads(cache.read_bytes())
+            if report["schema_version"] == SCHEMA_VERSION and report.get("tracking_config") == config:
+                read_players(video, report, digest)
+                return report
+        except (FileNotFoundError, ValueError, KeyError, TypeError, AttributeError):
+            pass  # Missing, incompatible or malformed cache. Generate a fresh sidecar.
+
+    detector = PoseDetector(weights, device, image_size, batch_size)
+    report = player_report(video, calibration, digest, mode,
+                           detector.frames(video, calibration.camera), detector.source,
+                           slot_counts=slot_counts)
+    report["tracking_config"] = config
+    if cache is not None:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=cache.parent, delete=False) as temp:
+            temp_path = Path(temp.name)
+            try:
+                json.dump(report, temp, separators=(",", ":"), allow_nan=False)
+                temp.close()
+                temp_path.replace(cache)
+            finally:
+                temp_path.unlink(missing_ok=True)
+    return report
+
+
 def analyze(
     video: Video,
     ball_track: tuple[BallPoint, ...],
     shots: tuple[Shot, ...],
     *,
+    player_frames: tuple[dict, ...] = (),
     classify: Classifier = supplied_labels,
     reconstruct: Reconstructor = supplied_metric_track,
 ) -> list[dict]:
     points_by_frame = index_ball_points(video, ball_track)
+
+    if player_frames and (len(player_frames) != len(video.timestamps_s)
+                          or any(row["frame"] != i for i, row in enumerate(player_frames))):
+        raise ValueError("player frames must match the video frame order")
 
     results = []
     previous_end = -1
@@ -111,7 +167,7 @@ def analyze(
             for frame in range(shot.contact_frame, shot.end_frame + 1)
             if frame in points_by_frame
         )
-        inputs = ShotInput(video, shot, points)
+        inputs = ShotInput(video, shot, points, player_frames[shot.contact_frame:shot.end_frame + 1])
         labels = classify(inputs)
         results.append({
             "contact_frame": shot.contact_frame,

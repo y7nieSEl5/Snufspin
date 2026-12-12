@@ -1,0 +1,5 @@
+numpy>=1.26,<3
+opencv-python>=4.9,<5
+torch>=2.6,<3
+scipy
+ultralytics==8.4.14

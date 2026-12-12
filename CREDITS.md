@@ -7,5 +7,6 @@
 - [GridTrackNet](https://github.com/VKorpelshoek/GridTrackNet) supplied the sample clips for the tracking benchmarks.
 - [CalTennis](https://huggingface.co/datasets/demalenk/caltennis) by Ilona Demler, Xinran Xie, Blake Werner, Anna Szczuka, and Pietro Perona supplied reference video and camera calibration under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The camera fixtures use Snufspin's sidecar format and resized image coordinates.
 - Snufspin uses [PyTorch](https://pytorch.org/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/), [SciPy](https://scipy.org/), and [FFmpeg](https://ffmpeg.org/). The Rust experiments use [Burn](https://github.com/tracel-ai/burn).
+- [Ultralytics](https://github.com/ultralytics/ultralytics/tree/v8.4.14) provides optional player detection with separately downloaded [YOLO11m pose weights](https://github.com/ultralytics/assets/releases/tag/v8.3.0) and 17 COCO keypoints. [Ultralytics license](https://www.ultralytics.com/license)
 
 [Third-party notices](THIRD_PARTY_NOTICES.md)

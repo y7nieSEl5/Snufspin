@@ -1,6 +1,6 @@
 # Ball tracking, calibration, trajectory and rally decisions
 
-Updated December 11, 2026. The product baseline refers to `main` at `5b2ac47`. Research comparisons include `real-physics-two-arc` through `ca6ff52`, the rally and vision benchmarks, player tracking and the analysis renderer. Each linked report keeps its setup, per-run results and reproduction steps. Use this log to pick an existing control before running another comparison. [Project setup](../README.md) · [Architecture](architecture.md) · [Upstream credits](../CREDITS.md)
+Updated December 11, 2026. The product workflow is on `main`. Research comparisons include `real-physics-two-arc` through `ca6ff52` and the linked rally, vision and player benchmarks. Each linked report keeps its setup, per-run results and reproduction steps. Use this log to pick an existing control before running another comparison. [Project setup](../README.md) · [Architecture](architecture.md) · [Upstream credits](../CREDITS.md)
 
 ## Scope and decisions in force
 
@@ -8,7 +8,8 @@ Updated December 11, 2026. The product baseline refers to `main` at `5b2ac47`. R
 - **Ball observations.** Keep official WASB Tennis at stride 1 as the default. Use raw measured detections or manual centers as flight-fit evidence and preserve the provenance of inferred points.
 - **Court geometry.** Default to TEXflip LETR, vanishing-direction grouping, and direct segment fitting with GeoCalib intrinsics. Keep the crossing solver, including its guarded Farin fallback, available for comparison and manual landmarks. [Current calibration architecture](architecture.md#3-court-and-camera-calibration)
 - **Airborne reconstruction.** The product baseline fits one manually bounded flight with a checked full camera and fixed gravity. Use video-estimated cameras for automatic runs and supplied CalTennis cameras as benchmark controls. Keep direct gravity and drag on the shared frames in learned-model comparisons. The research checkpoints have much broader synthetic coverage than real stereo coverage.
-- **Research direction.** Use procedural launches and rallies. Keep AD-based runs as historical controls and CalTennis sessions as held-out footage. The targeted model, taggers, pose inputs and downtime masks remain experimental.
+- **Research direction.** Use procedural launches and rallies. Keep AD-based runs as historical controls and CalTennis sessions as held-out footage. The targeted model, automatic event tagging, pose features for the tagger, and downtime masks remain experimental.
+- **Player observations.** Optional YOLO11m pose tracking on `main` supports player sidecars, frame review, and context export. Use the position provenance when interpreting clipping or occlusion. [Player CLI](../README.md#track-and-review-players)
 - **Use 3D where it adds information.** Metric flight helps with average speed, net clearance, apex and short occlusions. A visible bounce can be mapped directly to the metric court plane. Swing cues and event timing serve forehand/backhand, volleys and dead-time removal. Flight and bounce features can supplement shot and spin classification.
 
 ## 2D tracking and candidate selection
