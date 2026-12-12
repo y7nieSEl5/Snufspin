@@ -4,6 +4,8 @@ This comparison uses the same three complete, roughly 60-second CalTennis excerp
 
 The [E2E-Spot event and v3 filtering follow-up](spot-events.md) scores native event times and replays the frozen v3 calls through the 008 activity mask.
 
+The [released T-DEED and F3ED benchmark](rgb-spotters.md) compares their native events and v3 activity gates on the same review.
+
 ## Results
 
 The three reviews span **123.91 s of play and 56.08 s of downtime**. E2E-Spot 008 with its high-recall foreground export and ±1.5 s windows kept 116.62 s of play and removed 40.19 s of downtime. This setting preserved a majority of all ten live intervals, but missed every pause on Oct 2. RallyClip removed almost all downtime by also cutting 77.61 s of play.
