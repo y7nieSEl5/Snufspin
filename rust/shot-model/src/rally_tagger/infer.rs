@@ -6,11 +6,17 @@ use std::io::{BufWriter, Write};
 
 #[derive(clap::Args)]
 pub struct InferArgs {
-    checkpoint: PathBuf,
+    pub(super) checkpoint: PathBuf,
     /// JSONL rows containing id, camera, and samples with time_s and pixel.
-    inputs: PathBuf,
+    pub(super) inputs: PathBuf,
     /// New directory for events.jsonl and infer-real-physics compatible shots.jsonl.
-    output: PathBuf,
+    pub(super) output: PathBuf,
+    /// Optional hit,bounce,net probability thresholds for a frame-event checkpoint.
+    #[arg(long, value_delimiter = ',')]
+    pub(super) thresholds: Option<Vec<f32>>,
+    /// Use joint event and flight decoding for a frame-event checkpoint.
+    #[arg(long)]
+    pub(super) joint_events: bool,
 }
 
 #[derive(Deserialize)]
@@ -85,6 +91,13 @@ pub fn infer(args: InferArgs, device: &Device) -> Result<()> {
         schema_version: u32,
     }
     let meta: Metadata = crate::read_json(&args.checkpoint.join("tagger.json"))?;
+    if meta.schema_version == super::frames::SCHEMA {
+        return super::frames::infer::infer(args, device);
+    }
+    ensure!(
+        args.thresholds.is_none() && !args.joint_events,
+        "event thresholds and joint decoding require a frame-event checkpoint"
+    );
     ensure!(
         matches!(meta.schema_version, 1..=3),
         "unknown tagger schema"

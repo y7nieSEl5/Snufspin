@@ -21,6 +21,9 @@ pub struct Args {
     /// Attach synthetic player context to each measured and distractor ball token.
     #[arg(long)]
     player_context: bool,
+    /// Additional measured miss and wrong-track runs from training recordings.
+    #[arg(long)]
+    wasb_noise: Option<PathBuf>,
 }
 
 #[derive(Serialize)]
@@ -401,7 +404,10 @@ fn rally(
 
 pub fn generate(args: Args) -> Result<()> {
     ensure!(args.rallies > 0, "request at least one rally");
-    let noise = Noise::load()?;
+    let mut noise = Noise::load()?;
+    if let Some(path) = args.wasb_noise {
+        noise.add_wasb_runs(&path)?;
+    }
     let mut writer = BufWriter::new(File::create_new(&args.output)?);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
     // Keep the seeded ball tracks byte-for-byte independent of this augmentation.

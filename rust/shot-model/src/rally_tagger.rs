@@ -23,6 +23,7 @@ use std::{
 };
 
 mod decode;
+pub mod frames;
 pub mod infer;
 pub(crate) mod players;
 use players::Observation;
@@ -271,7 +272,7 @@ impl Tagger {
         x
     }
 
-    fn forward(&self, x: Tensor<3>, padding: Tensor<2, Bool>, time: Tensor<2>) -> Tensor<3> {
+    fn hidden(&self, x: Tensor<3>, padding: Tensor<2, Bool>, time: Tensor<2>) -> Tensor<3> {
         let [batch, len, _] = x.dims();
         let valid = padding.clone().bool_not().float().reshape([batch, len, 1]);
         let mut hidden = self.project.forward(x) * valid.clone();
@@ -295,7 +296,11 @@ impl Tagger {
             );
             hidden = (hidden + gelu(layer.forward(taps))) * valid.clone();
         }
-        let y = self.encode(hidden, padding, time);
+        self.encode(hidden, padding, time)
+    }
+
+    fn forward(&self, x: Tensor<3>, padding: Tensor<2, Bool>, time: Tensor<2>) -> Tensor<3> {
+        let y = self.hidden(x, padding, time);
         Tensor::cat(
             vec![
                 self.clean.forward(y.clone()),
