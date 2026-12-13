@@ -1,0 +1,2600 @@
+{
+  "10": {
+    "lines": {
+      "56": {
+        "delta": [
+          -0.02553,
+          0.00514,
+          0.0165,
+          0.06009,
+          0.00993,
+          -0.03549,
+          -0.00339
+        ],
+        "lines": {
+          "baseline_a": [
+            100,
+            34.26,
+            0.24
+          ],
+          "doubles_low": [
+            100,
+            46.32,
+            0.24
+          ],
+          "doubles_high": [
+            93,
+            34.51,
+            0.21
+          ],
+          "singles_low": [
+            96,
+            42.61,
+            0.37
+          ],
+          "singles_high": [
+            95,
+            33.0,
+            0.3
+          ],
+          "service_a": [
+            97,
+            43.23,
+            1.38
+          ],
+          "center_service": [
+            99,
+            44.92,
+            0.17
+          ]
+        }
+      },
+      "57": {
+        "delta": [
+          -0.00263,
+          -0.02692,
+          0.00391,
+          -0.14819,
+          0.08066,
+          -0.09248,
+          -0.01347
+        ],
+        "lines": {
+          "baseline_a": [
+            83,
+            6.01,
+            0.17
+          ],
+          "doubles_low": [
+            100,
+            4.29,
+            0.81
+          ],
+          "singles_low": [
+            100,
+            1.35,
+            2.0
+          ],
+          "singles_high": [
+            99,
+            3.57,
+            0.18
+          ],
+          "service_a": [
+            92,
+            10.13,
+            0.35
+          ],
+          "center_service": [
+            97,
+            1.03,
+            0.15
+          ]
+        }
+      },
+      "58": {
+        "delta": [
+          -0.00186,
+          -0.00854,
+          0.02585,
+          0.10918,
+          -0.01163,
+          -0.05442,
+          -0.00224
+        ],
+        "lines": {
+          "baseline_a": [
+            100,
+            7.07,
+            0.79
+          ],
+          "doubles_low": [
+            69,
+            13.58,
+            0.15
+          ],
+          "doubles_high": [
+            100,
+            15.57,
+            0.19
+          ],
+          "singles_high": [
+            100,
+            12.66,
+            0.65
+          ],
+          "service_a": [
+            94,
+            9.81,
+            2.48
+          ],
+          "center_service": [
+            95,
+            9.17,
+            0.28
+          ]
+        }
+      },
+      "59": {
+        "delta": [
+          -0.01507,
+          -0.0126,
+          0.00295,
+          -0.02339,
+          -0.15348,
+          -0.05792,
+          0.00238
+        ],
+        "lines": {
+          "baseline_a": [
+            18,
+            25.16,
+            1.16
+          ],
+          "doubles_high": [
+            100,
+            23.09,
+            0.38
+          ],
+          "singles_high": [
+            100,
+            21.8,
+            0.46
+          ],
+          "service_a": [
+            33,
+            24.69,
+            1.31
+          ]
+        }
+      }
+    },
+    "offsets": {
+      "56-58": [
+        -0.321,
+        -0.322,
+        -0.322
+      ],
+      "56-57": [
+        0.285,
+        0.284,
+        0.285
+      ],
+      "57-58": [
+        -0.611,
+        -0.608,
+        -0.611
+      ],
+      "57-59": [
+        -0.033,
+        -0.031,
+        -0.031
+      ],
+      "56-59": [
+        0.243,
+        0.249,
+        0.24
+      ]
+    },
+    "ball": {
+      "original": {
+        "strict": {
+          "timed": 4,
+          "checked": {
+            "n": 1,
+            "medians": {
+              "distance": 1.788,
+              "speed": 14.727,
+              "timing": 18.552,
+              "drift": 0.081,
+              "speed_range": 0.374,
+              "gap": 50.003
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 1,
+            "reported": 1,
+            "comparable": 1,
+            "agree": 0
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 23,
+          "checked": {
+            "n": 11,
+            "medians": {
+              "distance": 2.564,
+              "speed": 21.347,
+              "timing": 9.273,
+              "drift": 0.064,
+              "speed_range": 0.331,
+              "gap": 150.002
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 11,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 1
+          },
+          "gained": {
+            "n": 10,
+            "medians": {
+              "distance": 2.601,
+              "speed": 23.332,
+              "timing": 7.971,
+              "drift": 0.064,
+              "speed_range": 0.329,
+              "gap": 150.002
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 10,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 1
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 2.601,
+              "speed": 23.332,
+              "timing": 7.688,
+              "drift": 0.06,
+              "speed_range": 0.326,
+              "gap": 166.666
+            },
+            "within_1m": 1,
+            "within_5kmh": 0,
+            "stable": 8,
+            "reported": 6,
+            "comparable": 6,
+            "agree": 0
+          }
+        },
+        "global": {
+          "timed": 27,
+          "checked": {
+            "n": 13,
+            "medians": {
+              "distance": 2.564,
+              "speed": 22.67,
+              "timing": 10.862,
+              "drift": 0.064,
+              "speed_range": 0.331,
+              "gap": 133.339
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 12,
+            "reported": 13,
+            "comparable": 12,
+            "agree": 2
+          },
+          "gained": {
+            "n": 12,
+            "medians": {
+              "distance": 2.606,
+              "speed": 23.945,
+              "timing": 10.067,
+              "drift": 0.064,
+              "speed_range": 0.329,
+              "gap": 141.67
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 11,
+            "reported": 12,
+            "comparable": 11,
+            "agree": 2
+          },
+          "long": {
+            "n": 9,
+            "medians": {
+              "distance": 2.661,
+              "speed": 22.67,
+              "timing": 9.273,
+              "drift": 0.056,
+              "speed_range": 0.324,
+              "gap": 150.002
+            },
+            "within_1m": 1,
+            "within_5kmh": 0,
+            "stable": 8,
+            "reported": 9,
+            "comparable": 8,
+            "agree": 0
+          }
+        }
+      },
+      "corrected": {
+        "strict": {
+          "timed": 6,
+          "checked": {
+            "n": 3,
+            "medians": {
+              "distance": 1.694,
+              "speed": 4.773,
+              "timing": 18.552,
+              "drift": 0.056,
+              "speed_range": 0.324,
+              "gap": 33.333
+            },
+            "within_1m": 1,
+            "within_5kmh": 2,
+            "stable": 2,
+            "reported": 2,
+            "comparable": 2,
+            "agree": 1
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 25,
+          "checked": {
+            "n": 13,
+            "medians": {
+              "distance": 0.269,
+              "speed": 2.998,
+              "timing": 10.862,
+              "drift": 0.064,
+              "speed_range": 0.331,
+              "gap": 150.002
+            },
+            "within_1m": 10,
+            "within_5kmh": 11,
+            "stable": 12,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 10
+          },
+          "gained": {
+            "n": 10,
+            "medians": {
+              "distance": 0.218,
+              "speed": 2.581,
+              "timing": 10.067,
+              "drift": 0.064,
+              "speed_range": 0.338,
+              "gap": 166.666
+            },
+            "within_1m": 9,
+            "within_5kmh": 9,
+            "stable": 10,
+            "reported": 10,
+            "comparable": 10,
+            "agree": 9
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 0.218,
+              "speed": 2.581,
+              "timing": 7.971,
+              "drift": 0.064,
+              "speed_range": 0.327,
+              "gap": 191.668
+            },
+            "within_1m": 8,
+            "within_5kmh": 8,
+            "stable": 8,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 8
+          }
+        },
+        "global": {
+          "timed": 27,
+          "checked": {
+            "n": 14,
+            "medians": {
+              "distance": 0.228,
+              "speed": 2.358,
+              "timing": 12.38,
+              "drift": 0.064,
+              "speed_range": 0.329,
+              "gap": 141.67
+            },
+            "within_1m": 12,
+            "within_5kmh": 12,
+            "stable": 13,
+            "reported": 14,
+            "comparable": 13,
+            "agree": 12
+          },
+          "gained": {
+            "n": 11,
+            "medians": {
+              "distance": 0.219,
+              "speed": 2.998,
+              "timing": 10.862,
+              "drift": 0.064,
+              "speed_range": 0.331,
+              "gap": 150.002
+            },
+            "within_1m": 9,
+            "within_5kmh": 9,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 10
+          },
+          "long": {
+            "n": 11,
+            "medians": {
+              "distance": 0.219,
+              "speed": 2.55,
+              "timing": 9.273,
+              "drift": 0.056,
+              "speed_range": 0.323,
+              "gap": 150.002
+            },
+            "within_1m": 10,
+            "within_5kmh": 10,
+            "stable": 10,
+            "reported": 11,
+            "comparable": 10,
+            "agree": 10
+          }
+        }
+      },
+      "strict": {
+        "distance": {
+          "n": 0
+        },
+        "speed": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "distance": {
+          "n": 7,
+          "median": [
+            2.564,
+            0.217
+          ],
+          "improved": 7
+        },
+        "speed": {
+          "n": 7,
+          "median": [
+            25.318,
+            2.165
+          ],
+          "improved": 7
+        }
+      },
+      "global": {
+        "distance": {
+          "n": 9,
+          "median": [
+            2.661,
+            0.217
+          ],
+          "improved": 9
+        },
+        "speed": {
+          "n": 9,
+          "median": [
+            22.67,
+            2.165
+          ],
+          "improved": 9
+        }
+      },
+      "57-58": {
+        "n": 7,
+        "median": [
+          11.77,
+          0.68
+        ],
+        "improved": 7
+      },
+      "57-59": {
+        "n": 6,
+        "median": [
+          10.772,
+          2.281
+        ],
+        "improved": 6
+      }
+    },
+    "v5b-real": {
+      "original": {
+        "strict": {
+          "timed": 3,
+          "checked": {
+            "n": 1,
+            "medians": {
+              "distance": 1.788,
+              "speed": 14.727,
+              "timing": 18.552,
+              "drift": 0.081,
+              "speed_range": 0.374,
+              "gap": 50.003
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 1,
+            "reported": 1,
+            "comparable": 1,
+            "agree": 0
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 21,
+          "checked": {
+            "n": 10,
+            "medians": {
+              "distance": 2.601,
+              "speed": 23.332,
+              "timing": 7.971,
+              "drift": 0.064,
+              "speed_range": 0.339,
+              "gap": 141.67
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 10,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 1
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 2.638,
+              "speed": 25.318,
+              "timing": 6.668,
+              "drift": 0.064,
+              "speed_range": 0.331,
+              "gap": 150.002
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 9,
+            "reported": 7,
+            "comparable": 7,
+            "agree": 1
+          },
+          "long": {
+            "n": 7,
+            "medians": {
+              "distance": 2.638,
+              "speed": 25.318,
+              "timing": 6.102,
+              "drift": 0.056,
+              "speed_range": 0.328,
+              "gap": 150.002
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 7,
+            "reported": 5,
+            "comparable": 5,
+            "agree": 0
+          }
+        },
+        "global": {
+          "timed": 25,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 2.606,
+              "speed": 23.945,
+              "timing": 10.067,
+              "drift": 0.064,
+              "speed_range": 0.339,
+              "gap": 108.336
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 11,
+            "reported": 12,
+            "comparable": 11,
+            "agree": 2
+          },
+          "gained": {
+            "n": 11,
+            "medians": {
+              "distance": 2.647,
+              "speed": 25.219,
+              "timing": 9.273,
+              "drift": 0.064,
+              "speed_range": 0.331,
+              "gap": 133.339
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 10,
+            "reported": 11,
+            "comparable": 10,
+            "agree": 2
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 2.736,
+              "speed": 23.994,
+              "timing": 7.688,
+              "drift": 0.056,
+              "speed_range": 0.326,
+              "gap": 150.002
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 7,
+            "reported": 8,
+            "comparable": 7,
+            "agree": 0
+          }
+        }
+      },
+      "corrected": {
+        "strict": {
+          "timed": 6,
+          "checked": {
+            "n": 3,
+            "medians": {
+              "distance": 1.694,
+              "speed": 4.773,
+              "timing": 18.552,
+              "drift": 0.056,
+              "speed_range": 0.324,
+              "gap": 33.333
+            },
+            "within_1m": 1,
+            "within_5kmh": 2,
+            "stable": 2,
+            "reported": 2,
+            "comparable": 2,
+            "agree": 1
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 23,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 0.244,
+              "speed": 3.028,
+              "timing": 10.067,
+              "drift": 0.064,
+              "speed_range": 0.338,
+              "gap": 116.667
+            },
+            "within_1m": 9,
+            "within_5kmh": 10,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 9
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 0.217,
+              "speed": 2.998,
+              "timing": 9.273,
+              "drift": 0.064,
+              "speed_range": 0.346,
+              "gap": 150.002
+            },
+            "within_1m": 8,
+            "within_5kmh": 8,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          },
+          "long": {
+            "n": 7,
+            "medians": {
+              "distance": 0.217,
+              "speed": 2.998,
+              "timing": 6.668,
+              "drift": 0.064,
+              "speed_range": 0.331,
+              "gap": 183.331
+            },
+            "within_1m": 7,
+            "within_5kmh": 7,
+            "stable": 7,
+            "reported": 7,
+            "comparable": 7,
+            "agree": 7
+          }
+        },
+        "global": {
+          "timed": 24,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 0.218,
+              "speed": 2.358,
+              "timing": 10.067,
+              "drift": 0.064,
+              "speed_range": 0.338,
+              "gap": 141.67
+            },
+            "within_1m": 11,
+            "within_5kmh": 11,
+            "stable": 11,
+            "reported": 12,
+            "comparable": 11,
+            "agree": 10
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 0.217,
+              "speed": 2.998,
+              "timing": 9.273,
+              "drift": 0.064,
+              "speed_range": 0.346,
+              "gap": 150.002
+            },
+            "within_1m": 8,
+            "within_5kmh": 8,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          },
+          "long": {
+            "n": 9,
+            "medians": {
+              "distance": 0.217,
+              "speed": 2.55,
+              "timing": 6.668,
+              "drift": 0.056,
+              "speed_range": 0.328,
+              "gap": 150.002
+            },
+            "within_1m": 9,
+            "within_5kmh": 9,
+            "stable": 8,
+            "reported": 9,
+            "comparable": 8,
+            "agree": 8
+          }
+        }
+      },
+      "strict": {
+        "distance": {
+          "n": 0
+        },
+        "speed": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "distance": {
+          "n": 6,
+          "median": [
+            2.687,
+            0.188
+          ],
+          "improved": 6
+        },
+        "speed": {
+          "n": 6,
+          "median": [
+            25.722,
+            2.612
+          ],
+          "improved": 6
+        }
+      },
+      "global": {
+        "distance": {
+          "n": 8,
+          "median": [
+            2.736,
+            0.203
+          ],
+          "improved": 8
+        },
+        "speed": {
+          "n": 8,
+          "median": [
+            23.994,
+            2.358
+          ],
+          "improved": 8
+        }
+      },
+      "57-58": {
+        "n": 6,
+        "median": [
+          13.508,
+          1.43
+        ],
+        "improved": 6
+      },
+      "57-59": {
+        "n": 4,
+        "median": [
+          8.281,
+          2.281
+        ],
+        "improved": 4
+      }
+    }
+  },
+  "3": {
+    "lines": {
+      "56": {
+        "delta": [
+          -0.0259,
+          0.00641,
+          0.01624,
+          0.10669,
+          0.03115,
+          -0.04467,
+          -0.00662
+        ],
+        "lines": {
+          "baseline_a": [
+            100,
+            34.26,
+            0.26
+          ],
+          "doubles_low": [
+            100,
+            46.32,
+            0.25
+          ],
+          "doubles_high": [
+            93,
+            34.51,
+            0.28
+          ],
+          "singles_low": [
+            96,
+            42.61,
+            0.3
+          ],
+          "singles_high": [
+            95,
+            33.0,
+            0.3
+          ],
+          "service_a": [
+            97,
+            43.23,
+            1.63
+          ],
+          "center_service": [
+            99,
+            44.92,
+            0.16
+          ]
+        }
+      },
+      "57": {
+        "delta": [
+          -0.00261,
+          -0.03056,
+          0.00408,
+          -0.25296,
+          0.12844,
+          -0.10424,
+          -0.02522
+        ],
+        "lines": {
+          "baseline_a": [
+            83,
+            6.01,
+            0.19
+          ],
+          "doubles_low": [
+            100,
+            4.29,
+            0.96
+          ],
+          "singles_low": [
+            100,
+            1.35,
+            1.58
+          ],
+          "singles_high": [
+            99,
+            3.57,
+            0.18
+          ],
+          "service_a": [
+            92,
+            10.13,
+            0.24
+          ],
+          "center_service": [
+            97,
+            1.03,
+            0.23
+          ]
+        }
+      },
+      "58": {
+        "delta": [
+          -0.00319,
+          -0.00907,
+          0.0255,
+          0.18578,
+          -0.07277,
+          -0.07778,
+          -0.01016
+        ],
+        "lines": {
+          "baseline_a": [
+            100,
+            7.07,
+            0.83
+          ],
+          "doubles_low": [
+            69,
+            13.58,
+            0.13
+          ],
+          "doubles_high": [
+            100,
+            15.57,
+            0.15
+          ],
+          "singles_high": [
+            100,
+            12.66,
+            0.63
+          ],
+          "service_a": [
+            94,
+            9.81,
+            2.26
+          ],
+          "center_service": [
+            95,
+            9.17,
+            0.48
+          ]
+        }
+      },
+      "59": {
+        "delta": [
+          -0.01981,
+          -0.0167,
+          0.00084,
+          -0.02008,
+          -0.27647,
+          -0.12854,
+          -0.00563
+        ],
+        "lines": {
+          "baseline_a": [
+            18,
+            25.16,
+            0.47
+          ],
+          "doubles_high": [
+            100,
+            23.09,
+            0.42
+          ],
+          "singles_high": [
+            100,
+            21.8,
+            0.27
+          ],
+          "service_a": [
+            33,
+            24.69,
+            3.04
+          ]
+        }
+      }
+    },
+    "offsets": {
+      "56-58": [
+        -0.32,
+        -0.322,
+        -0.32
+      ],
+      "56-57": [
+        0.285,
+        0.283,
+        0.285
+      ],
+      "57-58": [
+        -0.61,
+        -0.607,
+        -0.609
+      ],
+      "57-59": [
+        -0.033,
+        -0.034,
+        -0.036
+      ],
+      "56-59": [
+        0.243,
+        0.245,
+        0.24
+      ]
+    },
+    "ball": {
+      "original": {
+        "strict": {
+          "timed": 4,
+          "checked": {
+            "n": 1,
+            "medians": {
+              "distance": 1.798,
+              "speed": 14.911,
+              "timing": 19.684,
+              "drift": 0.086,
+              "speed_range": 0.454,
+              "gap": 50.003
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 1,
+            "reported": 1,
+            "comparable": 1,
+            "agree": 0
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 23,
+          "checked": {
+            "n": 11,
+            "medians": {
+              "distance": 2.571,
+              "speed": 21.559,
+              "timing": 9.877,
+              "drift": 0.061,
+              "speed_range": 0.338,
+              "gap": 150.002
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 11,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 1
+          },
+          "gained": {
+            "n": 10,
+            "medians": {
+              "distance": 2.607,
+              "speed": 23.571,
+              "timing": 8.631,
+              "drift": 0.059,
+              "speed_range": 0.337,
+              "gap": 150.002
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 10,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 1
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 2.607,
+              "speed": 23.571,
+              "timing": 8.393,
+              "drift": 0.057,
+              "speed_range": 0.331,
+              "gap": 166.666
+            },
+            "within_1m": 1,
+            "within_5kmh": 0,
+            "stable": 8,
+            "reported": 6,
+            "comparable": 6,
+            "agree": 0
+          }
+        },
+        "global": {
+          "timed": 27,
+          "checked": {
+            "n": 13,
+            "medians": {
+              "distance": 2.571,
+              "speed": 22.883,
+              "timing": 11.595,
+              "drift": 0.061,
+              "speed_range": 0.338,
+              "gap": 133.339
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 13,
+            "reported": 13,
+            "comparable": 13,
+            "agree": 2
+          },
+          "gained": {
+            "n": 12,
+            "medians": {
+              "distance": 2.612,
+              "speed": 24.136,
+              "timing": 10.736,
+              "drift": 0.059,
+              "speed_range": 0.337,
+              "gap": 141.67
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 12,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 2
+          },
+          "long": {
+            "n": 9,
+            "medians": {
+              "distance": 2.667,
+              "speed": 22.883,
+              "timing": 9.877,
+              "drift": 0.056,
+              "speed_range": 0.328,
+              "gap": 150.002
+            },
+            "within_1m": 1,
+            "within_5kmh": 0,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 0
+          }
+        }
+      },
+      "corrected": {
+        "strict": {
+          "timed": 6,
+          "checked": {
+            "n": 3,
+            "medians": {
+              "distance": 1.692,
+              "speed": 4.589,
+              "timing": 19.684,
+              "drift": 0.056,
+              "speed_range": 0.331,
+              "gap": 33.333
+            },
+            "within_1m": 1,
+            "within_5kmh": 2,
+            "stable": 3,
+            "reported": 2,
+            "comparable": 2,
+            "agree": 1
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 25,
+          "checked": {
+            "n": 13,
+            "medians": {
+              "distance": 0.278,
+              "speed": 3.216,
+              "timing": 11.595,
+              "drift": 0.061,
+              "speed_range": 0.338,
+              "gap": 150.002
+            },
+            "within_1m": 10,
+            "within_5kmh": 10,
+            "stable": 13,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 10
+          },
+          "gained": {
+            "n": 10,
+            "medians": {
+              "distance": 0.229,
+              "speed": 2.827,
+              "timing": 10.736,
+              "drift": 0.062,
+              "speed_range": 0.346,
+              "gap": 166.666
+            },
+            "within_1m": 9,
+            "within_5kmh": 8,
+            "stable": 10,
+            "reported": 10,
+            "comparable": 10,
+            "agree": 9
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 0.229,
+              "speed": 2.827,
+              "timing": 8.631,
+              "drift": 0.059,
+              "speed_range": 0.332,
+              "gap": 191.668
+            },
+            "within_1m": 8,
+            "within_5kmh": 7,
+            "stable": 8,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 8
+          }
+        },
+        "global": {
+          "timed": 27,
+          "checked": {
+            "n": 14,
+            "medians": {
+              "distance": 0.237,
+              "speed": 2.58,
+              "timing": 12.3,
+              "drift": 0.059,
+              "speed_range": 0.337,
+              "gap": 141.67
+            },
+            "within_1m": 12,
+            "within_5kmh": 11,
+            "stable": 14,
+            "reported": 14,
+            "comparable": 14,
+            "agree": 12
+          },
+          "gained": {
+            "n": 11,
+            "medians": {
+              "distance": 0.23,
+              "speed": 3.216,
+              "timing": 11.595,
+              "drift": 0.061,
+              "speed_range": 0.338,
+              "gap": 150.002
+            },
+            "within_1m": 9,
+            "within_5kmh": 8,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 10
+          },
+          "long": {
+            "n": 11,
+            "medians": {
+              "distance": 0.23,
+              "speed": 2.722,
+              "timing": 9.877,
+              "drift": 0.056,
+              "speed_range": 0.327,
+              "gap": 150.002
+            },
+            "within_1m": 10,
+            "within_5kmh": 9,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 10
+          }
+        }
+      },
+      "strict": {
+        "distance": {
+          "n": 0
+        },
+        "speed": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "distance": {
+          "n": 7,
+          "median": [
+            2.571,
+            0.228
+          ],
+          "improved": 7
+        },
+        "speed": {
+          "n": 7,
+          "median": [
+            25.582,
+            2.438
+          ],
+          "improved": 7
+        }
+      },
+      "global": {
+        "distance": {
+          "n": 9,
+          "median": [
+            2.667,
+            0.228
+          ],
+          "improved": 9
+        },
+        "speed": {
+          "n": 9,
+          "median": [
+            22.883,
+            2.438
+          ],
+          "improved": 9
+        }
+      },
+      "57-58": {
+        "n": 6,
+        "median": [
+          13.265,
+          1.269
+        ],
+        "improved": 6
+      },
+      "57-59": {
+        "n": 6,
+        "median": [
+          10.654,
+          2.192
+        ],
+        "improved": 6
+      }
+    },
+    "v5b-real": {
+      "original": {
+        "strict": {
+          "timed": 3,
+          "checked": {
+            "n": 1,
+            "medians": {
+              "distance": 1.798,
+              "speed": 14.911,
+              "timing": 19.684,
+              "drift": 0.086,
+              "speed_range": 0.454,
+              "gap": 50.003
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 1,
+            "reported": 1,
+            "comparable": 1,
+            "agree": 0
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 21,
+          "checked": {
+            "n": 10,
+            "medians": {
+              "distance": 2.607,
+              "speed": 23.571,
+              "timing": 8.631,
+              "drift": 0.059,
+              "speed_range": 0.346,
+              "gap": 141.67
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 10,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 1
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 2.643,
+              "speed": 25.582,
+              "timing": 7.385,
+              "drift": 0.057,
+              "speed_range": 0.338,
+              "gap": 150.002
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 9,
+            "reported": 7,
+            "comparable": 7,
+            "agree": 1
+          },
+          "long": {
+            "n": 7,
+            "medians": {
+              "distance": 2.643,
+              "speed": 25.582,
+              "timing": 6.909,
+              "drift": 0.056,
+              "speed_range": 0.335,
+              "gap": 150.002
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 7,
+            "reported": 5,
+            "comparable": 5,
+            "agree": 0
+          }
+        },
+        "global": {
+          "timed": 25,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 2.612,
+              "speed": 24.136,
+              "timing": 10.736,
+              "drift": 0.059,
+              "speed_range": 0.346,
+              "gap": 108.336
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 12,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 2
+          },
+          "gained": {
+            "n": 11,
+            "medians": {
+              "distance": 2.654,
+              "speed": 25.389,
+              "timing": 9.877,
+              "drift": 0.057,
+              "speed_range": 0.338,
+              "gap": 133.339
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 2
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 2.715,
+              "speed": 24.232,
+              "timing": 8.393,
+              "drift": 0.056,
+              "speed_range": 0.331,
+              "gap": 150.002
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 8,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 0
+          }
+        }
+      },
+      "corrected": {
+        "strict": {
+          "timed": 6,
+          "checked": {
+            "n": 3,
+            "medians": {
+              "distance": 1.692,
+              "speed": 4.589,
+              "timing": 19.684,
+              "drift": 0.056,
+              "speed_range": 0.331,
+              "gap": 33.333
+            },
+            "within_1m": 1,
+            "within_5kmh": 2,
+            "stable": 3,
+            "reported": 2,
+            "comparable": 2,
+            "agree": 1
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 23,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 0.254,
+              "speed": 3.269,
+              "timing": 10.736,
+              "drift": 0.059,
+              "speed_range": 0.346,
+              "gap": 116.667
+            },
+            "within_1m": 9,
+            "within_5kmh": 9,
+            "stable": 12,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 9
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 0.228,
+              "speed": 3.216,
+              "timing": 9.877,
+              "drift": 0.061,
+              "speed_range": 0.353,
+              "gap": 150.002
+            },
+            "within_1m": 8,
+            "within_5kmh": 7,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          },
+          "long": {
+            "n": 7,
+            "medians": {
+              "distance": 0.228,
+              "speed": 3.216,
+              "timing": 7.385,
+              "drift": 0.057,
+              "speed_range": 0.338,
+              "gap": 183.331
+            },
+            "within_1m": 7,
+            "within_5kmh": 6,
+            "stable": 7,
+            "reported": 7,
+            "comparable": 7,
+            "agree": 7
+          }
+        },
+        "global": {
+          "timed": 24,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 0.229,
+              "speed": 2.58,
+              "timing": 10.736,
+              "drift": 0.059,
+              "speed_range": 0.346,
+              "gap": 141.67
+            },
+            "within_1m": 11,
+            "within_5kmh": 10,
+            "stable": 12,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 10
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 0.228,
+              "speed": 3.216,
+              "timing": 9.877,
+              "drift": 0.061,
+              "speed_range": 0.353,
+              "gap": 150.002
+            },
+            "within_1m": 8,
+            "within_5kmh": 7,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          },
+          "long": {
+            "n": 9,
+            "medians": {
+              "distance": 0.228,
+              "speed": 2.722,
+              "timing": 7.385,
+              "drift": 0.056,
+              "speed_range": 0.335,
+              "gap": 150.002
+            },
+            "within_1m": 9,
+            "within_5kmh": 8,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          }
+        }
+      },
+      "strict": {
+        "distance": {
+          "n": 0
+        },
+        "speed": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "distance": {
+          "n": 6,
+          "median": [
+            2.667,
+            0.19
+          ],
+          "improved": 6
+        },
+        "speed": {
+          "n": 6,
+          "median": [
+            25.985,
+            2.88
+          ],
+          "improved": 6
+        }
+      },
+      "global": {
+        "distance": {
+          "n": 8,
+          "median": [
+            2.715,
+            0.212
+          ],
+          "improved": 8
+        },
+        "speed": {
+          "n": 8,
+          "median": [
+            24.232,
+            2.58
+          ],
+          "improved": 8
+        }
+      },
+      "57-58": {
+        "n": 6,
+        "median": [
+          13.419,
+          1.34
+        ],
+        "improved": 6
+      },
+      "57-59": {
+        "n": 4,
+        "median": [
+          8.219,
+          2.192
+        ],
+        "improved": 4
+      }
+    }
+  },
+  "20": {
+    "lines": {
+      "56": {
+        "delta": [
+          -0.02526,
+          0.00351,
+          0.01683,
+          0.01831,
+          -0.00253,
+          -0.02768,
+          -0.00125
+        ],
+        "lines": {
+          "baseline_a": [
+            100,
+            34.26,
+            0.23
+          ],
+          "doubles_low": [
+            100,
+            46.32,
+            0.31
+          ],
+          "doubles_high": [
+            93,
+            34.51,
+            0.17
+          ],
+          "singles_low": [
+            96,
+            42.61,
+            0.5
+          ],
+          "singles_high": [
+            95,
+            33.0,
+            0.31
+          ],
+          "service_a": [
+            97,
+            43.23,
+            1.08
+          ],
+          "center_service": [
+            99,
+            44.92,
+            0.22
+          ]
+        }
+      },
+      "57": {
+        "delta": [
+          -0.00254,
+          -0.02328,
+          0.00368,
+          -0.03818,
+          0.03028,
+          -0.07857,
+          -0.00196
+        ],
+        "lines": {
+          "baseline_a": [
+            83,
+            6.01,
+            0.2
+          ],
+          "doubles_low": [
+            100,
+            4.29,
+            0.67
+          ],
+          "singles_low": [
+            100,
+            1.35,
+            2.45
+          ],
+          "singles_high": [
+            99,
+            3.57,
+            0.17
+          ],
+          "service_a": [
+            92,
+            10.13,
+            0.48
+          ],
+          "center_service": [
+            97,
+            1.03,
+            0.52
+          ]
+        }
+      },
+      "58": {
+        "delta": [
+          -0.00173,
+          -0.00544,
+          0.02504,
+          0.04531,
+          0.00518,
+          -0.04159,
+          -0.0001
+        ],
+        "lines": {
+          "baseline_a": [
+            100,
+            7.07,
+            0.82
+          ],
+          "doubles_low": [
+            69,
+            13.58,
+            0.23
+          ],
+          "doubles_high": [
+            100,
+            15.57,
+            0.24
+          ],
+          "singles_high": [
+            100,
+            12.66,
+            0.59
+          ],
+          "service_a": [
+            94,
+            9.81,
+            1.59
+          ],
+          "center_service": [
+            95,
+            9.17,
+            0.55
+          ]
+        }
+      },
+      "59": {
+        "delta": [
+          -0.01164,
+          -0.00771,
+          0.00499,
+          -0.0153,
+          -0.06916,
+          -0.00361,
+          0.0016
+        ],
+        "lines": {
+          "baseline_a": [
+            18,
+            25.16,
+            1.56
+          ],
+          "doubles_high": [
+            100,
+            23.09,
+            0.36
+          ],
+          "singles_high": [
+            100,
+            21.8,
+            0.57
+          ],
+          "service_a": [
+            33,
+            24.69,
+            1.51
+          ]
+        }
+      }
+    },
+    "offsets": {
+      "56-58": [
+        -0.321,
+        -0.322,
+        -0.322
+      ],
+      "56-57": [
+        0.287,
+        0.284,
+        0.285
+      ],
+      "57-58": [
+        -0.61,
+        -0.608,
+        -0.61
+      ],
+      "57-59": [
+        -0.033,
+        -0.031,
+        -0.031
+      ],
+      "56-59": [
+        0.243,
+        0.25,
+        0.24
+      ]
+    },
+    "ball": {
+      "original": {
+        "strict": {
+          "timed": 4,
+          "checked": {
+            "n": 1,
+            "medians": {
+              "distance": 1.789,
+              "speed": 15.221,
+              "timing": 18.361,
+              "drift": 0.081,
+              "speed_range": 0.38,
+              "gap": 50.003
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 1,
+            "reported": 1,
+            "comparable": 1,
+            "agree": 0
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 23,
+          "checked": {
+            "n": 11,
+            "medians": {
+              "distance": 2.575,
+              "speed": 21.834,
+              "timing": 8.978,
+              "drift": 0.064,
+              "speed_range": 0.337,
+              "gap": 150.002
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 11,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 1
+          },
+          "gained": {
+            "n": 10,
+            "medians": {
+              "distance": 2.613,
+              "speed": 23.851,
+              "timing": 7.696,
+              "drift": 0.064,
+              "speed_range": 0.336,
+              "gap": 150.002
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 10,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 1
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 2.613,
+              "speed": 23.851,
+              "timing": 7.379,
+              "drift": 0.06,
+              "speed_range": 0.332,
+              "gap": 166.666
+            },
+            "within_1m": 1,
+            "within_5kmh": 0,
+            "stable": 8,
+            "reported": 6,
+            "comparable": 6,
+            "agree": 0
+          }
+        },
+        "global": {
+          "timed": 27,
+          "checked": {
+            "n": 13,
+            "medians": {
+              "distance": 2.575,
+              "speed": 23.158,
+              "timing": 10.73,
+              "drift": 0.064,
+              "speed_range": 0.337,
+              "gap": 133.339
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 13,
+            "reported": 13,
+            "comparable": 13,
+            "agree": 2
+          },
+          "gained": {
+            "n": 12,
+            "medians": {
+              "distance": 2.618,
+              "speed": 24.43,
+              "timing": 9.854,
+              "drift": 0.064,
+              "speed_range": 0.336,
+              "gap": 141.67
+            },
+            "within_1m": 2,
+            "within_5kmh": 1,
+            "stable": 12,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 2
+          },
+          "long": {
+            "n": 9,
+            "medians": {
+              "distance": 2.675,
+              "speed": 23.158,
+              "timing": 8.978,
+              "drift": 0.056,
+              "speed_range": 0.329,
+              "gap": 150.002
+            },
+            "within_1m": 1,
+            "within_5kmh": 0,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 0
+          }
+        }
+      },
+      "corrected": {
+        "strict": {
+          "timed": 6,
+          "checked": {
+            "n": 3,
+            "medians": {
+              "distance": 1.685,
+              "speed": 4.314,
+              "timing": 18.361,
+              "drift": 0.056,
+              "speed_range": 0.331,
+              "gap": 33.333
+            },
+            "within_1m": 1,
+            "within_5kmh": 2,
+            "stable": 3,
+            "reported": 2,
+            "comparable": 2,
+            "agree": 1
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 25,
+          "checked": {
+            "n": 13,
+            "medians": {
+              "distance": 0.282,
+              "speed": 3.505,
+              "timing": 10.73,
+              "drift": 0.064,
+              "speed_range": 0.337,
+              "gap": 150.002
+            },
+            "within_1m": 10,
+            "within_5kmh": 10,
+            "stable": 13,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 10
+          },
+          "gained": {
+            "n": 10,
+            "medians": {
+              "distance": 0.226,
+              "speed": 3.099,
+              "timing": 9.854,
+              "drift": 0.064,
+              "speed_range": 0.345,
+              "gap": 166.666
+            },
+            "within_1m": 9,
+            "within_5kmh": 8,
+            "stable": 10,
+            "reported": 10,
+            "comparable": 10,
+            "agree": 9
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 0.226,
+              "speed": 3.099,
+              "timing": 7.696,
+              "drift": 0.064,
+              "speed_range": 0.333,
+              "gap": 191.668
+            },
+            "within_1m": 8,
+            "within_5kmh": 7,
+            "stable": 8,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 8
+          }
+        },
+        "global": {
+          "timed": 27,
+          "checked": {
+            "n": 14,
+            "medians": {
+              "distance": 0.241,
+              "speed": 2.774,
+              "timing": 12.066,
+              "drift": 0.064,
+              "speed_range": 0.336,
+              "gap": 141.67
+            },
+            "within_1m": 12,
+            "within_5kmh": 11,
+            "stable": 14,
+            "reported": 14,
+            "comparable": 14,
+            "agree": 12
+          },
+          "gained": {
+            "n": 11,
+            "medians": {
+              "distance": 0.229,
+              "speed": 3.505,
+              "timing": 10.73,
+              "drift": 0.064,
+              "speed_range": 0.337,
+              "gap": 150.002
+            },
+            "within_1m": 9,
+            "within_5kmh": 8,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 10
+          },
+          "long": {
+            "n": 11,
+            "medians": {
+              "distance": 0.229,
+              "speed": 2.855,
+              "timing": 8.978,
+              "drift": 0.056,
+              "speed_range": 0.328,
+              "gap": 150.002
+            },
+            "within_1m": 10,
+            "within_5kmh": 9,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 10
+          }
+        }
+      },
+      "strict": {
+        "distance": {
+          "n": 0
+        },
+        "speed": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "distance": {
+          "n": 7,
+          "median": [
+            2.575,
+            0.223
+          ],
+          "improved": 7
+        },
+        "speed": {
+          "n": 7,
+          "median": [
+            25.867,
+            2.694
+          ],
+          "improved": 7
+        }
+      },
+      "global": {
+        "distance": {
+          "n": 9,
+          "median": [
+            2.675,
+            0.223
+          ],
+          "improved": 9
+        },
+        "speed": {
+          "n": 9,
+          "median": [
+            23.158,
+            2.694
+          ],
+          "improved": 9
+        }
+      },
+      "57-58": {
+        "n": 7,
+        "median": [
+          11.957,
+          0.847
+        ],
+        "improved": 7
+      },
+      "57-59": {
+        "n": 6,
+        "median": [
+          10.811,
+          2.38
+        ],
+        "improved": 6
+      }
+    },
+    "v5b-real": {
+      "original": {
+        "strict": {
+          "timed": 3,
+          "checked": {
+            "n": 1,
+            "medians": {
+              "distance": 1.789,
+              "speed": 15.221,
+              "timing": 18.361,
+              "drift": 0.081,
+              "speed_range": 0.38,
+              "gap": 50.003
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 1,
+            "reported": 1,
+            "comparable": 1,
+            "agree": 0
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 21,
+          "checked": {
+            "n": 10,
+            "medians": {
+              "distance": 2.613,
+              "speed": 23.851,
+              "timing": 7.696,
+              "drift": 0.064,
+              "speed_range": 0.345,
+              "gap": 141.67
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 10,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 1
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 2.652,
+              "speed": 25.867,
+              "timing": 6.415,
+              "drift": 0.064,
+              "speed_range": 0.337,
+              "gap": 150.002
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 9,
+            "reported": 7,
+            "comparable": 7,
+            "agree": 1
+          },
+          "long": {
+            "n": 7,
+            "medians": {
+              "distance": 2.652,
+              "speed": 25.867,
+              "timing": 5.78,
+              "drift": 0.056,
+              "speed_range": 0.335,
+              "gap": 150.002
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 7,
+            "reported": 5,
+            "comparable": 5,
+            "agree": 0
+          }
+        },
+        "global": {
+          "timed": 25,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 2.618,
+              "speed": 24.43,
+              "timing": 9.854,
+              "drift": 0.064,
+              "speed_range": 0.345,
+              "gap": 108.336
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 12,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 2
+          },
+          "gained": {
+            "n": 11,
+            "medians": {
+              "distance": 2.661,
+              "speed": 25.701,
+              "timing": 8.978,
+              "drift": 0.064,
+              "speed_range": 0.337,
+              "gap": 133.339
+            },
+            "within_1m": 1,
+            "within_5kmh": 1,
+            "stable": 11,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 2
+          },
+          "long": {
+            "n": 8,
+            "medians": {
+              "distance": 2.749,
+              "speed": 24.512,
+              "timing": 7.379,
+              "drift": 0.056,
+              "speed_range": 0.332,
+              "gap": 150.002
+            },
+            "within_1m": 0,
+            "within_5kmh": 0,
+            "stable": 8,
+            "reported": 8,
+            "comparable": 8,
+            "agree": 0
+          }
+        }
+      },
+      "corrected": {
+        "strict": {
+          "timed": 6,
+          "checked": {
+            "n": 3,
+            "medians": {
+              "distance": 1.685,
+              "speed": 4.314,
+              "timing": 18.361,
+              "drift": 0.056,
+              "speed_range": 0.331,
+              "gap": 33.333
+            },
+            "within_1m": 1,
+            "within_5kmh": 2,
+            "stable": 3,
+            "reported": 2,
+            "comparable": 2,
+            "agree": 1
+          },
+          "gained": {
+            "n": 0
+          },
+          "long": {
+            "n": 0
+          }
+        },
+        "adaptive": {
+          "timed": 23,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 0.256,
+              "speed": 3.532,
+              "timing": 9.854,
+              "drift": 0.064,
+              "speed_range": 0.345,
+              "gap": 116.667
+            },
+            "within_1m": 9,
+            "within_5kmh": 9,
+            "stable": 12,
+            "reported": 11,
+            "comparable": 11,
+            "agree": 9
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 0.223,
+              "speed": 3.505,
+              "timing": 8.978,
+              "drift": 0.064,
+              "speed_range": 0.352,
+              "gap": 150.002
+            },
+            "within_1m": 8,
+            "within_5kmh": 7,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          },
+          "long": {
+            "n": 7,
+            "medians": {
+              "distance": 0.223,
+              "speed": 3.505,
+              "timing": 6.415,
+              "drift": 0.064,
+              "speed_range": 0.337,
+              "gap": 183.331
+            },
+            "within_1m": 7,
+            "within_5kmh": 6,
+            "stable": 7,
+            "reported": 7,
+            "comparable": 7,
+            "agree": 7
+          }
+        },
+        "global": {
+          "timed": 24,
+          "checked": {
+            "n": 12,
+            "medians": {
+              "distance": 0.226,
+              "speed": 2.774,
+              "timing": 9.854,
+              "drift": 0.064,
+              "speed_range": 0.345,
+              "gap": 141.67
+            },
+            "within_1m": 11,
+            "within_5kmh": 10,
+            "stable": 12,
+            "reported": 12,
+            "comparable": 12,
+            "agree": 10
+          },
+          "gained": {
+            "n": 9,
+            "medians": {
+              "distance": 0.223,
+              "speed": 3.505,
+              "timing": 8.978,
+              "drift": 0.064,
+              "speed_range": 0.352,
+              "gap": 150.002
+            },
+            "within_1m": 8,
+            "within_5kmh": 7,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          },
+          "long": {
+            "n": 9,
+            "medians": {
+              "distance": 0.223,
+              "speed": 2.855,
+              "timing": 6.415,
+              "drift": 0.056,
+              "speed_range": 0.335,
+              "gap": 150.002
+            },
+            "within_1m": 9,
+            "within_5kmh": 8,
+            "stable": 9,
+            "reported": 9,
+            "comparable": 9,
+            "agree": 8
+          }
+        }
+      },
+      "strict": {
+        "distance": {
+          "n": 0
+        },
+        "speed": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "distance": {
+          "n": 6,
+          "median": [
+            2.699,
+            0.193
+          ],
+          "improved": 6
+        },
+        "speed": {
+          "n": 6,
+          "median": [
+            26.258,
+            3.127
+          ],
+          "improved": 6
+        }
+      },
+      "global": {
+        "distance": {
+          "n": 8,
+          "median": [
+            2.749,
+            0.218
+          ],
+          "improved": 8
+        },
+        "speed": {
+          "n": 8,
+          "median": [
+            24.512,
+            2.774
+          ],
+          "improved": 8
+        }
+      },
+      "57-58": {
+        "n": 6,
+        "median": [
+          13.692,
+          1.52
+        ],
+        "improved": 6
+      },
+      "57-59": {
+        "n": 4,
+        "median": [
+          8.305,
+          2.38
+        ],
+        "improved": 4
+      }
+    }
+  }
+}

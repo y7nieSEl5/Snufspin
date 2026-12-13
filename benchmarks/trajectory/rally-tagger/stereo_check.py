@@ -98,8 +98,8 @@ def flight(points, hit, bounce):
                 spin=spin, crossing=bounce+dt, start=bounce+min(good))
 
 
-def compare(refs, model, tracks):
-    folder = root/'test'/model
+def compare(refs, model, tracks, base=root/'test', details=None):
+    folder = base/model
     hits = index(read_rows(folder/'events.jsonl'))['test1']['hits']
     truth = reference(refs['test1'],'hit')
     results = {}
@@ -136,6 +136,8 @@ def compare(refs, model, tracks):
                 drift=delta, speed_range=np.ptp(speeds),
                 proxy=spins.pop() if len(spins)==1 else None, call=fit['spin']['class'],
                 gap=np.ptp(fit['detected_bounce']['bracket_s'])*1000))
+        if details is not None:
+            details[arm] = {s['i']:s for s in scores}
         results[arm] = dict(timed=len(timed), checked=summary(scores),
                             gained=summary([s for s in scores if s['new']]),
                             long=summary([s for s in scores if s['gap']>70.01]))
@@ -211,10 +213,10 @@ def partial(track, h, fit, hit, bounce):
     return float(abs(np.linalg.norm(line(p)[1])-np.linalg.norm(line(pred)[1]))*3.6)
 
 
-def auxiliary(rows,refs,model,j,dt,lag):
+def auxiliary(rows,refs,model,j,dt,lag,base=root/'test',details=None):
     t,p,e = intersect(rows[57],rows[j],dt)
     track = t-lag,p,e
-    folder = root/'test'/model
+    folder = base/model
     hits = index(read_rows(folder/'events.jsonl'))['test1']['hits']
     truth = reference(refs['test1'],'hit')
     fits = index(read_rows(folder/'global.jsonl'))
@@ -231,6 +233,8 @@ def auxiliary(rows,refs,model,j,dt,lag):
             err = partial(track,h,fit,truth[i],b)
             if err is not None:
                 errors.append(err)
+                if details is not None:
+                    details[i] = err
     return dict(full=full,partial_long=len(errors),
                 median_kmh=round(float(np.median(errors)),2) if errors else None)
 
