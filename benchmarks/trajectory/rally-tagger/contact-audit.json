@@ -1,0 +1,39 @@
+{
+  "historical": {
+    "truth": 63,
+    "v3_miss": 18,
+    "v3_near_miss": 5,
+    "v3_false": 42,
+    "v3_false_downtime": 16,
+    "v3_false_shared": 5,
+    "v5_miss": 26,
+    "v5_covered_by_other": 11,
+    "v5_near_miss": 2,
+    "v5_false": 18,
+    "v5_false_downtime": 1,
+    "v5_false_shared": 7,
+    "union": 48,
+    "0.2": 53,
+    "0.1": 55,
+    "0.05": 55,
+    "v3_covered_by_other": 3
+  },
+  "test": {
+    "truth": 64,
+    "v3_miss": 8,
+    "v3_near_miss": 1,
+    "v3_covered_by_other": 3,
+    "v3_false": 14,
+    "v3_false_shared": 4,
+    "v3_false_downtime": 5,
+    "v5_miss": 6,
+    "v5_covered_by_other": 1,
+    "v5_near_miss": 1,
+    "v5_false": 6,
+    "v5_false_shared": 3,
+    "union": 59,
+    "0.2": 61,
+    "0.1": 61,
+    "0.05": 61
+  }
+}
