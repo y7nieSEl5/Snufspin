@@ -42,7 +42,7 @@ def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None):
 
 
 def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4,
-             *, candidate_sink=None) -> dict:
+             *, candidate_sink=None, heatmap_sink=None) -> dict:
     if threads < 1:
         raise ValueError("--threads must be positive")
     try:
@@ -108,15 +108,22 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         warped = cv2.warpAffine(rgb, forward, input_wh, flags=cv2.INTER_LINEAR)
         return transform(Image.fromarray(warped))
 
+    window_start = 0
+
     def detect(window):
+        nonlocal window_start
         tensor = torch.cat(tuple(window), dim=0).unsqueeze(0).to(device)
         outputs = postprocessor.run(model(tensor), inverse)[0]
         for offset in range(cfg["model"]["frames_out"]):
             heatmap = outputs[offset][0]
+            if heatmap_sink is not None:
+                heatmap_sink(window_start + offset, heatmap["hm"], heatmap["trans"])
             yield [
                 {"xy": xy, "score": score, "scale": 0}
                 for xy, score in zip(heatmap["xys"], heatmap["scores"])
             ]
+
+        window_start += 1
 
     points = []
     # The upstream tracker spells infinity np.Inf, removed in NumPy 2.
