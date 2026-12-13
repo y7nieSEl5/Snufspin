@@ -148,3 +148,9 @@ h2{font-size:20px;letter-spacing:-.5px}
   .transport{height:50px}.tools{margin-top:8px}.tools button{height:42px}
   #editor,footer{padding:8px 12px}.rail-head{padding:6px 10px 2px 14px}.player{padding-bottom:9px}
 }
+#point{position:absolute;width:24px;height:24px;border-radius:50%;border:2px solid #55fff3;box-shadow:0 0 0 1px #111;transform:translate(-50%,-50%);pointer-events:none}
+#verify{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
+#verify button{padding:6px;background:#323942;border-radius:5px}
+#onset{color:var(--accent)}
+nav:has(button:nth-child(4)){max-width:54vw;overflow:auto}
+nav:has(button:nth-child(4)) button{white-space:nowrap;padding:8px}

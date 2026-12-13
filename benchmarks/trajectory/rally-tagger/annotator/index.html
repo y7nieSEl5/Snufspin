@@ -14,7 +14,7 @@
     <circle cx="16" cy="16" r="15" fill="currentColor"/>
     <path d="M2 22Q19 24 21 2M11 30Q13 9 30 10" fill="none" stroke="#101214" stroke-width="2.2"/>
   </svg>Rally review</div>
-  <nav id="clips" aria-label="Pilot clips"></nav>
+  <nav id="clips" aria-label="Review clips"></nav>
   <div class="actions"><button id="saved" class="subtle" title="Save status" disabled>Loading…</button>
     <button id="keys" class="plain" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" data-icon="keys"></button>
     <button id="exportBtn" class="primary"><span data-icon="export"></span>Export</button>
@@ -23,7 +23,7 @@
 <main>
   <section class="workspace" aria-label="Video and timeline">
     <div id="stage">
-      <div id="picture"><video muted playsinline preload="auto" disablepictureinpicture></video></div>
+      <div id="picture"><video muted playsinline preload="auto" disablepictureinpicture></video><i id="point" hidden></i></div>
       <div id="badge"><i></i><span>Unmarked</span></div>
       <button id="resetZoom" hidden>Reset zoom</button>
       <div id="loading">Opening clip…</div>
@@ -80,6 +80,11 @@
       </div>
       <div id="details"><input id="note" maxlength="1000" placeholder="Optional note" aria-label="Annotation note">
         <label><input type="checkbox" id="uncertain"> Approximate frame</label>
+      </div>
+      <div id="verify" hidden>
+        <button id="nextPoint">Next detection · J</button>
+        <button id="onset">First clean · V</button>
+        <button id="clearOnset">Clear</button>
       </div>
       <button id="move">Move here</button>
     </div>

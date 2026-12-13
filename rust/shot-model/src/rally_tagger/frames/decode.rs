@@ -66,23 +66,24 @@ fn odds(probability: f32) -> f32 {
     (p / (1. - p)).ln()
 }
 
-pub(super) fn joint(
+pub(super) fn joint<const STATES: usize>(
     times: &[f32],
     scores: &[[f32; EVENT_COUNT]],
-    activity: &[[f32; 3]],
+    activity: &[[f32; STATES]],
     thresholds: [f32; EVENT_COUNT],
     turn_evidence: impl Fn(usize) -> f32,
 ) -> Sequence {
     // Dead, inbound flight, and post-bounce flight. Implicit starts and ends
     // permit a rally at the clip boundary, interrupted drills, and missed marks.
-    let mut dp = [0_f32; 3];
+    assert!(matches!(STATES, 3 | 5));
+    let mut dp = [0_f32; STATES];
     let mut trace = Vec::with_capacity(times.len());
     let mut candidates = peaks(times, scores, thresholds.map(|p| (p * 0.7).max(0.02)))
         .into_iter()
         .peekable();
     for (i, &evidence) in activity.iter().enumerate() {
         let mut next = dp;
-        let mut steps: [Step; 3] = std::array::from_fn(|state| Step {
+        let mut steps: [Step; STATES] = std::array::from_fn(|state| Step {
             source: state,
             event: None,
         });
@@ -91,8 +92,8 @@ pub(super) fn joint(
                 let penalty = match (source, dest) {
                     (a, b) if a == b => 0.,
                     (_, 0) => 1.3,
-                    (0, 1) => 1.5,
-                    (1, 2) => 1.1,
+                    (0, 1 | 3) => 1.5,
+                    (1, 2) | (3, 4) => 1.1,
                     _ => 2.2,
                 };
                 let score = path - penalty;
@@ -113,6 +114,26 @@ pub(super) fn joint(
                 0.
             };
             let transitions: &[(usize, usize, f32)] = match c.kind {
+                // Incoming/rebound to far (1,2) or near (3,4). A contact
+                // reverses direction. Implicit restarts allow same-side drills.
+                Kind::Hit if STATES == 5 => &[
+                    (0, 1, 0.),
+                    (0, 3, 0.),
+                    (1, 3, 0.85 - turn),
+                    (3, 1, 0.85 - turn),
+                    (2, 3, -turn),
+                    (4, 1, -turn),
+                ],
+                Kind::Bounce if STATES == 5 => {
+                    &[(0, 0, 1.6), (1, 2, 0.), (3, 4, 0.), (2, 0, 0.), (4, 0, 0.)]
+                }
+                Kind::Net if STATES == 5 => &[
+                    (1, 0, 0.),
+                    (3, 0, 0.),
+                    (2, 0, 0.35),
+                    (4, 0, 0.35),
+                    (0, 0, 2.),
+                ],
                 Kind::Hit => &[(0, 1, 0.), (1, 1, 0.85 - turn), (2, 1, -turn)],
                 Kind::Bounce => &[(0, 0, 1.6), (1, 2, 0.), (2, 0, 0.)],
                 Kind::Net => &[(1, 0, 0.), (2, 0, 0.35), (0, 0, 2.)],
@@ -139,7 +160,9 @@ pub(super) fn joint(
         trace.push(steps);
         dp = next;
     }
-    let mut state = (0..3).max_by(|&a, &b| dp[a].total_cmp(&dp[b])).unwrap();
+    let mut state = (0..STATES)
+        .max_by(|&a, &b| dp[a].total_cmp(&dp[b]))
+        .unwrap();
     let mut events = Vec::new();
     let mut active = vec![false; times.len()];
     for (i, steps) in trace.into_iter().enumerate().rev() {
@@ -155,6 +178,18 @@ pub(super) fn joint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn directional_volley_needs_a_reversal_at_moderate_confidence() {
+        let times: Vec<_> = (0..12).map(|i| i as f32 * 0.05).collect();
+        let mut scores = vec![[0.; 3]; times.len()];
+        scores[6][0] = 0.68;
+        let mut evidence = vec![[0., 1., 0., 0., 0.]; times.len()];
+        let decode = |e: &[[f32; 5]]| joint(&times, &scores, e, [0.5; 3], |_| 0.);
+        assert!(decode(&evidence).events.is_empty());
+        evidence[6..].fill([0., 0., 0., 1., 0.]);
+        assert_eq!(decode(&evidence).events[0].frame, 6);
+    }
 
     #[test]
     fn flight_penalizes_a_weak_extra_hit_and_allows_a_volley() {

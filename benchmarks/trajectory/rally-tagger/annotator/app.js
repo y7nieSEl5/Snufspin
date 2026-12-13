@@ -74,6 +74,7 @@ function modal(title, content, actions = []) {
 $('#dismiss').onclick = () => $('#dialog').close();
 $('#keys').onclick = () => modal('Keyboard shortcuts', [
   ['Play / pause','Space'], ['Step one frame','←','→'], ['Jump one second','Shift','← / →'],
+  ['Next WASB detection / confirm first clean after hit','J','V'],
   ['Previous / next mark','[',']'], ['Live play / downtime','L','D'], ['Hit · unknown / near / far','H','1','2'],
   ['Bounce / net / note','B','N','M'], ['Zoom in or reset','Z'], ['Delete selected mark','Delete'],
   ['Undo / redo','⌘ Z','⇧ ⌘ Z'], ['Close details','Esc']
@@ -128,7 +129,7 @@ function download(filename, payload) {
 $('#exportBtn').onclick = () => {
   const done = Object.values(state.clips).filter(c=>c.done).length;
   const actions = [['Download draft', () => download('rally-session.json',state)]];
-  if (done === 3) actions.push(['Export labels', async () => {
+  if (done === Object.keys(clips).length) actions.push(['Export labels', async () => {
     if (saving) await saving;
     if (failed) return toast('Retry saving before exporting.');
     try {
@@ -137,8 +138,8 @@ $('#exportBtn').onclick = () => {
       toast('Saved reviewed.json and marks.jsonl in the annotations folder.');
     } catch (e) { toast(e.message); }
   }, true]);
-  modal('Export annotations', '<p>'+done+' of 3 clips finished. Your draft is saved on this computer as you edit.</p><p>' +
-    (done === 3 ? 'Export writes reviewed.json and marks.jsonl beside the saved draft. You also get a copy of reviewed.json in Downloads.' :
+  modal('Export annotations', '<p>'+done+' of '+Object.keys(clips).length+' clips finished. Your draft is saved on this computer as you edit.</p><p>' +
+    (done === Object.keys(clips).length ? 'Export writes reviewed.json and marks.jsonl beside the saved draft. You also get a copy of reviewed.json in Downloads.' :
       'Finish each full clip to export benchmark labels. You can download a backup of your draft at any time.') + '</p>',actions);
 };
 
@@ -148,6 +149,7 @@ function remember() {
 }
 function drawFrame(f) {
   frame = clamp(f,0,times.length-1);
+  showPoint();
   $('#time').textContent = clock(times[frame]);
   if (document.activeElement !== $('#frame')) $('#frame').value = frame;
   const kind = phase(frame);
@@ -213,10 +215,54 @@ $('#nextMark').onclick = () => jump(1);
 
 const picture = $('#picture');
 let zoom = 1, dx = 0, dy = 0, drag;
+function showPoint() {
+  const points = clips?.[id]?.points;
+  const enabled = points && selected?.kind === 'hit' && !draft().done;
+  const xy = enabled && points[frame];
+  $('#verify').hidden = !enabled;
+  $('#point').hidden = !xy;
+  if (!enabled) return;
+  $('#clearOnset').hidden = selected.onset == null;
+  $('#onset').textContent = selected.onset == null ? 'First clean · V' : 'Verified #' + selected.onset;
+  $('#onset').disabled = !xy || frame < selected.frame;
+  if (!xy || !video.videoWidth) return;
+  const scale = Math.min(video.clientWidth/video.videoWidth, video.clientHeight/video.videoHeight);
+  const x = video.clientWidth/2 + (xy[0]-0.5)*video.videoWidth*scale;
+  const y = video.clientHeight/2 + (xy[1]-0.5)*video.videoHeight*scale;
+  $('#point').style.left = (dx + zoom*x)+'px';
+  $('#point').style.top = (dy + zoom*y)+'px';
+}
+video.addEventListener('loadeddata',showPoint);
+new ResizeObserver(showPoint).observe(video);
+$('#nextPoint').onclick = () => {
+  if ($('#verify').hidden) return;
+  pause();
+  const start = Math.max(frame+1,selected.frame);
+  const next = times.findIndex((t,i) => i >= start && clips[id].points[i]);
+  if (next < 0 || hits().some(h=>h.frame > selected.frame && h.frame <= next))
+    return toast('No further detection before the next hit.');
+  seek(next);
+};
+$('#onset').onclick = () => {
+  if ($('#verify').hidden || $('#onset').disabled) return;
+  pause();
+  if (hits().some(h=>h.frame > selected.frame && h.frame <= frame))
+    return toast('Choose a detection before the next hit.');
+  record();
+  selected.onset = frame;
+  commit();
+};
+$('#clearOnset').onclick = () => {
+  record();
+  delete selected.onset;
+  commit();
+};
+
 function position() {
   dx = clamp(dx,(1-zoom)*picture.clientWidth,0);
   dy = clamp(dy,(1-zoom)*picture.clientHeight,0);
   video.style.transform = 'translate('+dx+'px,'+dy+'px) scale('+zoom+')';
+  showPoint();
   picture.style.cursor = zoom === 1 ? 'zoom-in' : 'grab';
   $('#resetZoom').hidden = zoom === 1;
 }
@@ -310,7 +356,7 @@ function openClip(key) {
   for (let i=0; i<=60; i++) {
     const tick = node('div');
     tick.style.left = (i/60*100)+'%';
-    if (i%10===0) { tick.className = 'major'; tick.append(node('span',i === 60 ? '1:00' : '0:'+String(i).padStart(2,'0'))); }
+    if (i%10===0) { tick.className = 'major'; tick.append(node('span',clock(duration*i/60).slice(0,5))); }
     $('#scale').append(tick);
   }
   timeline.setAttribute('aria-valuemax',times.length-1);
@@ -335,7 +381,7 @@ function drawLog(scroll = false) {
     if (!marks().length) {
       empty.innerHTML = '<strong>Start at frame 0</strong><p>Choose the state you see. It stays in effect until you change it.</p>'+
         '<p><kbd>L</kbd> Live play &nbsp; <kbd>D</kbd> Downtime</p><p>Mark every racket contact with <kbd>H</kbd> or use <kbd>1</kbd> near and <kbd>2</kbd> far. A hit starts live play automatically.</p>'+
-        '<p>Use ← and → to fine-tune the frame. Click the video to zoom.</p>';
+        '<p>Use ← and → to fine-tune the frame. Click the video to zoom.</p><p>Mark bounces (B) and net contacts (N). ' + (clips[id].points ? 'After marking a hit, check the ring on that frame. J steps to the next WASB point. Press V on the first clean outgoing ball. Leave it blank if unsure.' : '') + '</p>';
       const start = node('button','Go to frame 0');
       start.onclick = () => seek(0);
       empty.append(start);
@@ -403,6 +449,10 @@ function commit() {
     }
     marks().push(m);
   }
+  for (const hit of hits()) {
+    if (hits().some(other => other.frame > hit.frame && other.frame <= hit.onset))
+      delete hit.onset;
+  }
   render(true);
   save();
 }
@@ -457,6 +507,7 @@ $('#move').onclick = () => {
     return toast('A hit and the start of downtime must be on different frames.');
   record();
   delete selected.automatic;
+  delete selected.onset;
   selected.frame = frame;
   commit();
 };
@@ -483,13 +534,13 @@ $('#finish').onclick = () => {
   const conflict = hits().find(m => phase(m.frame) !== 'live');
   if (conflict) { select(conflict); return toast('This hit falls in downtime. Set Live play here or move the mark.'); }
   modal('Finish '+clips[id].title+'?', '<p>'+$('#hits').textContent+' · '+$('#downtime').textContent+
-    '</p><p>Confirm you reviewed the entire minute, marked every racket contact, and checked the play states through the last frame. Approximate hits still count.</p>',
+    '</p><p>Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. Approximate hits still count.</p>',
     [['Keep editing',()=>{}],['Confirm full clip',() => {
       draft().done = true;
       selected = null;
       render();
       save();
-      toast(Object.values(state.clips).every(c=>c.done) ? 'All three clips finished. Export your labels.' : 'Clip finished. Select the next clip above.');
+      toast(Object.values(state.clips).every(c=>c.done) ? 'All clips finished. Export your labels.' : 'Clip finished. Select the next clip above.');
     },true]]);
 };
 document.addEventListener('keydown', e => {
@@ -511,6 +562,7 @@ document.addEventListener('keydown', e => {
     ' ': play, arrowleft:()=>seek(e.shiftKey ? frameAt(times[frame]-1) : frame-1),
     arrowright:()=>seek(e.shiftKey ? frameAt(times[frame]+1) : frame+1),
     home:()=>seek(0),end:()=>seek(times.length-1),'[':()=>jump(-1),']':()=>jump(1),
+    j:()=>$('#nextPoint').click(),v:()=>$('#onset').click(),
     l:()=>add('live'),d:()=>add('dead'),h:()=>add('hit'),'1':()=>add('hit','Near'),'2':()=>add('hit','Far'),
     b:()=>add('bounce'),n:()=>add('net'),m:()=>add('note'),z:()=>$('#zoom').click(),
     delete:()=>$('#remove').click(),backspace:()=>$('#remove').click(),escape:()=>$('#closeEdit').click(),

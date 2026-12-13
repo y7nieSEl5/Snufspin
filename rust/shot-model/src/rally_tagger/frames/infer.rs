@@ -59,12 +59,21 @@ fn locate(times: &[f32], t: f32) -> usize {
     }
 }
 
-fn activity(times: &[f32], d: &[Detection], predictions: &Predictions) -> Vec<[f32; 3]> {
-    let mut evidence = vec![[0.; 3]; times.len()];
+fn activity<const STATES: usize>(
+    times: &[f32],
+    d: &[Detection],
+    predictions: &Predictions,
+) -> Vec<[f32; STATES]> {
+    let mut evidence = vec![[0.; STATES]; times.len()];
     for (i, obs) in d.iter().enumerate() {
         let [dead, in_far, post_far, in_near, post_near] = predictions.phase[i];
-        let prob = [dead, in_far + in_near, post_far + post_near];
-        for (total, p) in evidence[locate(times, obs.time_s)].iter_mut().zip(prob) {
+        let pooled = [dead, in_far + in_near, post_far + post_near];
+        let prob: &[f32] = if STATES == 5 {
+            &predictions.phase[i]
+        } else {
+            &pooled
+        };
+        for (total, &p) in evidence[locate(times, obs.time_s)].iter_mut().zip(prob) {
             *total += 0.16 * predictions.clean[i] * (p.max(0.025).ln() + 3_f32.ln());
         }
     }
@@ -176,16 +185,20 @@ pub(in crate::rally_tagger) fn infer(args: InferArgs, dev: &Device) -> Result<()
         let predictions = predict(&model, &meta.config, &data, dev)?;
         let times = data.times();
         let (calls, active) = if args.joint_events {
-            let activity = activity(times, &data.inputs.detections, &predictions);
             let rays: Vec<_> = data
                 .inputs
                 .detections
                 .iter()
                 .map(|d| (d.time_s, clip.camera.ray(d.pixel)))
                 .collect();
-            let seq = decode::joint(times, &predictions.events, &activity, thresholds, |i| {
-                motion::turn_evidence(&rays, times[i])
-            });
+            let turn = |i: usize| motion::turn_evidence(&rays, times[i]);
+            let seq = if args.directional {
+                let evidence = activity::<5>(times, &data.inputs.detections, &predictions);
+                decode::joint(times, &predictions.events, &evidence, thresholds, turn)
+            } else {
+                let evidence = activity::<3>(times, &data.inputs.detections, &predictions);
+                decode::joint(times, &predictions.events, &evidence, thresholds, turn)
+            };
             (seq.events, Some(seq.active))
         } else {
             (decode::peaks(times, &predictions.events, thresholds), None)

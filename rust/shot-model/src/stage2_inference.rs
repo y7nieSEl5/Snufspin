@@ -41,6 +41,8 @@ pub struct InferArgs {
 struct Input {
     id: String,
     input: ShotInput,
+    /// Optional experimental bounce proposal on the shot-local clock.
+    proposal_s: Option<f32>,
 }
 
 struct Neural {
@@ -175,10 +177,25 @@ struct Plan {
     fallback: Option<(f32, f32)>,
 }
 
-fn plan(example: &Example, neural: &Neural) -> Plan {
+fn plan(example: &Example, neural: &Neural, proposal: Option<f32>) -> Plan {
     let detections = &example.input.detections;
     let inliers = reliable(neural);
-    let event = detect_bounce(detections, neural, &inliers);
+    let event = match proposal {
+        None => detect_bounce(detections, neural, &inliers),
+        Some(t) => {
+            let i = inliers.partition_point(|&j| detections[j].time_s <= t);
+            if i < 6 || inliers.len() - i < 4 {
+                None
+            } else {
+                let a = detections[inliers[i - 1]].time_s;
+                let b = detections[inliers[i]].time_s;
+                (b - a <= max_gap(detections)).then_some(Bounce {
+                    time_s: t,
+                    bracket_s: [a, b],
+                })
+            }
+        }
+    };
     let spans = support(detections, &inliers, event);
     let fallback = spans[0].and_then(|(first, end)| {
         let last = inliers
@@ -539,7 +556,8 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
     let mut timings = [0.0; 2];
     let mut n = 0;
     let mut batch_count = 0;
-    let mut run = |examples: &[Example]| -> Result<()> {
+    let mut proposals = Vec::new();
+    let mut run = |examples: &[Example], proposals: &[Option<f32>]| -> Result<()> {
         if examples.is_empty() {
             return Ok(());
         }
@@ -550,7 +568,8 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
         let plans: Vec<_> = examples
             .iter()
             .zip(&predictions)
-            .map(|(e, p)| plan(e, p))
+            .zip(proposals)
+            .map(|((e, p), &proposal)| plan(e, p, proposal))
             .collect();
         let controls = fit_controls(examples, &predictions, &plans, dev);
         for (((example, prediction), plan), controls) in
@@ -583,13 +602,15 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
             .validate()
             .with_context(|| format!("camera on {}", row.id))?;
         example.id = row.id;
+        proposals.push(row.proposal_s);
         examples.push(example);
         if examples.len() == args.batch_size {
-            run(&examples)?;
+            run(&examples, &proposals)?;
             examples.clear();
+            proposals.clear();
         }
     }
-    run(&examples)?;
+    run(&examples, &proposals)?;
     output.flush()?;
     if n > 0 {
         println!(

@@ -1,6 +1,6 @@
 import unittest
 
-from frame_score import peaks, reference, reviewed
+from frame_score import peaks, reference, reviewed, reviewed_interval
 
 
 class FrameScoreTest(unittest.TestCase):
@@ -17,6 +17,8 @@ class FrameScoreTest(unittest.TestCase):
         self.assertFalse(reviewed(row, "hit", 0.28))
         self.assertFalse(reviewed(row, "bounce", 0.8))
         self.assertFalse(reviewed(row, "hit", 1.1))
+        self.assertFalse(reviewed_interval(row, 0., 0.7))
+        self.assertTrue(reviewed_interval(row, 0.7, 0.9))
 
     def test_peaks_are_class_specific_and_use_elapsed_time(self):
         row = {

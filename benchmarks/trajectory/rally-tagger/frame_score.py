@@ -32,6 +32,16 @@ def reference(row, kind):
                   and reviewed(row, kind, e["time_s"]))
 
 
+def reviewed_interval(row, a, b):
+    # An omitted approximate hit must not merge two flights into a reference shot.
+    return (not any(start < b and end > a for start, end in row.get("downtime_s", []))
+            and not any((e["kind"] == "net" and a <= e["time_s"] < b)
+                        or (e["kind"] == "hit" and a < e["time_s"] < b)
+                        for e in row["events"])
+            and ("coverage_s" not in row or any(lo <= a and b <= hi
+                                               for lo, hi in row["coverage_s"].get("hit", []))))
+
+
 def peaks(row, k, threshold):
     # Mirrors the local-maximum suppression in the Rust default decoder.
     times = row["frame_times_s"]
@@ -116,9 +126,7 @@ def score(reference_path, result, physics_path):
         pairs = dict(match_pairs(truth, times, 0.100))
         eligible = interval_matches = 0
         for i, (a, b) in enumerate(zip(truth, truth[1:])):
-            if any(start < b and end > a for start, end in row.get("downtime_s", [])):
-                continue
-            if any(e["kind"] == "net" and a <= e["time_s"] < b for e in row["events"]):
+            if not reviewed_interval(row, a, b):
                 continue
             eligible += 1
             j, k = pairs.get(i), pairs.get(i + 1)

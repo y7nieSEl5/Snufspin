@@ -2,7 +2,7 @@
 
 The frame-clock results and the current training and inference commands are in the [v5 benchmark](frame-v5.md).
 
-The Burn tagger trains from fresh weights on procedurally generated rallies. Each hit changes the velocity and spin at the position reached by the preceding arc. The renderer uses one camera and one exposure clock per rally. Measured noise comes from the [GridTrackNet WASB audit](../../tracking/wasb-audit.md). The 16 gap durations and the two-frame hand latch are in [gridtracknet-noise.json](gridtracknet-noise.json). Near and distant placements share that measured motion. The placement probabilities are simulation settings. CalTennis is reserved for evaluation.
+The Burn tagger trains from fresh weights on procedurally generated rallies. Each hit changes the velocity and spin at the position reached by the preceding arc. The renderer uses one camera and one exposure clock per rally. Measured noise comes from the [GridTrackNet WASB audit](../../tracking/wasb-audit.md). The 16 gap durations and the two-frame hand latch are in [gridtracknet-noise.json](gridtracknet-noise.json). Near and distant placements share that measured motion. The placement probabilities are simulation settings. The original synthetic experiments reserved CalTennis for evaluation. The [CalTennis follow-up](caltennis-experiments.md) promotes two reserve dates to training and preserves the historical clips.
 
 A clean sample tracks the ball, including an out-of-play ball in the dead state. Distractors receive a negative cleanliness label and no phase loss. The first clean in-play observation after each hit supplies its onset and timing target. An entirely missed shot still contributes a reference event. Cropping a rally preserves the original observation labels.
 

@@ -67,6 +67,13 @@ pub struct TrainArgs {
     /// Relative weight of the clean onset offset regression loss.
     #[arg(long, default_value_t = 0.35)]
     timing_weight: f32,
+    /// Directory of reviewed train.jsonl and validation.jsonl with verified onsets.
+    #[arg(long, requires = "init", conflicts_with = "player_context")]
+    real: Option<PathBuf>,
+    #[arg(long, requires = "real")]
+    init: Option<PathBuf>,
+    #[arg(long, requires = "real")]
+    steps_per_epoch: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -139,6 +146,7 @@ fn features<'a>(
 struct Token {
     time_s: f32,
     supervised: bool,
+    auxiliary: bool,
     input: [f32; WIDTH],
     clean: bool,
     phase: usize,
@@ -180,6 +188,7 @@ fn read_split(path: &Path, player_context: bool) -> Result<Vec<Timeline>> {
                 tokens.push(Token {
                     input: inputs[i],
                     time_s: ds[i].time_s,
+                    auxiliary: true,
                     supervised: interior.contains(&i),
                     clean: s.clean,
                     phase,
@@ -198,6 +207,66 @@ fn read_split(path: &Path, player_context: bool) -> Result<Vec<Timeline>> {
         path.display()
     );
     Ok(clips)
+}
+
+#[derive(Deserialize)]
+struct ReviewedSample {
+    #[serde(flatten)]
+    observation: Observation,
+    verified_onset: Option<bool>,
+    onset_offset_s: Option<f32>,
+}
+
+#[derive(Deserialize)]
+struct ReviewedClip {
+    recording: String,
+    camera: Camera,
+    samples: Vec<ReviewedSample>,
+}
+
+fn reviewed(path: &Path) -> Result<(Vec<Crop>, std::collections::HashSet<String>)> {
+    let mut groups = std::collections::HashSet::new();
+    let mut crops = Vec::new();
+    for line in BufReader::new(File::open(path)?).lines() {
+        let row: ReviewedClip = serde_json::from_str(&line?)?;
+        ensure!(!row.recording.is_empty(), "missing recording group");
+        groups.insert(row.recording);
+        let inputs = features(&row.camera, row.samples.iter().map(|s| &s.observation))?;
+        for (context, interior) in infer::windows(&inputs.detections) {
+            let mut crop = Vec::new();
+            for i in context {
+                let sample = &row.samples[i];
+                ensure!(
+                    (sample.verified_onset == Some(true)) == sample.onset_offset_s.is_some()
+                        && sample
+                            .onset_offset_s
+                            .is_none_or(|x| x.is_finite() && x >= 0.),
+                    "invalid verified onset"
+                );
+                crop.push(Token {
+                    time_s: inputs.detections[i].time_s,
+                    input: inputs.rows[i],
+                    supervised: interior.contains(&i) && sample.verified_onset.is_some(),
+                    auxiliary: false,
+                    clean: false,
+                    phase: 0,
+                    offset: sample.onset_offset_s,
+                });
+            }
+            if crop.iter().any(|t| t.supervised) {
+                crops.push(crop);
+            }
+        }
+    }
+    ensure!(
+        crops
+            .iter()
+            .flatten()
+            .any(|t| t.supervised && t.offset.is_some()),
+        "no verified contacts in {}",
+        path.display()
+    );
+    Ok((crops, groups))
 }
 
 #[derive(Module, Debug)]
@@ -323,6 +392,7 @@ impl Tagger {
         let mut mask = vec![true; b * n];
         let mut times = vec![0.; b * n];
         let mut supervised = vec![0.; b * n];
+        let mut auxiliary = vec![0.; b * n];
         let mut good = vec![0.; b * n];
         let mut phases = vec![0.; b * n * 5];
         let mut onset = vec![0.; b * n];
@@ -337,8 +407,9 @@ impl Tagger {
                     continue;
                 }
                 supervised[k] = 1.;
-                good[k] = f32::from(t.clean);
-                if t.clean {
+                auxiliary[k] = f32::from(t.auxiliary);
+                good[k] = f32::from(t.clean && t.auxiliary);
+                if t.clean && t.auxiliary {
                     phases[k * 5 + t.phase] = 1.;
                 }
                 if let Some(dt) = t.offset {
@@ -360,15 +431,16 @@ impl Tagger {
         let mean = |loss: Tensor<2>, mask: Tensor<2>| {
             (loss * mask.clone()).sum() / mask.sum().clamp_min(1.)
         };
-        let binary = |logits: Tensor<2>, labels: Tensor<2>, pos_weight: f32| {
+        let binary = |valid: Tensor<2>, logits: Tensor<2>, labels: Tensor<2>, pos_weight: f32| {
             let weights = valid.clone() + labels.clone() * (pos_weight - 1.);
             mean(softplus(logits.clone(), 1.) - logits * labels, weights)
         };
-        let cleanliness = binary(-field(0), valid.clone() - clean.clone(), 5.);
+        let aux = tensor(auxiliary, [b, n], dev);
+        let cleanliness = binary(aux.clone(), -field(0), aux - clean.clone(), 5.);
         let phase =
             -(log_softmax(pred.clone().narrow(2, 1, 5), 2) * tensor(phases, [b, n, 5], dev)).sum()
                 / clean.sum().clamp_min(1.);
-        let hits = binary(field(6), onset.clone(), 12.);
+        let hits = binary(valid, field(6), onset.clone(), 12.);
         let timing = mean(
             huber(softplus(field(7), 1.) - tensor(offsets, [b, n], dev)),
             onset,
@@ -388,12 +460,33 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
     );
     let version = if args.player_context { 3 } else { 2 };
     let train = read_split(&args.dataset.join("train.jsonl"), args.player_context)?;
-    let validation = read_split(&args.dataset.join("validation.jsonl"), args.player_context)?;
+    let mut real = Vec::new();
+    let validation = if let Some(dir) = &args.real {
+        ensure!(
+            args.batch_size % 2 == 0 && args.steps_per_epoch != Some(0),
+            "use an even replay batch and positive step count"
+        );
+        let (train_rows, groups) = reviewed(&dir.join("train.jsonl"))?;
+        let (val, held) = reviewed(&dir.join("validation.jsonl"))?;
+        ensure!(groups.is_disjoint(&held), "recording overlap");
+        real = train_rows;
+        vec![val]
+    } else {
+        read_split(&args.dataset.join("validation.jsonl"), args.player_context)?
+    };
     fs::create_dir(&args.output).context("use a fresh checkpoint directory")?;
     let dev = device.clone().autodiff();
     dev.seed(args.seed);
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
-    let mut model = Tagger::new(&dev, version).train();
+    let mut model = Tagger::new(&dev, version);
+    if let Some(path) = args.init {
+        let meta: serde_json::Value = crate::read_json(&path.join("tagger.json"))?;
+        ensure!(meta["schema_version"] == 2, "need v3 ball checkpoint");
+        model = model
+            .try_load_file(path.join("weights.bpk"))
+            .map_err(|e| anyhow::anyhow!("load v3: {e:?}"))?;
+    }
+    model = model.train();
     let mut optimizer = adamw();
     let mut best = f32::INFINITY;
     let mut eval: Vec<_> = validation.iter().flatten().map(Vec::as_slice).collect();
@@ -415,6 +508,19 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
         for group in order.chunks_mut(args.batch_size * 3) {
             group.shuffle(&mut rng);
         }
+        if !real.is_empty() {
+            let half = args.batch_size / 2;
+            let steps = args.steps_per_epoch.unwrap_or(real.len().div_ceil(half));
+            order.shuffle(&mut rng);
+            order = (0..steps * half)
+                .flat_map(|i| {
+                    [
+                        order[i % order.len()],
+                        real.choose(&mut rng).unwrap().as_slice(),
+                    ]
+                })
+                .collect();
+        }
         let mut batches: Vec<_> = order.chunks(args.batch_size).collect();
         batches.shuffle(&mut rng);
         let mut total = 0.;
@@ -423,7 +529,8 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
             let value = loss.clone().into_scalar::<f32>();
             ensure!(value.is_finite(), "nonfinite training loss");
             let gradients = GradientsParams::from_grads(loss.backward(), &model);
-            let rate = 0.0003 * (1. - 0.85 * epoch as f64 / args.epochs as f64);
+            let rate = (if real.is_empty() { 0.0003 } else { 0.0000375 })
+                * (1. - 0.85 * epoch as f64 / args.epochs as f64);
             model = optimizer.step(rate, model, gradients);
             total += value;
             if step % 100 == 0 {
@@ -475,6 +582,7 @@ mod tests {
         let mut crop: Vec<_> = (0..4)
             .map(|i| Token {
                 time_s: i as f32 * 0.05,
+                auxiliary: true,
                 supervised: true,
                 input: [0.; WIDTH],
                 clean: true,
@@ -513,6 +621,7 @@ mod tests {
         let mut crop: Vec<_> = (0..4)
             .map(|i| Token {
                 time_s: i as f32 * 0.125,
+                auxiliary: true,
                 supervised: i > 0,
                 input: [i as f32; WIDTH],
                 clean: false,

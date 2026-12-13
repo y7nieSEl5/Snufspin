@@ -1,4 +1,4 @@
-"""Local, prediction-blind annotation of the three full pilot videos."""
+"""Local, prediction-blind annotation of full clips and optional WASB onset verification."""
 import argparse
 import hashlib
 import json
@@ -98,6 +98,23 @@ def prepare(pilot, directory):
     return clips, videos
 
 
+def load_batch(directory):
+    clips, videos = {}, {}
+    for key in ("train1", "train2", "train3", "train4", "val1", "test1", "test2"):
+        clip = json.loads((directory / f"{key}.json").read_text())
+        path = directory / f"{key}.mp4"
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1 << 20), b""):
+                digest.update(chunk)
+        require(digest.hexdigest() == clip["proxy_sha256"], f"Review video mismatch for {key}")
+        clip["title"] = key[:-1].title() + " " + key[-1]
+        if key.startswith("test"):
+            clip.pop("points")
+        clips[key], videos[key] = clip, path
+    return clips, videos
+
+
 def review(name, draft, clip):
     """Validate drafts without treating a partial pass as ground truth."""
     require(isinstance(draft, dict) and type(draft.get("done")) is bool
@@ -119,6 +136,14 @@ def review(name, draft, clip):
             boundaries.append((frame, kind))
         else:
             events.append(mark)
+    for event in events:
+        if "onset" in event:
+            onset = event["onset"]
+            require(event["kind"] == "hit" and type(onset) is int
+                    and event["frame"] <= onset < n and str(onset) in clip.get("points", {}),
+                    "Choose a measured frame at or after contact")
+            require(not any(e["kind"] == "hit" and event["frame"] < e["frame"] <= onset
+                            for e in events), "Verified observation crosses another hit")
     if not draft["done"]:
         return None
     boundaries.sort()
@@ -155,7 +180,7 @@ class Session:
                 raise FileExistsError("Another tab saved changes. Download your draft before reloading.")
             reviews = self.reviews(state)
             if export:
-                require(all(reviews.values()), "Finish all three clips to export")
+                require(all(reviews.values()), "Finish all clips to export")
                 rows = [reviewed_labels(k, r, self.clips[k]["times"]) for k, r in reviews.items()]
                 atomic_write(self.directory / "reviewed.json", json.dumps(reviews, indent=2) + "\n")
                 atomic_write(self.directory / "marks.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
@@ -307,6 +332,7 @@ def serve_players(manifest, port, open_browser, prepare_only):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
+    source.add_argument("--batch", type=Path)
     source.add_argument("--pilot", type=Path)
     source.add_argument("--player-manifest", type=Path, help="read-only player review")
     parser.add_argument("--output", type=Path, default=ROOT / "outputs/rally-tagger/annotations")
@@ -317,7 +343,11 @@ def main():
     if args.player_manifest:
         serve_players(args.player_manifest, args.port, args.open, args.prepare_only)
         return
-    clips, videos = prepare(args.pilot or pilot_directory(), args.output)
+    if args.batch:
+        args.output.mkdir(parents=True, exist_ok=True)
+        clips, videos = load_batch(args.batch)
+    else:
+        clips, videos = prepare(args.pilot or pilot_directory(), args.output)
     if args.prepare_only:
         return
     if args.open and args.port:

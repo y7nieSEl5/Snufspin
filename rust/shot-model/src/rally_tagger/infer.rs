@@ -17,6 +17,9 @@ pub struct InferArgs {
     /// Use joint event and flight decoding for a frame-event checkpoint.
     #[arg(long)]
     pub(super) joint_events: bool,
+    /// Split both joint decoder flight phases by destination.
+    #[arg(long, requires = "joint_events")]
+    pub(super) directional: bool,
 }
 
 #[derive(Deserialize)]

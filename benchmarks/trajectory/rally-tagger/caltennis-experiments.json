@@ -1,0 +1,268 @@
+{
+  "automatic": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 98,
+        "matched": 36,
+        "median_matched_error_ms": 12.39,
+        "precision": 0.3673469387755102,
+        "recall": 0.5714285714285714
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 98,
+        "matched": 44,
+        "median_matched_error_ms": 18.58,
+        "precision": 0.4489795918367347,
+        "recall": 0.6984126984126984
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 37,
+        "matched": 28,
+        "median_matched_error_ms": 5.06,
+        "precision": 0.7567567567567568,
+        "recall": 0.45161290322580644
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 37,
+        "matched": 31,
+        "median_matched_error_ms": 5.45,
+        "precision": 0.8378378378378378,
+        "recall": 0.5
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 26
+    },
+    "downtime_hit_calls": 20,
+    "matched_hits_without_observation": 36,
+    "methods": {
+      "one_arc_spline": 64,
+      "unresolved": 12,
+      "two_arc_ode": 22
+    },
+    "matched_methods": {
+      "one_arc_spline": 27,
+      "two_arc_ode": 16,
+      "unresolved": 1
+    },
+    "hits_without_shot": 0,
+    "single_bounce_intervals": 21,
+    "two_arc_intervals": 10,
+    "accurate_two_arc": 10,
+    "median_two_arc_timing_ms": 5.298937658219538
+  },
+  "assisted": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 98,
+        "matched": 36,
+        "median_matched_error_ms": 12.39,
+        "precision": 0.3673469387755102,
+        "recall": 0.5714285714285714
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 98,
+        "matched": 44,
+        "median_matched_error_ms": 18.58,
+        "precision": 0.4489795918367347,
+        "recall": 0.6984126984126984
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 38,
+        "matched": 29,
+        "median_matched_error_ms": 4.97,
+        "precision": 0.7631578947368421,
+        "recall": 0.46774193548387094
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 38,
+        "matched": 32,
+        "median_matched_error_ms": 5.3,
+        "precision": 0.8421052631578947,
+        "recall": 0.5161290322580645
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 26
+    },
+    "downtime_hit_calls": 20,
+    "matched_hits_without_observation": 36,
+    "methods": {
+      "one_arc_spline": 62,
+      "unresolved": 12,
+      "two_arc_ode": 24
+    },
+    "matched_methods": {
+      "one_arc_spline": 26,
+      "two_arc_ode": 17,
+      "unresolved": 1
+    },
+    "hits_without_shot": 0,
+    "single_bounce_intervals": 21,
+    "two_arc_intervals": 10,
+    "accurate_two_arc": 10,
+    "median_two_arc_timing_ms": 5.29893866867126
+  },
+  "changed": 10,
+  "supported_windows": 16,
+  "pooled": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 96,
+        "matched": 30,
+        "median_matched_error_ms": 8.34,
+        "precision": 0.3125,
+        "recall": 0.47619047619047616
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 96,
+        "matched": 36,
+        "median_matched_error_ms": 16.68,
+        "precision": 0.375,
+        "recall": 0.5714285714285714
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 96,
+        "matched": 43,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.4479166666666667,
+        "recall": 0.6935483870967742
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 96,
+        "matched": 46,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.4791666666666667,
+        "recall": 0.7419354838709677
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 4,
+        "calls": 1,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "100ms": {
+        "references": 4,
+        "calls": 1,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 18
+    },
+    "downtime_hit_calls": 25,
+    "matched_hits_without_observation": 29,
+    "methods": {
+      "one_arc_spline": 48,
+      "unresolved": 19,
+      "two_arc_ode": 22
+    },
+    "matched_methods": {
+      "one_arc_spline": 18,
+      "two_arc_ode": 16,
+      "unresolved": 2
+    },
+    "hits_without_shot": 7
+  },
+  "directional": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 102,
+        "matched": 30,
+        "median_matched_error_ms": 8.34,
+        "precision": 0.29411764705882354,
+        "recall": 0.47619047619047616
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 102,
+        "matched": 38,
+        "median_matched_error_ms": 16.68,
+        "precision": 0.37254901960784315,
+        "recall": 0.6031746031746031
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 96,
+        "matched": 43,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.4479166666666667,
+        "recall": 0.6935483870967742
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 96,
+        "matched": 47,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.4895833333333333,
+        "recall": 0.7580645161290323
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 4,
+        "calls": 1,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "100ms": {
+        "references": 4,
+        "calls": 1,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 20
+    },
+    "downtime_hit_calls": 26,
+    "matched_hits_without_observation": 30,
+    "methods": {
+      "one_arc_spline": 57,
+      "unresolved": 18,
+      "two_arc_ode": 22
+    },
+    "matched_methods": {
+      "one_arc_spline": 20,
+      "two_arc_ode": 16,
+      "unresolved": 2
+    },
+    "hits_without_shot": 5
+  }
+}
