@@ -84,6 +84,9 @@ pub struct TrainArgs {
     /// Extra training clips/windows selected by mine, with ordinary event masks.
     #[arg(long, requires = "real_train")]
     hard_negatives: Option<PathBuf>,
+    /// Use the final epoch when real validation contains only downtime.
+    #[arg(long, requires = "real_train")]
+    fixed_epochs: bool,
     #[arg(long, default_value_t = 20)]
     epochs: usize,
     #[arg(long, default_value_t = 16)]
@@ -508,7 +511,12 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
             total / batches.len() as f32,
             start.elapsed().as_secs_f64()
         );
-        if val < best {
+        let save = if args.fixed_epochs {
+            epoch + 1 == args.epochs
+        } else {
+            val < best
+        };
+        if save {
             best = val;
             let meta = Metadata {
                 schema_version: SCHEMA,

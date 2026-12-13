@@ -74,6 +74,9 @@ pub struct TrainArgs {
     init: Option<PathBuf>,
     #[arg(long, requires = "real")]
     steps_per_epoch: Option<usize>,
+    /// Allow negative-only validation and keep the final epoch.
+    #[arg(long, requires = "real")]
+    fixed_epochs: bool,
 }
 
 #[derive(Deserialize)]
@@ -224,7 +227,7 @@ struct ReviewedClip {
     samples: Vec<ReviewedSample>,
 }
 
-fn reviewed(path: &Path) -> Result<(Vec<Crop>, std::collections::HashSet<String>)> {
+fn reviewed(path: &Path, require_positive: bool) -> Result<(Vec<Crop>, std::collections::HashSet<String>)> {
     let mut groups = std::collections::HashSet::new();
     let mut crops = Vec::new();
     for line in BufReader::new(File::open(path)?).lines() {
@@ -259,10 +262,9 @@ fn reviewed(path: &Path) -> Result<(Vec<Crop>, std::collections::HashSet<String>
         }
     }
     ensure!(
-        crops
-            .iter()
-            .flatten()
-            .any(|t| t.supervised && t.offset.is_some()),
+        !crops.is_empty()
+            && (!require_positive
+                || crops.iter().flatten().any(|t| t.supervised && t.offset.is_some())),
         "no verified contacts in {}",
         path.display()
     );
@@ -466,8 +468,8 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
             args.batch_size % 2 == 0 && args.steps_per_epoch != Some(0),
             "use an even replay batch and positive step count"
         );
-        let (train_rows, groups) = reviewed(&dir.join("train.jsonl"))?;
-        let (val, held) = reviewed(&dir.join("validation.jsonl"))?;
+        let (train_rows, groups) = reviewed(&dir.join("train.jsonl"), true)?;
+        let (val, held) = reviewed(&dir.join("validation.jsonl"), !args.fixed_epochs)?;
         ensure!(groups.is_disjoint(&held), "recording overlap");
         real = train_rows;
         vec![val]
@@ -555,7 +557,12 @@ pub fn train(args: TrainArgs, device: &Device) -> Result<()> {
             total / batches.len() as f32,
             start.elapsed().as_secs_f64()
         );
-        if val < best {
+        let save = if args.fixed_epochs {
+            epoch + 1 == args.epochs
+        } else {
+            val < best
+        };
+        if save {
             best = val;
             snapshot
                 .save_file(args.output.join("weights.bpk"))

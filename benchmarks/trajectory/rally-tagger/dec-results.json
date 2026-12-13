@@ -1,0 +1,689 @@
+{
+  "dec-ball-frozen": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 98,
+        "matched": 36,
+        "median_matched_error_ms": 12.39,
+        "precision": 0.3673469387755102,
+        "recall": 0.5714285714285714
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 98,
+        "matched": 44,
+        "median_matched_error_ms": 18.58,
+        "precision": 0.4489795918367347,
+        "recall": 0.6984126984126984
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 37,
+        "matched": 28,
+        "median_matched_error_ms": 5.06,
+        "precision": 0.7567567567567568,
+        "recall": 0.45161290322580644
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 37,
+        "matched": 31,
+        "median_matched_error_ms": 5.45,
+        "precision": 0.8378378378378378,
+        "recall": 0.5
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 26
+    },
+    "downtime_hit_calls": 20,
+    "matched_hits_without_observation": 36,
+    "methods": {
+      "one_arc_spline": 64,
+      "unresolved": 12,
+      "two_arc_ode": 22
+    },
+    "matched_methods": {
+      "one_arc_spline": 27,
+      "two_arc_ode": 16,
+      "unresolved": 1
+    },
+    "hits_without_shot": 0
+  },
+  "dec-ball-test": {
+    "hit": {
+      "50ms": {
+        "references": 64,
+        "calls": 70,
+        "matched": 52,
+        "median_matched_error_ms": 11.25,
+        "precision": 0.7428571428571429,
+        "recall": 0.8125
+      },
+      "100ms": {
+        "references": 64,
+        "calls": 70,
+        "matched": 58,
+        "median_matched_error_ms": 13.27,
+        "precision": 0.8285714285714286,
+        "recall": 0.90625
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 60,
+        "calls": 18,
+        "matched": 2,
+        "median_matched_error_ms": 8.47,
+        "precision": 0.1111111111111111,
+        "recall": 0.03333333333333333
+      },
+      "100ms": {
+        "references": 60,
+        "calls": 18,
+        "matched": 5,
+        "median_matched_error_ms": 50.0,
+        "precision": 0.2777777777777778,
+        "recall": 0.08333333333333333
+      }
+    },
+    "shot_intervals": {
+      "eligible": 60,
+      "separated": 50
+    },
+    "downtime_hit_calls": 4,
+    "matched_hits_without_observation": 53,
+    "methods": {
+      "one_arc_spline": 65,
+      "unresolved": 3,
+      "two_arc_ode": 2
+    },
+    "matched_methods": {
+      "one_arc_spline": 56,
+      "two_arc_ode": 2
+    },
+    "hits_without_shot": 0
+  },
+  "dec-dec-control-frozen": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 68,
+        "matched": 29,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.4264705882352941,
+        "recall": 0.4603174603174603
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 68,
+        "matched": 36,
+        "median_matched_error_ms": 16.68,
+        "precision": 0.5294117647058824,
+        "recall": 0.5714285714285714
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 67,
+        "matched": 41,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.6119402985074627,
+        "recall": 0.6612903225806451
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 67,
+        "matched": 48,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.7164179104477612,
+        "recall": 0.7741935483870968
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 4,
+        "calls": 3,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "100ms": {
+        "references": 4,
+        "calls": 3,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 14
+    },
+    "downtime_hit_calls": 6,
+    "matched_hits_without_observation": 29,
+    "methods": {
+      "one_arc_spline": 44,
+      "unresolved": 7,
+      "two_arc_ode": 16
+    },
+    "matched_methods": {
+      "one_arc_spline": 26,
+      "two_arc_ode": 9,
+      "unresolved": 1
+    },
+    "hits_without_shot": 1
+  },
+  "dec-dec-control-test": {
+    "hit": {
+      "50ms": {
+        "references": 64,
+        "calls": 63,
+        "matched": 54,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.8571428571428571,
+        "recall": 0.84375
+      },
+      "100ms": {
+        "references": 64,
+        "calls": 63,
+        "matched": 59,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.9365079365079365,
+        "recall": 0.921875
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 60,
+        "calls": 75,
+        "matched": 38,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.5066666666666667,
+        "recall": 0.6333333333333333
+      },
+      "100ms": {
+        "references": 60,
+        "calls": 75,
+        "matched": 51,
+        "median_matched_error_ms": 33.33,
+        "precision": 0.68,
+        "recall": 0.85
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 2,
+        "calls": 2,
+        "matched": 1,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.5,
+        "recall": 0.5
+      },
+      "100ms": {
+        "references": 2,
+        "calls": 2,
+        "matched": 1,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.5,
+        "recall": 0.5
+      }
+    },
+    "shot_intervals": {
+      "eligible": 60,
+      "separated": 52
+    },
+    "downtime_hit_calls": 1,
+    "matched_hits_without_observation": 54,
+    "methods": {
+      "one_arc_spline": 61,
+      "two_arc_ode": 2
+    },
+    "matched_methods": {
+      "one_arc_spline": 57,
+      "two_arc_ode": 2
+    },
+    "hits_without_shot": 0
+  },
+  "dec-dec-mined-frozen": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 66,
+        "matched": 27,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.4090909090909091,
+        "recall": 0.42857142857142855
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 66,
+        "matched": 35,
+        "median_matched_error_ms": 16.68,
+        "precision": 0.5303030303030303,
+        "recall": 0.5555555555555556
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 68,
+        "matched": 42,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.6176470588235294,
+        "recall": 0.6774193548387096
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 68,
+        "matched": 49,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.7205882352941176,
+        "recall": 0.7903225806451613
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 4,
+        "calls": 2,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "100ms": {
+        "references": 4,
+        "calls": 2,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 14
+    },
+    "downtime_hit_calls": 5,
+    "matched_hits_without_observation": 28,
+    "methods": {
+      "one_arc_spline": 43,
+      "unresolved": 7,
+      "two_arc_ode": 16
+    },
+    "matched_methods": {
+      "one_arc_spline": 25,
+      "two_arc_ode": 9,
+      "unresolved": 1
+    },
+    "hits_without_shot": 0
+  },
+  "dec-dec-mined-test": {
+    "hit": {
+      "50ms": {
+        "references": 64,
+        "calls": 62,
+        "matched": 53,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.8548387096774194,
+        "recall": 0.828125
+      },
+      "100ms": {
+        "references": 64,
+        "calls": 62,
+        "matched": 59,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.9516129032258065,
+        "recall": 0.921875
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 60,
+        "calls": 76,
+        "matched": 38,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.5,
+        "recall": 0.6333333333333333
+      },
+      "100ms": {
+        "references": 60,
+        "calls": 76,
+        "matched": 49,
+        "median_matched_error_ms": 33.33,
+        "precision": 0.6447368421052632,
+        "recall": 0.8166666666666667
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 2,
+        "calls": 1,
+        "matched": 1,
+        "median_matched_error_ms": 16.67,
+        "precision": 1.0,
+        "recall": 0.5
+      },
+      "100ms": {
+        "references": 2,
+        "calls": 1,
+        "matched": 1,
+        "median_matched_error_ms": 16.67,
+        "precision": 1.0,
+        "recall": 0.5
+      }
+    },
+    "shot_intervals": {
+      "eligible": 60,
+      "separated": 52
+    },
+    "downtime_hit_calls": 1,
+    "matched_hits_without_observation": 54,
+    "methods": {
+      "one_arc_spline": 60,
+      "two_arc_ode": 2
+    },
+    "matched_methods": {
+      "one_arc_spline": 57,
+      "two_arc_ode": 2
+    },
+    "hits_without_shot": 0
+  },
+  "dec-v5b-frozen": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 132,
+        "matched": 31,
+        "median_matched_error_ms": 16.68,
+        "precision": 0.23484848484848486,
+        "recall": 0.49206349206349204
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 132,
+        "matched": 41,
+        "median_matched_error_ms": 16.68,
+        "precision": 0.3106060606060606,
+        "recall": 0.6507936507936508
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 101,
+        "matched": 44,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.43564356435643564,
+        "recall": 0.7096774193548387
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 101,
+        "matched": 49,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.48514851485148514,
+        "recall": 0.7903225806451613
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 4,
+        "calls": 0,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": null,
+        "recall": 0.0
+      },
+      "100ms": {
+        "references": 4,
+        "calls": 0,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": null,
+        "recall": 0.0
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 16
+    },
+    "downtime_hit_calls": 38,
+    "matched_hits_without_observation": 32,
+    "methods": {
+      "one_arc_spline": 55,
+      "unresolved": 34,
+      "two_arc_ode": 24
+    },
+    "matched_methods": {
+      "one_arc_spline": 26,
+      "two_arc_ode": 13,
+      "unresolved": 2
+    },
+    "hits_without_shot": 19
+  },
+  "dec-v5b-real-frozen": {
+    "hit": {
+      "50ms": {
+        "references": 63,
+        "calls": 68,
+        "matched": 27,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.39705882352941174,
+        "recall": 0.42857142857142855
+      },
+      "100ms": {
+        "references": 63,
+        "calls": 68,
+        "matched": 38,
+        "median_matched_error_ms": 16.68,
+        "precision": 0.5588235294117647,
+        "recall": 0.6031746031746031
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 62,
+        "calls": 60,
+        "matched": 40,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.6666666666666666,
+        "recall": 0.6451612903225806
+      },
+      "100ms": {
+        "references": 62,
+        "calls": 60,
+        "matched": 46,
+        "median_matched_error_ms": 0.0,
+        "precision": 0.7666666666666667,
+        "recall": 0.7419354838709677
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 4,
+        "calls": 2,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "100ms": {
+        "references": 4,
+        "calls": 2,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    "shot_intervals": {
+      "eligible": 53,
+      "separated": 16
+    },
+    "downtime_hit_calls": 6,
+    "matched_hits_without_observation": 30,
+    "methods": {
+      "one_arc_spline": 43,
+      "unresolved": 7,
+      "two_arc_ode": 17
+    },
+    "matched_methods": {
+      "one_arc_spline": 25,
+      "two_arc_ode": 11,
+      "unresolved": 2
+    },
+    "hits_without_shot": 1
+  },
+  "dec-v5b-real-test": {
+    "hit": {
+      "50ms": {
+        "references": 64,
+        "calls": 63,
+        "matched": 51,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.8095238095238095,
+        "recall": 0.796875
+      },
+      "100ms": {
+        "references": 64,
+        "calls": 63,
+        "matched": 59,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.9365079365079365,
+        "recall": 0.921875
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 60,
+        "calls": 72,
+        "matched": 37,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.5138888888888888,
+        "recall": 0.6166666666666667
+      },
+      "100ms": {
+        "references": 60,
+        "calls": 72,
+        "matched": 47,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.6527777777777778,
+        "recall": 0.7833333333333333
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 2,
+        "calls": 2,
+        "matched": 1,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.5,
+        "recall": 0.5
+      },
+      "100ms": {
+        "references": 2,
+        "calls": 2,
+        "matched": 1,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.5,
+        "recall": 0.5
+      }
+    },
+    "shot_intervals": {
+      "eligible": 60,
+      "separated": 52
+    },
+    "downtime_hit_calls": 1,
+    "matched_hits_without_observation": 54,
+    "methods": {
+      "one_arc_spline": 61,
+      "two_arc_ode": 2
+    },
+    "matched_methods": {
+      "one_arc_spline": 57,
+      "two_arc_ode": 2
+    },
+    "hits_without_shot": 0
+  },
+  "dec-v5b-test": {
+    "hit": {
+      "50ms": {
+        "references": 64,
+        "calls": 76,
+        "matched": 53,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.6973684210526315,
+        "recall": 0.828125
+      },
+      "100ms": {
+        "references": 64,
+        "calls": 76,
+        "matched": 59,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.7763157894736842,
+        "recall": 0.921875
+      }
+    },
+    "bounce": {
+      "50ms": {
+        "references": 60,
+        "calls": 87,
+        "matched": 38,
+        "median_matched_error_ms": 16.67,
+        "precision": 0.4367816091954023,
+        "recall": 0.6333333333333333
+      },
+      "100ms": {
+        "references": 60,
+        "calls": 87,
+        "matched": 48,
+        "median_matched_error_ms": 33.33,
+        "precision": 0.5517241379310345,
+        "recall": 0.8
+      }
+    },
+    "net": {
+      "50ms": {
+        "references": 2,
+        "calls": 1,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "100ms": {
+        "references": 2,
+        "calls": 1,
+        "matched": 0,
+        "median_matched_error_ms": null,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    "shot_intervals": {
+      "eligible": 60,
+      "separated": 52
+    },
+    "downtime_hit_calls": 7,
+    "matched_hits_without_observation": 54,
+    "methods": {
+      "one_arc_spline": 62,
+      "unresolved": 9,
+      "two_arc_ode": 2
+    },
+    "matched_methods": {
+      "one_arc_spline": 56,
+      "two_arc_ode": 2,
+      "unresolved": 1
+    },
+    "hits_without_shot": 3
+  }
+}

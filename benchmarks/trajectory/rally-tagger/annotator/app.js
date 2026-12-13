@@ -365,7 +365,7 @@ function openClip(key) {
 }
 
 function markName(m) {
-  if (m.kind === 'hit') return [m.side, m.stroke || 'Hit'].filter(Boolean).join(' ');
+  if (m.kind === 'hit') return [m.side, m.stroke || 'Hit', m.onset != null ? '✓' : ''].filter(Boolean).join(' ');
   if (m.kind === 'note' && m.note) return m.note;
   return names[m.kind];
 }
@@ -562,6 +562,15 @@ document.addEventListener('keydown', e => {
     ' ': play, arrowleft:()=>seek(e.shiftKey ? frameAt(times[frame]-1) : frame-1),
     arrowright:()=>seek(e.shiftKey ? frameAt(times[frame]+1) : frame+1),
     home:()=>seek(0),end:()=>seek(times.length-1),'[':()=>jump(-1),']':()=>jump(1),
+    u:()=>{
+      if (!clips[id].points) return;
+      if (draft().done) return toast('Click Finished · Edit clip first.');
+      const list = hits().filter(m=>m.onset == null && m !== selected);
+      const next = list.find(m=>m.frame > (selected?.frame ?? -1)) || list[0];
+      if (!next) return toast('No other unverified hits in this clip.');
+      filter = 'hit';
+      select(next);
+    },
     j:()=>$('#nextPoint').click(),v:()=>$('#onset').click(),
     l:()=>add('live'),d:()=>add('dead'),h:()=>add('hit'),'1':()=>add('hit','Near'),'2':()=>add('hit','Far'),
     b:()=>add('bounce'),n:()=>add('net'),m:()=>add('note'),z:()=>$('#zoom').click(),
