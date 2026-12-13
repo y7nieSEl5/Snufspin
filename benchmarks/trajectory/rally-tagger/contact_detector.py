@@ -19,6 +19,12 @@ def learn(rows,refs,variant,penalty=.5):
     fields = list(rows[0]['features'])
     if variant=='scores':
         fields = BASIC
+    elif variant.startswith('context'):
+        fields = BASIC+['prev','next','rally','flight','local_v3']
+        if variant!='context':
+            fields += ['after_extent','after_support','0.2_horizontal','0.4_kink','0.4_join']
+        if variant=='context-physics':
+            fields += PHYSICS
     elif variant=='motion':
         fields = [k for k in fields if k not in PHYSICS]
     elif variant!='all':
@@ -97,7 +103,10 @@ def benchmark(folder):
     dev = list(read_rows(folder/'dev/features.jsonl'))
     test = list(read_rows(folder/'eval/features.jsonl'))
     result = {}
-    for variant in ['scores','motion','all']:
+    from contact_context import enrich
+    for variant in ['scores','motion','all','context','context-motion','context-physics']:
+        if variant=='context':
+            dev,test=enrich(dev),enrich(test)
         model,cv = train(dev,refs,variant)
         (folder/f'{variant}.json').write_text(json.dumps(model,indent=2)+'\n')
         threshold = model['threshold']
