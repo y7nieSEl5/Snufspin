@@ -14,8 +14,14 @@ REVISION = "923462cacdeb3353b84ddebdedb3f4b7a8553b0f"
 WEIGHTS_SHA256 = "9d391239ab10c733f8e5bfadf16ab72838e7a8ebc88e8ae2038501c03d42b4bb"
 
 
-def _selected_frames(frames, window_size, detect, tracker):
+def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None):
     """Select each frame after all stride-1 windows that include it have run."""
+    def select(frame):
+        candidates = pending.pop(frame, [])
+        if candidate_sink is not None:
+            candidate_sink(frame, candidates)
+        return tracker.update(candidates)
+
     window = deque(maxlen=window_size)
     pending = defaultdict(list)
     next_frame = 0
@@ -29,13 +35,14 @@ def _selected_frames(frames, window_size, detect, tracker):
         # frame of the window when frames_in == frames_out.
         for offset, candidates in enumerate(detect(window)):
             pending[next_frame + offset].extend(candidates)
-        yield next_frame, tracker.update(pending.pop(next_frame))
+        yield next_frame, select(next_frame)
         next_frame += 1
     for frame_index in range(next_frame, frame_count):
-        yield frame_index, tracker.update(pending.pop(frame_index, []))
+        yield frame_index, select(frame_index)
 
 
-def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4) -> dict:
+def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4,
+             *, candidate_sink=None) -> dict:
     if threads < 1:
         raise ValueError("--threads must be positive")
     try:
@@ -118,7 +125,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         np.Inf = np.inf
     try:
         with torch.inference_mode(), closing(decode_bgr_frames(video)) as frames:
-            for frame_index, result in _selected_frames(map(prepare, frames), window_size, detect, tracker):
+            for frame_index, result in _selected_frames(map(prepare, frames), window_size, detect, tracker, candidate_sink):
                 x, y = float(result["x"]), float(result["y"])
                 if result["visi"] and 0 <= x < video.width and 0 <= y < video.height:
                     points.append(BallPoint(frame_index, x, y, "measured"))

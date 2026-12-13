@@ -31,3 +31,13 @@ class WasbWindowTest(unittest.TestCase):
 
         frames = list(_selected_frames(range(2), 3, detect, CandidateRecorder()))
         self.assertEqual(frames, [(0, []), (1, [])])
+
+    def test_candidate_sink_observes_before_selection_and_flushes(self):
+        seen = {}
+        def detect(window):
+            return [[(i, window[0])] for i in window]
+        rows = list(_selected_frames(range(4), 3, detect, CandidateRecorder(),
+                                     lambda i, xs: seen.update({i: xs.copy()})))
+        self.assertEqual(seen, dict(rows))
+        self.assertEqual(seen[1], [(1, 0), (1, 1)])
+        self.assertEqual(seen[3], [(3, 1)])
