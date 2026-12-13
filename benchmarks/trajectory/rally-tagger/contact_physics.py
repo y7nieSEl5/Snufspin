@@ -65,7 +65,7 @@ def compare(fits,inputs):
     return dict(continuous=a,split=b,improvement=a-b,coverage=float(valid.mean()))
 
 
-def run(folder,out,gpu):
+def run(folder,out,gpu,fit=physics):
     out.mkdir()
     queries = []
     lookup = {}
@@ -80,7 +80,7 @@ def run(folder,out,gpu):
                 lookup[row['id'],t] = ids,inputs
     write(out/'windows.jsonl',queries)
     if queries:
-        physics(gpu,out/'windows.jsonl',out/'fits.jsonl')
+        fit(gpu,out/'windows.jsonl',out/'fits.jsonl')
         fits = index(read_rows(out/'fits.jsonl'))
     report = [dict(id=k,time_s=t,**compare([fits[i] for i in ids],data))
               for (k,t),(ids,data) in lookup.items()]

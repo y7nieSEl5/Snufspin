@@ -1,0 +1,1998 @@
+{
+  "evaluation": {
+    "ball": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 127,
+            "calls": 157,
+            "matched": 90,
+            "median_matched_error_ms": 9.94,
+            "precision": 0.5732484076433121,
+            "recall": 0.7086614173228346
+          },
+          "100ms": {
+            "references": 127,
+            "calls": 157,
+            "matched": 101,
+            "median_matched_error_ms": 11.89,
+            "precision": 0.643312101910828,
+            "recall": 0.7952755905511811
+          }
+        },
+        "shots": {
+          "eligible": 113,
+          "separated": 75
+        },
+        "downtime": 22
+      },
+      "clips": {
+        "mar4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 23,
+              "matched": 6,
+              "median_matched_error_ms": 10.27,
+              "precision": 0.2608695652173913,
+              "recall": 0.6
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 23,
+              "matched": 7,
+              "median_matched_error_ms": 11.06,
+              "precision": 0.30434782608695654,
+              "recall": 0.7
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 5
+          },
+          "downtime": 11
+        },
+        "oct2": {
+          "hit": {
+            "50ms": {
+              "references": 27,
+              "calls": 35,
+              "matched": 20,
+              "median_matched_error_ms": 12.17,
+              "precision": 0.5714285714285714,
+              "recall": 0.7407407407407407
+            },
+            "100ms": {
+              "references": 27,
+              "calls": 35,
+              "matched": 22,
+              "median_matched_error_ms": 15.3,
+              "precision": 0.6285714285714286,
+              "recall": 0.8148148148148148
+            }
+          },
+          "shots": {
+            "eligible": 23,
+            "separated": 14
+          },
+          "downtime": 1
+        },
+        "mar9": {
+          "hit": {
+            "50ms": {
+              "references": 26,
+              "calls": 29,
+              "matched": 11,
+              "median_matched_error_ms": 19.94,
+              "precision": 0.3793103448275862,
+              "recall": 0.4230769230769231
+            },
+            "100ms": {
+              "references": 26,
+              "calls": 29,
+              "matched": 16,
+              "median_matched_error_ms": 40.1,
+              "precision": 0.5517241379310345,
+              "recall": 0.6153846153846154
+            }
+          },
+          "shots": {
+            "eligible": 22,
+            "separated": 9
+          },
+          "downtime": 4
+        },
+        "test1": {
+          "hit": {
+            "50ms": {
+              "references": 64,
+              "calls": 70,
+              "matched": 53,
+              "median_matched_error_ms": 9.59,
+              "precision": 0.7571428571428571,
+              "recall": 0.828125
+            },
+            "100ms": {
+              "references": 64,
+              "calls": 70,
+              "matched": 56,
+              "median_matched_error_ms": 9.82,
+              "precision": 0.8,
+              "recall": 0.875
+            }
+          },
+          "shots": {
+            "eligible": 60,
+            "separated": 47
+          },
+          "downtime": 6
+        },
+        "test2": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 0,
+        "lost": 0
+      },
+      "v5b-real": {
+        "gained": 12,
+        "lost": 6
+      },
+      "fusion": {
+        "gained": 3,
+        "lost": 6
+      }
+    },
+    "v5b-real": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 127,
+            "calls": 119,
+            "matched": 84,
+            "median_matched_error_ms": 16.67,
+            "precision": 0.7058823529411765,
+            "recall": 0.6614173228346457
+          },
+          "100ms": {
+            "references": 127,
+            "calls": 119,
+            "matched": 95,
+            "median_matched_error_ms": 16.67,
+            "precision": 0.7983193277310925,
+            "recall": 0.7480314960629921
+          }
+        },
+        "shots": {
+          "eligible": 113,
+          "separated": 65
+        },
+        "downtime": 2
+      },
+      "clips": {
+        "mar4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 8,
+              "matched": 6,
+              "median_matched_error_ms": 8.34,
+              "precision": 0.75,
+              "recall": 0.6
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 8,
+              "matched": 6,
+              "median_matched_error_ms": 8.34,
+              "precision": 0.75,
+              "recall": 0.6
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 4
+          },
+          "downtime": 1
+        },
+        "oct2": {
+          "hit": {
+            "50ms": {
+              "references": 27,
+              "calls": 26,
+              "matched": 17,
+              "median_matched_error_ms": 16.68,
+              "precision": 0.6538461538461539,
+              "recall": 0.6296296296296297
+            },
+            "100ms": {
+              "references": 27,
+              "calls": 26,
+              "matched": 20,
+              "median_matched_error_ms": 16.68,
+              "precision": 0.7692307692307693,
+              "recall": 0.7407407407407407
+            }
+          },
+          "shots": {
+            "eligible": 23,
+            "separated": 9
+          },
+          "downtime": 0
+        },
+        "mar9": {
+          "hit": {
+            "50ms": {
+              "references": 26,
+              "calls": 21,
+              "matched": 7,
+              "median_matched_error_ms": 0.0,
+              "precision": 0.3333333333333333,
+              "recall": 0.2692307692307692
+            },
+            "100ms": {
+              "references": 26,
+              "calls": 21,
+              "matched": 11,
+              "median_matched_error_ms": 16.68,
+              "precision": 0.5238095238095238,
+              "recall": 0.4230769230769231
+            }
+          },
+          "shots": {
+            "eligible": 22,
+            "separated": 4
+          },
+          "downtime": 0
+        },
+        "test1": {
+          "hit": {
+            "50ms": {
+              "references": 64,
+              "calls": 64,
+              "matched": 54,
+              "median_matched_error_ms": 16.67,
+              "precision": 0.84375,
+              "recall": 0.84375
+            },
+            "100ms": {
+              "references": 64,
+              "calls": 64,
+              "matched": 58,
+              "median_matched_error_ms": 16.67,
+              "precision": 0.90625,
+              "recall": 0.90625
+            }
+          },
+          "shots": {
+            "eligible": 60,
+            "separated": 48
+          },
+          "downtime": 1
+        },
+        "test2": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 6,
+        "lost": 12
+      },
+      "v5b-real": {
+        "gained": 0,
+        "lost": 0
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 9
+      }
+    },
+    "fusion": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 127,
+            "calls": 132,
+            "matched": 90,
+            "median_matched_error_ms": 10.03,
+            "precision": 0.6818181818181818,
+            "recall": 0.7086614173228346
+          },
+          "100ms": {
+            "references": 127,
+            "calls": 132,
+            "matched": 104,
+            "median_matched_error_ms": 11.49,
+            "precision": 0.7878787878787878,
+            "recall": 0.8188976377952756
+          }
+        },
+        "shots": {
+          "eligible": 113,
+          "separated": 78
+        },
+        "downtime": 5
+      },
+      "clips": {
+        "mar4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 13,
+              "matched": 6,
+              "median_matched_error_ms": 9.33,
+              "precision": 0.46153846153846156,
+              "recall": 0.6
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 13,
+              "matched": 7,
+              "median_matched_error_ms": 13.92,
+              "precision": 0.5384615384615384,
+              "recall": 0.7
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 5
+          },
+          "downtime": 3
+        },
+        "oct2": {
+          "hit": {
+            "50ms": {
+              "references": 27,
+              "calls": 31,
+              "matched": 20,
+              "median_matched_error_ms": 10.03,
+              "precision": 0.6451612903225806,
+              "recall": 0.7407407407407407
+            },
+            "100ms": {
+              "references": 27,
+              "calls": 31,
+              "matched": 24,
+              "median_matched_error_ms": 10.92,
+              "precision": 0.7741935483870968,
+              "recall": 0.8888888888888888
+            }
+          },
+          "shots": {
+            "eligible": 23,
+            "separated": 15
+          },
+          "downtime": 0
+        },
+        "mar9": {
+          "hit": {
+            "50ms": {
+              "references": 26,
+              "calls": 26,
+              "matched": 10,
+              "median_matched_error_ms": 2.9,
+              "precision": 0.38461538461538464,
+              "recall": 0.38461538461538464
+            },
+            "100ms": {
+              "references": 26,
+              "calls": 26,
+              "matched": 14,
+              "median_matched_error_ms": 24.92,
+              "precision": 0.5384615384615384,
+              "recall": 0.5384615384615384
+            }
+          },
+          "shots": {
+            "eligible": 22,
+            "separated": 6
+          },
+          "downtime": 1
+        },
+        "test1": {
+          "hit": {
+            "50ms": {
+              "references": 64,
+              "calls": 62,
+              "matched": 54,
+              "median_matched_error_ms": 10.96,
+              "precision": 0.8709677419354839,
+              "recall": 0.84375
+            },
+            "100ms": {
+              "references": 64,
+              "calls": 62,
+              "matched": 59,
+              "median_matched_error_ms": 11.5,
+              "precision": 0.9516129032258065,
+              "recall": 0.921875
+            }
+          },
+          "shots": {
+            "eligible": 60,
+            "separated": 52
+          },
+          "downtime": 1
+        },
+        "test2": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 6,
+        "lost": 3
+      },
+      "v5b-real": {
+        "gained": 9,
+        "lost": 0
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "checked": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 127,
+            "calls": 130,
+            "matched": 90,
+            "median_matched_error_ms": 10.03,
+            "precision": 0.6923076923076923,
+            "recall": 0.7086614173228346
+          },
+          "100ms": {
+            "references": 127,
+            "calls": 130,
+            "matched": 104,
+            "median_matched_error_ms": 11.49,
+            "precision": 0.8,
+            "recall": 0.8188976377952756
+          }
+        },
+        "shots": {
+          "eligible": 113,
+          "separated": 78
+        },
+        "downtime": 5
+      },
+      "clips": {
+        "mar4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 13,
+              "matched": 6,
+              "median_matched_error_ms": 9.33,
+              "precision": 0.46153846153846156,
+              "recall": 0.6
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 13,
+              "matched": 7,
+              "median_matched_error_ms": 13.92,
+              "precision": 0.5384615384615384,
+              "recall": 0.7
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 5
+          },
+          "downtime": 3
+        },
+        "oct2": {
+          "hit": {
+            "50ms": {
+              "references": 27,
+              "calls": 30,
+              "matched": 20,
+              "median_matched_error_ms": 10.03,
+              "precision": 0.6666666666666666,
+              "recall": 0.7407407407407407
+            },
+            "100ms": {
+              "references": 27,
+              "calls": 30,
+              "matched": 24,
+              "median_matched_error_ms": 10.92,
+              "precision": 0.8,
+              "recall": 0.8888888888888888
+            }
+          },
+          "shots": {
+            "eligible": 23,
+            "separated": 15
+          },
+          "downtime": 0
+        },
+        "mar9": {
+          "hit": {
+            "50ms": {
+              "references": 26,
+              "calls": 25,
+              "matched": 10,
+              "median_matched_error_ms": 2.9,
+              "precision": 0.4,
+              "recall": 0.38461538461538464
+            },
+            "100ms": {
+              "references": 26,
+              "calls": 25,
+              "matched": 14,
+              "median_matched_error_ms": 24.92,
+              "precision": 0.56,
+              "recall": 0.5384615384615384
+            }
+          },
+          "shots": {
+            "eligible": 22,
+            "separated": 6
+          },
+          "downtime": 1
+        },
+        "test1": {
+          "hit": {
+            "50ms": {
+              "references": 64,
+              "calls": 62,
+              "matched": 54,
+              "median_matched_error_ms": 10.96,
+              "precision": 0.8709677419354839,
+              "recall": 0.84375
+            },
+            "100ms": {
+              "references": 64,
+              "calls": 62,
+              "matched": 59,
+              "median_matched_error_ms": 11.5,
+              "precision": 0.9516129032258065,
+              "recall": 0.921875
+            }
+          },
+          "shots": {
+            "eligible": 60,
+            "separated": 52
+          },
+          "downtime": 1
+        },
+        "test2": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 6,
+        "lost": 3
+      },
+      "v5b-real": {
+        "gained": 9,
+        "lost": 0
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "lower": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 127,
+            "calls": 136,
+            "matched": 90,
+            "median_matched_error_ms": 10.03,
+            "precision": 0.6617647058823529,
+            "recall": 0.7086614173228346
+          },
+          "100ms": {
+            "references": 127,
+            "calls": 136,
+            "matched": 104,
+            "median_matched_error_ms": 11.49,
+            "precision": 0.7647058823529411,
+            "recall": 0.8188976377952756
+          }
+        },
+        "shots": {
+          "eligible": 113,
+          "separated": 78
+        },
+        "downtime": 6
+      },
+      "clips": {
+        "mar4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 14,
+              "matched": 6,
+              "median_matched_error_ms": 9.33,
+              "precision": 0.42857142857142855,
+              "recall": 0.6
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 14,
+              "matched": 7,
+              "median_matched_error_ms": 13.92,
+              "precision": 0.5,
+              "recall": 0.7
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 5
+          },
+          "downtime": 4
+        },
+        "oct2": {
+          "hit": {
+            "50ms": {
+              "references": 27,
+              "calls": 31,
+              "matched": 20,
+              "median_matched_error_ms": 10.03,
+              "precision": 0.6451612903225806,
+              "recall": 0.7407407407407407
+            },
+            "100ms": {
+              "references": 27,
+              "calls": 31,
+              "matched": 24,
+              "median_matched_error_ms": 10.92,
+              "precision": 0.7741935483870968,
+              "recall": 0.8888888888888888
+            }
+          },
+          "shots": {
+            "eligible": 23,
+            "separated": 15
+          },
+          "downtime": 0
+        },
+        "mar9": {
+          "hit": {
+            "50ms": {
+              "references": 26,
+              "calls": 28,
+              "matched": 10,
+              "median_matched_error_ms": 2.9,
+              "precision": 0.35714285714285715,
+              "recall": 0.38461538461538464
+            },
+            "100ms": {
+              "references": 26,
+              "calls": 28,
+              "matched": 14,
+              "median_matched_error_ms": 24.92,
+              "precision": 0.5,
+              "recall": 0.5384615384615384
+            }
+          },
+          "shots": {
+            "eligible": 22,
+            "separated": 6
+          },
+          "downtime": 1
+        },
+        "test1": {
+          "hit": {
+            "50ms": {
+              "references": 64,
+              "calls": 63,
+              "matched": 54,
+              "median_matched_error_ms": 10.96,
+              "precision": 0.8571428571428571,
+              "recall": 0.84375
+            },
+            "100ms": {
+              "references": 64,
+              "calls": 63,
+              "matched": 59,
+              "median_matched_error_ms": 11.5,
+              "precision": 0.9365079365079365,
+              "recall": 0.921875
+            }
+          },
+          "shots": {
+            "eligible": 60,
+            "separated": 52
+          },
+          "downtime": 1
+        },
+        "test2": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 6,
+        "lost": 3
+      },
+      "v5b-real": {
+        "gained": 9,
+        "lost": 0
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "higher": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 127,
+            "calls": 127,
+            "matched": 89,
+            "median_matched_error_ms": 9.98,
+            "precision": 0.7007874015748031,
+            "recall": 0.7007874015748031
+          },
+          "100ms": {
+            "references": 127,
+            "calls": 127,
+            "matched": 103,
+            "median_matched_error_ms": 11.48,
+            "precision": 0.8110236220472441,
+            "recall": 0.8110236220472441
+          }
+        },
+        "shots": {
+          "eligible": 113,
+          "separated": 77
+        },
+        "downtime": 4
+      },
+      "clips": {
+        "mar4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 10,
+              "matched": 5,
+              "median_matched_error_ms": 4.74,
+              "precision": 0.5,
+              "recall": 0.5
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 10,
+              "matched": 6,
+              "median_matched_error_ms": 9.33,
+              "precision": 0.6,
+              "recall": 0.6
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 4
+          },
+          "downtime": 2
+        },
+        "oct2": {
+          "hit": {
+            "50ms": {
+              "references": 27,
+              "calls": 30,
+              "matched": 20,
+              "median_matched_error_ms": 10.03,
+              "precision": 0.6666666666666666,
+              "recall": 0.7407407407407407
+            },
+            "100ms": {
+              "references": 27,
+              "calls": 30,
+              "matched": 24,
+              "median_matched_error_ms": 10.92,
+              "precision": 0.8,
+              "recall": 0.8888888888888888
+            }
+          },
+          "shots": {
+            "eligible": 23,
+            "separated": 15
+          },
+          "downtime": 0
+        },
+        "mar9": {
+          "hit": {
+            "50ms": {
+              "references": 26,
+              "calls": 25,
+              "matched": 10,
+              "median_matched_error_ms": 2.9,
+              "precision": 0.4,
+              "recall": 0.38461538461538464
+            },
+            "100ms": {
+              "references": 26,
+              "calls": 25,
+              "matched": 14,
+              "median_matched_error_ms": 24.92,
+              "precision": 0.56,
+              "recall": 0.5384615384615384
+            }
+          },
+          "shots": {
+            "eligible": 22,
+            "separated": 6
+          },
+          "downtime": 1
+        },
+        "test1": {
+          "hit": {
+            "50ms": {
+              "references": 64,
+              "calls": 62,
+              "matched": 54,
+              "median_matched_error_ms": 10.96,
+              "precision": 0.8709677419354839,
+              "recall": 0.84375
+            },
+            "100ms": {
+              "references": 64,
+              "calls": 62,
+              "matched": 59,
+              "median_matched_error_ms": 11.5,
+              "precision": 0.9516129032258065,
+              "recall": 0.921875
+            }
+          },
+          "shots": {
+            "eligible": 60,
+            "separated": 52
+          },
+          "downtime": 1
+        },
+        "test2": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 6,
+        "lost": 4
+      },
+      "v5b-real": {
+        "gained": 8,
+        "lost": 0
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 1
+      }
+    }
+  },
+  "development": {
+    "ball": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 60,
+            "calls": 97,
+            "matched": 38,
+            "median_matched_error_ms": 10.22,
+            "precision": 0.3917525773195876,
+            "recall": 0.6333333333333333
+          },
+          "100ms": {
+            "references": 60,
+            "calls": 97,
+            "matched": 46,
+            "median_matched_error_ms": 13.9,
+            "precision": 0.4742268041237113,
+            "recall": 0.7666666666666667
+          }
+        },
+        "shots": {
+          "eligible": 42,
+          "separated": 26
+        },
+        "downtime": 28
+      },
+      "clips": {
+        "train1": {
+          "hit": {
+            "50ms": {
+              "references": 8,
+              "calls": 18,
+              "matched": 3,
+              "median_matched_error_ms": 10.33,
+              "precision": 0.16666666666666666,
+              "recall": 0.375
+            },
+            "100ms": {
+              "references": 8,
+              "calls": 18,
+              "matched": 4,
+              "median_matched_error_ms": 17.24,
+              "precision": 0.2222222222222222,
+              "recall": 0.5
+            }
+          },
+          "shots": {
+            "eligible": 4,
+            "separated": 1
+          },
+          "downtime": 10
+        },
+        "train2": {
+          "hit": {
+            "50ms": {
+              "references": 28,
+              "calls": 42,
+              "matched": 20,
+              "median_matched_error_ms": 13.29,
+              "precision": 0.47619047619047616,
+              "recall": 0.7142857142857143
+            },
+            "100ms": {
+              "references": 28,
+              "calls": 42,
+              "matched": 23,
+              "median_matched_error_ms": 16.05,
+              "precision": 0.5476190476190477,
+              "recall": 0.8214285714285714
+            }
+          },
+          "shots": {
+            "eligible": 21,
+            "separated": 14
+          },
+          "downtime": 11
+        },
+        "train3": {
+          "hit": {
+            "50ms": {
+              "references": 14,
+              "calls": 25,
+              "matched": 7,
+              "median_matched_error_ms": 6.91,
+              "precision": 0.28,
+              "recall": 0.5
+            },
+            "100ms": {
+              "references": 14,
+              "calls": 25,
+              "matched": 9,
+              "median_matched_error_ms": 8.68,
+              "precision": 0.36,
+              "recall": 0.6428571428571429
+            }
+          },
+          "shots": {
+            "eligible": 9,
+            "separated": 4
+          },
+          "downtime": 7
+        },
+        "train4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 8,
+              "median_matched_error_ms": 10.09,
+              "precision": 0.6666666666666666,
+              "recall": 0.8
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 10,
+              "median_matched_error_ms": 12.33,
+              "precision": 0.8333333333333334,
+              "recall": 1.0
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 7
+          },
+          "downtime": 0
+        },
+        "val1": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 0,
+        "lost": 0
+      },
+      "v5b-real": {
+        "gained": 6,
+        "lost": 3
+      },
+      "fusion": {
+        "gained": 1,
+        "lost": 2
+      }
+    },
+    "v5b-real": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 60,
+            "calls": 58,
+            "matched": 37,
+            "median_matched_error_ms": 16.68,
+            "precision": 0.6379310344827587,
+            "recall": 0.6166666666666667
+          },
+          "100ms": {
+            "references": 60,
+            "calls": 58,
+            "matched": 43,
+            "median_matched_error_ms": 16.68,
+            "precision": 0.7413793103448276,
+            "recall": 0.7166666666666667
+          }
+        },
+        "shots": {
+          "eligible": 42,
+          "separated": 24
+        },
+        "downtime": 9
+      },
+      "clips": {
+        "train1": {
+          "hit": {
+            "50ms": {
+              "references": 8,
+              "calls": 5,
+              "matched": 2,
+              "median_matched_error_ms": 8.34,
+              "precision": 0.4,
+              "recall": 0.25
+            },
+            "100ms": {
+              "references": 8,
+              "calls": 5,
+              "matched": 2,
+              "median_matched_error_ms": 8.34,
+              "precision": 0.4,
+              "recall": 0.25
+            }
+          },
+          "shots": {
+            "eligible": 4,
+            "separated": 0
+          },
+          "downtime": 2
+        },
+        "train2": {
+          "hit": {
+            "50ms": {
+              "references": 28,
+              "calls": 26,
+              "matched": 18,
+              "median_matched_error_ms": 16.68,
+              "precision": 0.6923076923076923,
+              "recall": 0.6428571428571429
+            },
+            "100ms": {
+              "references": 28,
+              "calls": 26,
+              "matched": 23,
+              "median_matched_error_ms": 16.68,
+              "precision": 0.8846153846153846,
+              "recall": 0.8214285714285714
+            }
+          },
+          "shots": {
+            "eligible": 21,
+            "separated": 14
+          },
+          "downtime": 1
+        },
+        "train3": {
+          "hit": {
+            "50ms": {
+              "references": 14,
+              "calls": 10,
+              "matched": 7,
+              "median_matched_error_ms": 0.0,
+              "precision": 0.7,
+              "recall": 0.5
+            },
+            "100ms": {
+              "references": 14,
+              "calls": 10,
+              "matched": 8,
+              "median_matched_error_ms": 0.0,
+              "precision": 0.8,
+              "recall": 0.5714285714285714
+            }
+          },
+          "shots": {
+            "eligible": 9,
+            "separated": 3
+          },
+          "downtime": 1
+        },
+        "train4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 10,
+              "median_matched_error_ms": 8.34,
+              "precision": 0.8333333333333334,
+              "recall": 1.0
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 10,
+              "median_matched_error_ms": 8.34,
+              "precision": 0.8333333333333334,
+              "recall": 1.0
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 7
+          },
+          "downtime": 0
+        },
+        "val1": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 5,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": 0.0,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 5,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": 0.0,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 5
+        }
+      },
+      "ball": {
+        "gained": 3,
+        "lost": 6
+      },
+      "v5b-real": {
+        "gained": 0,
+        "lost": 0
+      },
+      "fusion": {
+        "gained": 2,
+        "lost": 6
+      }
+    },
+    "fusion": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 60,
+            "calls": 62,
+            "matched": 40,
+            "median_matched_error_ms": 8.57,
+            "precision": 0.6451612903225806,
+            "recall": 0.6666666666666666
+          },
+          "100ms": {
+            "references": 60,
+            "calls": 62,
+            "matched": 47,
+            "median_matched_error_ms": 12.1,
+            "precision": 0.7580645161290323,
+            "recall": 0.7833333333333333
+          }
+        },
+        "shots": {
+          "eligible": 42,
+          "separated": 27
+        },
+        "downtime": 7
+      },
+      "clips": {
+        "train1": {
+          "hit": {
+            "50ms": {
+              "references": 8,
+              "calls": 8,
+              "matched": 3,
+              "median_matched_error_ms": 20.42,
+              "precision": 0.375,
+              "recall": 0.375
+            },
+            "100ms": {
+              "references": 8,
+              "calls": 8,
+              "matched": 5,
+              "median_matched_error_ms": 46.87,
+              "precision": 0.625,
+              "recall": 0.625
+            }
+          },
+          "shots": {
+            "eligible": 4,
+            "separated": 2
+          },
+          "downtime": 3
+        },
+        "train2": {
+          "hit": {
+            "50ms": {
+              "references": 28,
+              "calls": 30,
+              "matched": 20,
+              "median_matched_error_ms": 11.53,
+              "precision": 0.6666666666666666,
+              "recall": 0.7142857142857143
+            },
+            "100ms": {
+              "references": 28,
+              "calls": 30,
+              "matched": 23,
+              "median_matched_error_ms": 13.4,
+              "precision": 0.7666666666666667,
+              "recall": 0.8214285714285714
+            }
+          },
+          "shots": {
+            "eligible": 21,
+            "separated": 14
+          },
+          "downtime": 3
+        },
+        "train3": {
+          "hit": {
+            "50ms": {
+              "references": 14,
+              "calls": 12,
+              "matched": 8,
+              "median_matched_error_ms": 4.71,
+              "precision": 0.6666666666666666,
+              "recall": 0.5714285714285714
+            },
+            "100ms": {
+              "references": 14,
+              "calls": 12,
+              "matched": 9,
+              "median_matched_error_ms": 5.96,
+              "precision": 0.75,
+              "recall": 0.6428571428571429
+            }
+          },
+          "shots": {
+            "eligible": 9,
+            "separated": 4
+          },
+          "downtime": 1
+        },
+        "train4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 9,
+              "median_matched_error_ms": 7.32,
+              "precision": 0.75,
+              "recall": 0.9
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 10,
+              "median_matched_error_ms": 7.83,
+              "precision": 0.8333333333333334,
+              "recall": 1.0
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 7
+          },
+          "downtime": 0
+        },
+        "val1": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 2,
+        "lost": 1
+      },
+      "v5b-real": {
+        "gained": 6,
+        "lost": 2
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "checked": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 60,
+            "calls": 60,
+            "matched": 40,
+            "median_matched_error_ms": 8.57,
+            "precision": 0.6666666666666666,
+            "recall": 0.6666666666666666
+          },
+          "100ms": {
+            "references": 60,
+            "calls": 60,
+            "matched": 47,
+            "median_matched_error_ms": 12.1,
+            "precision": 0.7833333333333333,
+            "recall": 0.7833333333333333
+          }
+        },
+        "shots": {
+          "eligible": 42,
+          "separated": 27
+        },
+        "downtime": 7
+      },
+      "clips": {
+        "train1": {
+          "hit": {
+            "50ms": {
+              "references": 8,
+              "calls": 8,
+              "matched": 3,
+              "median_matched_error_ms": 20.42,
+              "precision": 0.375,
+              "recall": 0.375
+            },
+            "100ms": {
+              "references": 8,
+              "calls": 8,
+              "matched": 5,
+              "median_matched_error_ms": 46.87,
+              "precision": 0.625,
+              "recall": 0.625
+            }
+          },
+          "shots": {
+            "eligible": 4,
+            "separated": 2
+          },
+          "downtime": 3
+        },
+        "train2": {
+          "hit": {
+            "50ms": {
+              "references": 28,
+              "calls": 28,
+              "matched": 20,
+              "median_matched_error_ms": 11.53,
+              "precision": 0.7142857142857143,
+              "recall": 0.7142857142857143
+            },
+            "100ms": {
+              "references": 28,
+              "calls": 28,
+              "matched": 23,
+              "median_matched_error_ms": 13.4,
+              "precision": 0.8214285714285714,
+              "recall": 0.8214285714285714
+            }
+          },
+          "shots": {
+            "eligible": 21,
+            "separated": 14
+          },
+          "downtime": 3
+        },
+        "train3": {
+          "hit": {
+            "50ms": {
+              "references": 14,
+              "calls": 12,
+              "matched": 8,
+              "median_matched_error_ms": 4.71,
+              "precision": 0.6666666666666666,
+              "recall": 0.5714285714285714
+            },
+            "100ms": {
+              "references": 14,
+              "calls": 12,
+              "matched": 9,
+              "median_matched_error_ms": 5.96,
+              "precision": 0.75,
+              "recall": 0.6428571428571429
+            }
+          },
+          "shots": {
+            "eligible": 9,
+            "separated": 4
+          },
+          "downtime": 1
+        },
+        "train4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 9,
+              "median_matched_error_ms": 7.32,
+              "precision": 0.75,
+              "recall": 0.9
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 10,
+              "median_matched_error_ms": 7.83,
+              "precision": 0.8333333333333334,
+              "recall": 1.0
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 7
+          },
+          "downtime": 0
+        },
+        "val1": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 2,
+        "lost": 1
+      },
+      "v5b-real": {
+        "gained": 6,
+        "lost": 2
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "lower": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 60,
+            "calls": 65,
+            "matched": 40,
+            "median_matched_error_ms": 8.57,
+            "precision": 0.6153846153846154,
+            "recall": 0.6666666666666666
+          },
+          "100ms": {
+            "references": 60,
+            "calls": 65,
+            "matched": 47,
+            "median_matched_error_ms": 12.1,
+            "precision": 0.7230769230769231,
+            "recall": 0.7833333333333333
+          }
+        },
+        "shots": {
+          "eligible": 42,
+          "separated": 27
+        },
+        "downtime": 9
+      },
+      "clips": {
+        "train1": {
+          "hit": {
+            "50ms": {
+              "references": 8,
+              "calls": 9,
+              "matched": 3,
+              "median_matched_error_ms": 20.42,
+              "precision": 0.3333333333333333,
+              "recall": 0.375
+            },
+            "100ms": {
+              "references": 8,
+              "calls": 9,
+              "matched": 5,
+              "median_matched_error_ms": 46.87,
+              "precision": 0.5555555555555556,
+              "recall": 0.625
+            }
+          },
+          "shots": {
+            "eligible": 4,
+            "separated": 2
+          },
+          "downtime": 4
+        },
+        "train2": {
+          "hit": {
+            "50ms": {
+              "references": 28,
+              "calls": 30,
+              "matched": 20,
+              "median_matched_error_ms": 11.53,
+              "precision": 0.6666666666666666,
+              "recall": 0.7142857142857143
+            },
+            "100ms": {
+              "references": 28,
+              "calls": 30,
+              "matched": 23,
+              "median_matched_error_ms": 13.4,
+              "precision": 0.7666666666666667,
+              "recall": 0.8214285714285714
+            }
+          },
+          "shots": {
+            "eligible": 21,
+            "separated": 14
+          },
+          "downtime": 3
+        },
+        "train3": {
+          "hit": {
+            "50ms": {
+              "references": 14,
+              "calls": 14,
+              "matched": 8,
+              "median_matched_error_ms": 4.71,
+              "precision": 0.5714285714285714,
+              "recall": 0.5714285714285714
+            },
+            "100ms": {
+              "references": 14,
+              "calls": 14,
+              "matched": 9,
+              "median_matched_error_ms": 5.96,
+              "precision": 0.6428571428571429,
+              "recall": 0.6428571428571429
+            }
+          },
+          "shots": {
+            "eligible": 9,
+            "separated": 4
+          },
+          "downtime": 2
+        },
+        "train4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 9,
+              "median_matched_error_ms": 7.32,
+              "precision": 0.75,
+              "recall": 0.9
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 10,
+              "median_matched_error_ms": 7.83,
+              "precision": 0.8333333333333334,
+              "recall": 1.0
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 7
+          },
+          "downtime": 0
+        },
+        "val1": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 2,
+        "lost": 1
+      },
+      "v5b-real": {
+        "gained": 6,
+        "lost": 2
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "higher": {
+      "total": {
+        "hit": {
+          "50ms": {
+            "references": 60,
+            "calls": 57,
+            "matched": 39,
+            "median_matched_error_ms": 8.34,
+            "precision": 0.6842105263157895,
+            "recall": 0.65
+          },
+          "100ms": {
+            "references": 60,
+            "calls": 57,
+            "matched": 45,
+            "median_matched_error_ms": 10.95,
+            "precision": 0.7894736842105263,
+            "recall": 0.75
+          }
+        },
+        "shots": {
+          "eligible": 42,
+          "separated": 25
+        },
+        "downtime": 6
+      },
+      "clips": {
+        "train1": {
+          "hit": {
+            "50ms": {
+              "references": 8,
+              "calls": 6,
+              "matched": 2,
+              "median_matched_error_ms": 11.59,
+              "precision": 0.3333333333333333,
+              "recall": 0.25
+            },
+            "100ms": {
+              "references": 8,
+              "calls": 6,
+              "matched": 3,
+              "median_matched_error_ms": 20.42,
+              "precision": 0.5,
+              "recall": 0.375
+            }
+          },
+          "shots": {
+            "eligible": 4,
+            "separated": 0
+          },
+          "downtime": 3
+        },
+        "train2": {
+          "hit": {
+            "50ms": {
+              "references": 28,
+              "calls": 28,
+              "matched": 20,
+              "median_matched_error_ms": 11.53,
+              "precision": 0.7142857142857143,
+              "recall": 0.7142857142857143
+            },
+            "100ms": {
+              "references": 28,
+              "calls": 28,
+              "matched": 23,
+              "median_matched_error_ms": 13.4,
+              "precision": 0.8214285714285714,
+              "recall": 0.8214285714285714
+            }
+          },
+          "shots": {
+            "eligible": 21,
+            "separated": 14
+          },
+          "downtime": 2
+        },
+        "train3": {
+          "hit": {
+            "50ms": {
+              "references": 14,
+              "calls": 11,
+              "matched": 8,
+              "median_matched_error_ms": 4.71,
+              "precision": 0.7272727272727273,
+              "recall": 0.5714285714285714
+            },
+            "100ms": {
+              "references": 14,
+              "calls": 11,
+              "matched": 9,
+              "median_matched_error_ms": 5.96,
+              "precision": 0.8181818181818182,
+              "recall": 0.6428571428571429
+            }
+          },
+          "shots": {
+            "eligible": 9,
+            "separated": 4
+          },
+          "downtime": 1
+        },
+        "train4": {
+          "hit": {
+            "50ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 9,
+              "median_matched_error_ms": 7.32,
+              "precision": 0.75,
+              "recall": 0.9
+            },
+            "100ms": {
+              "references": 10,
+              "calls": 12,
+              "matched": 10,
+              "median_matched_error_ms": 7.83,
+              "precision": 0.8333333333333334,
+              "recall": 1.0
+            }
+          },
+          "shots": {
+            "eligible": 8,
+            "separated": 7
+          },
+          "downtime": 0
+        },
+        "val1": {
+          "hit": {
+            "50ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            },
+            "100ms": {
+              "references": 0,
+              "calls": 0,
+              "matched": 0,
+              "median_matched_error_ms": null,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "shots": {
+            "eligible": 0,
+            "separated": 0
+          },
+          "downtime": 0
+        }
+      },
+      "ball": {
+        "gained": 1,
+        "lost": 2
+      },
+      "v5b-real": {
+        "gained": 4,
+        "lost": 2
+      },
+      "fusion": {
+        "gained": 0,
+        "lost": 2
+      }
+    }
+  }
+}
