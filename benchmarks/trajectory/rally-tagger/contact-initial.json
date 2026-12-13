@@ -1,0 +1,119 @@
+{
+  "scores": {
+    "threshold": 0.45,
+    "cv": {
+      "truth": 60,
+      "calls": 59,
+      "at50": 37,
+      "at100": 47,
+      "downtime": 7,
+      "intervals": 42,
+      "separated": 27
+    },
+    "validation": {
+      "truth": 0,
+      "calls": 0,
+      "at50": 0,
+      "at100": 0,
+      "downtime": 0,
+      "intervals": 0,
+      "separated": 0
+    },
+    "historical": {
+      "truth": 63,
+      "calls": 61,
+      "at50": 30,
+      "at100": 40,
+      "downtime": 3,
+      "intervals": 53,
+      "separated": 22
+    },
+    "test": {
+      "truth": 64,
+      "calls": 61,
+      "at50": 53,
+      "at100": 57,
+      "downtime": 1,
+      "intervals": 60,
+      "separated": 48
+    }
+  },
+  "motion": {
+    "threshold": 0.35,
+    "cv": {
+      "truth": 60,
+      "calls": 63,
+      "at50": 38,
+      "at100": 48,
+      "downtime": 8,
+      "intervals": 42,
+      "separated": 26
+    },
+    "validation": {
+      "truth": 0,
+      "calls": 13,
+      "at50": 0,
+      "at100": 0,
+      "downtime": 13,
+      "intervals": 0,
+      "separated": 0
+    },
+    "historical": {
+      "truth": 63,
+      "calls": 66,
+      "at50": 31,
+      "at100": 40,
+      "downtime": 3,
+      "intervals": 53,
+      "separated": 20
+    },
+    "test": {
+      "truth": 64,
+      "calls": 62,
+      "at50": 55,
+      "at100": 59,
+      "downtime": 1,
+      "intervals": 60,
+      "separated": 52
+    }
+  },
+  "all": {
+    "threshold": 0.2,
+    "cv": {
+      "truth": 60,
+      "calls": 74,
+      "at50": 41,
+      "at100": 53,
+      "downtime": 12,
+      "intervals": 42,
+      "separated": 32
+    },
+    "validation": {
+      "truth": 0,
+      "calls": 18,
+      "at50": 0,
+      "at100": 0,
+      "downtime": 18,
+      "intervals": 0,
+      "separated": 0
+    },
+    "historical": {
+      "truth": 63,
+      "calls": 79,
+      "at50": 32,
+      "at100": 42,
+      "downtime": 5,
+      "intervals": 53,
+      "separated": 21
+    },
+    "test": {
+      "truth": 64,
+      "calls": 65,
+      "at50": 55,
+      "at100": 59,
+      "downtime": 2,
+      "intervals": 60,
+      "separated": 52
+    }
+  }
+}

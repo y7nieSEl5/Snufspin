@@ -17,10 +17,13 @@ def prepare(folder):
         raw = json.loads(path.read_text())
         assert raw['video_sha256']==r['video_sha256']
         times = r['frame_times_s']
+        clock = json.loads(Path(f"../abcd/{key}/track.json").read_text())["timestamps_s"]
+        if times != clock[:len(times)] or len(clock) != len(raw["blobs"]):
+            raise ValueError(f"Clip clock mismatch for {key}")
         selected = {int(i):p for i,p in raw['selected'].items()}
         cam = json.loads(Path(f'../auto-paint/{key}.json').read_text())['camera']
         assert cam['position_m'][0]<0 or cam['position_m'][0]>23.77
-        path = associate(times,raw['blobs'],selected,cam['image_size_px'])
+        path = associate(times,raw['blobs'][:len(times)],selected,cam['image_size_px'])
         rows.append(dict(id=key,camera=cam,frame_times_s=times,
                          samples=[dict(time_s=times[i],pixel=path[i]) for i in sorted(path)]))
     write(folder/'B.jsonl',rows)
