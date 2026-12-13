@@ -117,7 +117,7 @@ fn spin_prior_residual(spin_rad_s: f64, scale_rad_s: f64) -> f64 {
 }
 
 impl Problem {
-    fn new(case: &Case) -> Result<Self, &'static str> {
+    fn new(case: &Case, crossing_limit: f64) -> Result<Self, &'static str> {
         let window = case.rebound_window_s.unwrap_or(0.6);
         if !(0.3..=0.6).contains(&window) || case.views.is_empty() {
             return Err("invalid_window_or_camera");
@@ -142,11 +142,16 @@ impl Problem {
             let max_gap = (3.5 * cadence(&input.incoming)).clamp(0.07, 0.15);
             let mut previous = last.time_s;
             incoming.extend(pre.iter().copied().map(|pixel| Measurement { view, pixel }));
-            for pixel in post {
+            for (index, pixel) in post.into_iter().enumerate() {
                 if pixel.time_s <= previous {
                     return Err("overlapping_arcs");
                 }
-                if pixel.time_s - previous > max_gap || pixel.time_s - last.time_s > window {
+                let limit = if index < 4 {
+                    max_gap.max(crossing_limit)
+                } else {
+                    max_gap
+                };
+                if pixel.time_s - previous > limit || pixel.time_s - last.time_s > window {
                     break;
                 }
                 previous = pixel.time_s;
@@ -561,7 +566,11 @@ impl Fit {
 }
 
 pub(crate) fn fit(case: &Case) -> Result<Fit, &'static str> {
-    let problem = Problem::new(case)?;
+    fit_across_gap(case, 0.)
+}
+
+pub(crate) fn fit_across_gap(case: &Case, crossing_limit: f64) -> Result<Fit, &'static str> {
+    let problem = Problem::new(case, crossing_limit)?;
     let (seed, bounds) = problem.seed_and_bounds(&case.seed);
     let mut attempts = vec![seed];
     if problem.states(Impact::from_ratios(&seed)).is_none() {
@@ -604,6 +613,15 @@ pub(crate) fn fit(case: &Case) -> Result<Fit, &'static str> {
     for arc in [&incoming, &outgoing] {
         if 5 * arc.iter().filter(|p| p.residual_px <= 8.0).count() < 3 * arc.len() {
             return Err("reprojection_support");
+        }
+    }
+    if crossing_limit > 0. {
+        // A low average residual can hide a switch right at the gap. The
+        // shared physical impact must explain the nearest samples on both arcs.
+        let near_in = incoming.iter().rev().take(4).filter(|p| p.residual_px <= 8.).count();
+        let near_out = outgoing.iter().take(4).filter(|p| p.residual_px <= 8.).count();
+        if near_in < 3 || near_out < 3 {
+            return Err("incompatible_gap_edges");
         }
     }
     let (covariance, sigma_top) = covariance(&problem, impact);
@@ -727,7 +745,7 @@ mod tests {
     fn stops_at_gaps_and_abstains_without_two_arcs() {
         let (_, mut case) = case();
         case.views[0].outgoing.drain(7..20);
-        let problem = Problem::new(&case).unwrap();
+        let problem = Problem::new(&case, 0.).unwrap();
         assert_eq!(problem.outgoing.len(), 7);
         case.views[0].outgoing.clear();
         assert_eq!(fit(&case).err(), Some("insufficient_two_arc_support"));
@@ -735,5 +753,15 @@ mod tests {
         assert_eq!(spin_report(100.0, Some(40.0)).rpm, None);
         assert_eq!(spin_report(100.0, Some(100.0)).class, None);
         assert!(spin_report(100.0, Some(39.0)).rpm.is_some());
+    }
+
+    #[test]
+    fn bridge_does_not_relax_later_flight_gaps() {
+        let (_, mut case) = case();
+        case.views[0].outgoing.drain(0..8);
+        case.views[0].outgoing.drain(6..12);
+        assert!(Problem::new(&case, 0.).is_err());
+        let problem = Problem::new(&case, 0.4).unwrap();
+        assert_eq!(problem.outgoing.len(), 6);
     }
 }

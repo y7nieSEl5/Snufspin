@@ -1,0 +1,376 @@
+{
+  "test": {
+    "ball": {
+      "strict": {
+        "two_arc": 4,
+        "bridged": 0,
+        "eligible": 58,
+        "separated": 49,
+        "timed": 4,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 4,
+        "references": 60,
+        "matched_50": 4,
+        "matched_100": 4
+      },
+      "adaptive": {
+        "two_arc": 23,
+        "bridged": 19,
+        "median_gap_ms": 183,
+        "eligible": 58,
+        "separated": 49,
+        "timed": 23,
+        "gained": 19,
+        "lost": 0,
+        "scored_calls": 23,
+        "references": 60,
+        "matched_50": 21,
+        "matched_100": 23
+      },
+      "global": {
+        "two_arc": 28,
+        "bridged": 0,
+        "eligible": 58,
+        "separated": 49,
+        "timed": 27,
+        "gained": 23,
+        "lost": 0,
+        "scored_calls": 28,
+        "references": 60,
+        "matched_50": 26,
+        "matched_100": 28
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "two_arc": 3,
+        "bridged": 0,
+        "eligible": 58,
+        "separated": 51,
+        "timed": 3,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 3,
+        "references": 60,
+        "matched_50": 3,
+        "matched_100": 3
+      },
+      "adaptive": {
+        "two_arc": 23,
+        "bridged": 20,
+        "median_gap_ms": 175,
+        "eligible": 58,
+        "separated": 51,
+        "timed": 21,
+        "gained": 18,
+        "lost": 0,
+        "scored_calls": 23,
+        "references": 60,
+        "matched_50": 21,
+        "matched_100": 22
+      },
+      "global": {
+        "two_arc": 28,
+        "bridged": 0,
+        "eligible": 58,
+        "separated": 51,
+        "timed": 25,
+        "gained": 22,
+        "lost": 0,
+        "scored_calls": 28,
+        "references": 60,
+        "matched_50": 26,
+        "matched_100": 27
+      }
+    }
+  },
+  "historical": {
+    "ball": {
+      "strict": {
+        "two_arc": 26,
+        "bridged": 0,
+        "eligible": 41,
+        "separated": 23,
+        "timed": 12,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 26,
+        "references": 62,
+        "matched_50": 23,
+        "matched_100": 25
+      },
+      "adaptive": {
+        "two_arc": 28,
+        "bridged": 2,
+        "median_gap_ms": 167,
+        "eligible": 41,
+        "separated": 23,
+        "timed": 14,
+        "gained": 2,
+        "lost": 0,
+        "scored_calls": 28,
+        "references": 62,
+        "matched_50": 25,
+        "matched_100": 27
+      },
+      "global": {
+        "two_arc": 28,
+        "bridged": 0,
+        "eligible": 41,
+        "separated": 23,
+        "timed": 14,
+        "gained": 2,
+        "lost": 0,
+        "scored_calls": 28,
+        "references": 62,
+        "matched_50": 27,
+        "matched_100": 27
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "two_arc": 19,
+        "bridged": 0,
+        "eligible": 41,
+        "separated": 15,
+        "timed": 8,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 19,
+        "references": 62,
+        "matched_50": 18,
+        "matched_100": 19
+      },
+      "adaptive": {
+        "two_arc": 21,
+        "bridged": 2,
+        "median_gap_ms": 167,
+        "eligible": 41,
+        "separated": 15,
+        "timed": 9,
+        "gained": 1,
+        "lost": 0,
+        "scored_calls": 21,
+        "references": 62,
+        "matched_50": 20,
+        "matched_100": 21
+      },
+      "global": {
+        "two_arc": 21,
+        "bridged": 0,
+        "eligible": 41,
+        "separated": 15,
+        "timed": 9,
+        "gained": 1,
+        "lost": 0,
+        "scored_calls": 21,
+        "references": 62,
+        "matched_50": 21,
+        "matched_100": 21
+      }
+    }
+  },
+  "review": {
+    "ball": {
+      "strict": {
+        "two_arc": 16,
+        "bridged": 0,
+        "eligible": 37,
+        "separated": 23,
+        "timed": 6,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 16,
+        "references": 49,
+        "matched_50": 8,
+        "matched_100": 9
+      },
+      "adaptive": {
+        "two_arc": 29,
+        "bridged": 13,
+        "median_gap_ms": 100,
+        "eligible": 37,
+        "separated": 23,
+        "timed": 14,
+        "gained": 8,
+        "lost": 0,
+        "scored_calls": 29,
+        "references": 49,
+        "matched_50": 19,
+        "matched_100": 20
+      },
+      "global": {
+        "two_arc": 31,
+        "bridged": 0,
+        "eligible": 37,
+        "separated": 23,
+        "timed": 15,
+        "gained": 9,
+        "lost": 0,
+        "scored_calls": 31,
+        "references": 49,
+        "matched_50": 22,
+        "matched_100": 22
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "two_arc": 11,
+        "bridged": 0,
+        "eligible": 37,
+        "separated": 23,
+        "timed": 4,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 11,
+        "references": 49,
+        "matched_50": 5,
+        "matched_100": 6
+      },
+      "adaptive": {
+        "two_arc": 18,
+        "bridged": 7,
+        "median_gap_ms": 83,
+        "eligible": 37,
+        "separated": 23,
+        "timed": 10,
+        "gained": 6,
+        "lost": 0,
+        "scored_calls": 18,
+        "references": 49,
+        "matched_50": 12,
+        "matched_100": 13
+      },
+      "global": {
+        "two_arc": 18,
+        "bridged": 0,
+        "eligible": 37,
+        "separated": 23,
+        "timed": 11,
+        "gained": 7,
+        "lost": 0,
+        "scored_calls": 18,
+        "references": 49,
+        "matched_50": 14,
+        "matched_100": 14
+      }
+    }
+  },
+  "broadcast": {
+    "ball": {
+      "strict": {
+        "two_arc": 4,
+        "bridged": 0,
+        "eligible": 6,
+        "separated": 4,
+        "timed": 3,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 4,
+        "references": 10,
+        "matched_50": 4,
+        "matched_100": 4
+      },
+      "adaptive": {
+        "two_arc": 4,
+        "bridged": 0,
+        "eligible": 6,
+        "separated": 4,
+        "timed": 3,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 4,
+        "references": 10,
+        "matched_50": 4,
+        "matched_100": 4
+      },
+      "global": {
+        "two_arc": 4,
+        "bridged": 0,
+        "eligible": 6,
+        "separated": 4,
+        "timed": 3,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 4,
+        "references": 10,
+        "matched_50": 4,
+        "matched_100": 4
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "two_arc": 5,
+        "bridged": 0,
+        "eligible": 6,
+        "separated": 4,
+        "timed": 3,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 5,
+        "references": 10,
+        "matched_50": 5,
+        "matched_100": 5
+      },
+      "adaptive": {
+        "two_arc": 5,
+        "bridged": 0,
+        "eligible": 6,
+        "separated": 4,
+        "timed": 3,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 5,
+        "references": 10,
+        "matched_50": 5,
+        "matched_100": 5
+      },
+      "global": {
+        "two_arc": 5,
+        "bridged": 0,
+        "eligible": 6,
+        "separated": 4,
+        "timed": 3,
+        "gained": 0,
+        "lost": 0,
+        "scored_calls": 5,
+        "references": 10,
+        "matched_50": 5,
+        "matched_100": 5
+      }
+    }
+  },
+  "fresh": {
+    "ball": {
+      "strict": {
+        "two_arc": 24,
+        "bridged": 0
+      },
+      "adaptive": {
+        "two_arc": 32,
+        "bridged": 8,
+        "median_gap_ms": 142
+      },
+      "global": {
+        "two_arc": 32,
+        "bridged": 0
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "two_arc": 14,
+        "bridged": 0
+      },
+      "adaptive": {
+        "two_arc": 15,
+        "bridged": 1,
+        "median_gap_ms": 133
+      },
+      "global": {
+        "two_arc": 15,
+        "bridged": 0
+      }
+    }
+  }
+}

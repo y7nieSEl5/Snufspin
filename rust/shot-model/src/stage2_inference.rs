@@ -35,6 +35,9 @@ pub struct InferArgs {
     output: PathBuf,
     #[arg(long, default_value_t = 64)]
     batch_size: usize,
+    /// Retry failed automatic fits across a supported bounce gap of up to 400 ms.
+    #[arg(long)]
+    adaptive_bounce_gaps: bool,
 }
 
 #[derive(Deserialize)]
@@ -106,7 +109,21 @@ fn max_gap(detections: &[Detection]) -> f32 {
     (3.5 * two_arc::cadence(detections)).clamp(0.07, 0.15)
 }
 
-fn detect_bounce(detections: &[Detection], neural: &Neural, inliers: &[usize]) -> Option<Bounce> {
+const MAX_BOUNCE_GAP: f32 = 0.400;
+
+// Permit one bounded period of weak visibility, never 400 ms per interval.
+// The four edges cover the crossing and the first four rebound observations.
+fn bridge_width(edges: [f32; 4], limit: f32) -> Option<f32> {
+    let missing: f32 = edges.iter().filter(|&&dt| dt > limit).sum();
+    (missing > 0. && missing <= MAX_BOUNCE_GAP).then_some(missing)
+}
+
+fn detect_bounce(
+    detections: &[Detection],
+    neural: &Neural,
+    inliers: &[usize],
+    retry: bool,
+) -> Option<Bounce> {
     if inliers.len() < 10 {
         return None;
     }
@@ -122,8 +139,14 @@ fn detect_bounce(detections: &[Detection], neural: &Neural, inliers: &[usize]) -
             let (a, b) = (time(i - 1), time(i));
             time(i - 1) - time(0) >= 0.10
                 && time(i + 3) - b >= 0.045
-                && b - a <= gap
-                && (i..i + 3).all(|k| time(k + 1) - time(k) <= gap)
+                && (if retry {
+                    let edges = std::array::from_fn(|j| time(i + j) - time(i + j - 1));
+                    bridge_width(edges, gap).is_some()
+                        && (i - 3..i - 1).all(|k| time(k + 1) - time(k) <= gap)
+                        && (b - a <= gap || (phase(i - 1) < 0. && phase(i) > 0.))
+                } else {
+                    b - a <= gap && (i..i + 3).all(|k| time(k + 1) - time(k) <= gap)
+                })
                 && (i - 3..i).filter(|&k| phase(k) < 0.).count() >= 2
                 && (i..i + 4).filter(|&k| phase(k) > 0.).count() >= 3
                 && suffix[i] >= 4.
@@ -142,7 +165,12 @@ fn detect_bounce(detections: &[Detection], neural: &Neural, inliers: &[usize]) -
     })
 }
 
-fn support(detections: &[Detection], inliers: &[usize], bounce: Option<Bounce>) -> ArcSpans {
+fn support(
+    detections: &[Detection],
+    inliers: &[usize],
+    bounce: Option<Bounce>,
+    retry: bool,
+) -> ArcSpans {
     let time = |i: usize| detections[i].time_s;
     let Some(&first) = inliers.first() else {
         return [None, None];
@@ -155,9 +183,10 @@ fn support(detections: &[Detection], inliers: &[usize], bounce: Option<Bounce>) 
     if let Some(event) = bounce {
         let gap = max_gap(detections);
         let mut last = event.time_s;
-        for &i in &inliers[pre..] {
+        for (j, &i) in inliers[pre..].iter().enumerate() {
             let t = time(i);
-            if t - last > gap || t - event.time_s > 0.60 {
+            let limit = if retry && j < 4 { MAX_BOUNCE_GAP } else { gap };
+            if t - last > limit || t - event.time_s > 0.60 {
                 break;
             }
             last = t;
@@ -172,16 +201,17 @@ fn support(detections: &[Detection], inliers: &[usize], bounce: Option<Bounce>) 
 }
 
 struct Plan {
+    bridge: Option<f32>,
     event: Option<Bounce>,
     spans: ArcSpans,
     fallback: Option<(f32, f32)>,
 }
 
-fn plan(example: &Example, neural: &Neural, proposal: Option<f32>) -> Plan {
+fn plan(example: &Example, neural: &Neural, proposal: Option<f32>, retry: bool) -> Plan {
     let detections = &example.input.detections;
     let inliers = reliable(neural);
     let event = match proposal {
-        None => detect_bounce(detections, neural, &inliers),
+        None => detect_bounce(detections, neural, &inliers, retry),
         Some(t) => {
             let i = inliers.partition_point(|&j| detections[j].time_s <= t);
             if i < 6 || inliers.len() - i < 4 {
@@ -196,7 +226,7 @@ fn plan(example: &Example, neural: &Neural, proposal: Option<f32>) -> Plan {
             }
         }
     };
-    let spans = support(detections, &inliers, event);
+    let spans = support(detections, &inliers, event, retry);
     let fallback = spans[0].and_then(|(first, end)| {
         let last = inliers
             .iter()
@@ -205,7 +235,14 @@ fn plan(example: &Example, neural: &Neural, proposal: Option<f32>) -> Plan {
             .last()?;
         (last - first >= 0.10).then_some((first, last))
     });
+    let bridge = event.filter(|_| retry).and_then(|bounce| {
+        let i = inliers.partition_point(|&k| detections[k].time_s < bounce.bracket_s[1]);
+        let time = |j: usize| detections[inliers[j]].time_s;
+        let edges = std::array::from_fn(|j| time(i + j) - time(i + j - 1));
+        bridge_width(edges, max_gap(detections))
+    });
     Plan {
+        bridge,
         event,
         spans,
         fallback,
@@ -420,6 +457,9 @@ struct ResultRow {
     reason: Option<&'static str>,
     detected_bounce: Option<Bounce>,
     refined_bounce_s: Option<f64>,
+    /// Sum of extended gaps around a recovered bounce, not a statistical CI.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bridged_gap_s: Option<f32>,
     landing_m: Option<Vec3>,
     incoming_span_s: Option<[f32; 2]>,
     speed_kmh: Option<f32>,
@@ -472,7 +512,7 @@ fn metric(
 
 fn reconstruct(
     example: &Example,
-    neural: Neural,
+    neural: &Neural,
     plan: &Plan,
     controls: (Controls, Controls),
     spin_sigma_scale: f64,
@@ -484,6 +524,7 @@ fn reconstruct(
         reason: Some("insufficient_incoming_support"),
         detected_bounce: plan.event,
         refined_bounce_s: None,
+        bridged_gap_s: None,
         landing_m: None,
         incoming_span_s: None,
         speed_kmh: None,
@@ -503,7 +544,13 @@ fn reconstruct(
             controls: controls.0,
             spans: plan.spans,
         };
-        match two_arc_ode::fit(&ode_case(example, &neural, &curve, event)) {
+        let case = ode_case(example, neural, &curve, event);
+        let result = if plan.bridge.is_some() {
+            two_arc_ode::fit_across_gap(&case, f64::from(MAX_BOUNCE_GAP))
+        } else {
+            two_arc_ode::fit(&case)
+        };
+        match result {
             Ok(fit) => {
                 let (first, last) = fit.support();
                 metric(
@@ -518,7 +565,16 @@ fn reconstruct(
                 row.reason = None;
                 row.refined_bounce_s = Some(fit.time_s);
                 row.landing_m = Some(fit.contact_m.map(|x| x as f32));
-                row.spin = fit.spin_with_sigma_scale(spin_sigma_scale);
+                // The local covariance can be optimistic across missing frames.
+                // This monotone safety factor is a heuristic, not re-calibration.
+                let inflation = if let Some(width) = plan.bridge {
+                    let limit = max_gap(&input.detections);
+                    row.bridged_gap_s = Some(width);
+                    f64::from(width / limit).sqrt()
+                } else {
+                    1.
+                };
+                row.spin = fit.spin_with_sigma_scale(spin_sigma_scale * inflation);
                 return row;
             }
             Err(reason) => row.reason = Some(reason),
@@ -569,13 +625,44 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
             .iter()
             .zip(&predictions)
             .zip(proposals)
-            .map(|((e, p), &proposal)| plan(e, p, proposal))
+            .map(|((e, p), &proposal)| plan(e, p, proposal, false))
             .collect();
         let controls = fit_controls(examples, &predictions, &plans, dev);
-        for (((example, prediction), plan), controls) in
-            examples.iter().zip(predictions).zip(&plans).zip(controls)
-        {
-            let row = reconstruct(example, prediction, plan, controls, spin_sigma_scale);
+        let mut rows: Vec<_> = examples
+            .iter()
+            .zip(&predictions)
+            .zip(&plans)
+            .zip(controls)
+            .map(|(((e, p), plan), c)| reconstruct(e, p, plan, c, spin_sigma_scale))
+            .collect();
+        if args.adaptive_bounce_gaps {
+            let retries: Vec<_> = examples
+                .iter()
+                .zip(&predictions)
+                .enumerate()
+                .map(|(i, (e, p))| {
+                    let mut retry = plan(e, p, None, true);
+                    if proposals[i].is_some() || rows[i].method == "two_arc_ode" {
+                        retry.spans = [None, None];
+                    }
+                    retry
+                })
+                .collect();
+            if retries.iter().any(|p| p.spans[1].is_some()) {
+                let controls = fit_controls(examples, &predictions, &retries, dev);
+                for (i, (retry, c)) in retries.iter().zip(controls).enumerate() {
+                    if retry.spans[1].is_none() || retry.bridge.is_none() {
+                        continue;
+                    }
+                    let candidate =
+                        reconstruct(&examples[i], &predictions[i], retry, c, spin_sigma_scale);
+                    if candidate.method == "two_arc_ode" {
+                        rows[i] = candidate;
+                    }
+                }
+            }
+        }
+        for row in rows {
             serde_json::to_writer(&mut output, &row)?;
             output.write_all(b"\n")?;
         }
@@ -643,15 +730,51 @@ mod tests {
             spin: [0.; 2],
             stroke: 0,
         };
-        let bounce = detect_bounce(&detections, &neural, &reliable(&neural)).unwrap();
+        let bounce = detect_bounce(&detections, &neural, &reliable(&neural), false).unwrap();
         assert_eq!(
             bounce.bracket_s,
             [detections[11].time_s, detections[12].time_s]
         );
         neural.phase.fill(-5.);
-        assert!(detect_bounce(&detections, &neural, &reliable(&neural)).is_none());
+        assert!(detect_bounce(&detections, &neural, &reliable(&neural), false).is_none());
         neural.phase[12..].fill(5.);
         neural.confidence[14..].fill(0.1);
-        assert!(detect_bounce(&detections, &neural, &reliable(&neural)).is_none());
+        assert!(detect_bounce(&detections, &neural, &reliable(&neural), false).is_none());
+    }
+
+    #[test]
+    fn retry_requires_a_supported_reversal_and_one_shared_budget() {
+        assert_eq!(bridge_width([0.02; 4], 0.07), None);
+        assert_eq!(bridge_width([0.21, 0.02, 0.21, 0.02], 0.07), None);
+        let neural = Neural {
+            depth: vec![10.; 24],
+            confidence: vec![0.95; 24],
+            phase: [-5.; 12].into_iter().chain([5.; 12]).collect(),
+            spin: [0.; 2],
+            stroke: 0,
+        };
+        let ids = reliable(&neural);
+        let make = |at: usize, gap: f32| -> Vec<Detection> {
+            (0..24).map(|i| Detection {
+                time_s: i as f32 / 60. + if i >= at { gap } else { 0. },
+                pixel: [50., 50.],
+            }).collect()
+        };
+        let ds = make(12, 0.24);
+        // The strict phase vote can still pick the first short interval after
+        // the reversal. Only a retry can use the actual crossing.
+        let strict = detect_bounce(&ds, &neural, &ids, false).unwrap();
+        let retry = detect_bounce(&ds, &neural, &ids, true).unwrap();
+        assert_eq!(strict.bracket_s, [ds[12].time_s, ds[13].time_s]);
+        assert_eq!(retry.bracket_s, [ds[11].time_s, ds[12].time_s]);
+        assert!(detect_bounce(&make(13, 0.19), &neural, &ids, true).is_some());
+        assert!(detect_bounce(&make(12, 0.42), &neural, &ids, true).is_none());
+        let mut interrupted = ds;
+        for d in &mut interrupted[18..] {
+            d.time_s += 0.12;
+        }
+        let bounce = detect_bounce(&interrupted, &neural, &ids, true);
+        let span = support(&interrupted, &ids, bounce, true)[1].unwrap();
+        assert_eq!(span.1, interrupted[17].time_s);
     }
 }

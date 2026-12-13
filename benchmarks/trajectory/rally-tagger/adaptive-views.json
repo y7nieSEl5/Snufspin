@@ -1,0 +1,116 @@
+{
+  "sync": {
+    "view10": {
+      "other": "view11",
+      "offsets_s": [
+        0.23333333333333334,
+        0.23333333333333334
+      ],
+      "peak_ratios": [
+        13.026031676605136,
+        9.989662044356674
+      ],
+      "usable": true
+    },
+    "view12": {
+      "other": "view13",
+      "offsets_s": [
+        0.9666666666666667,
+        -4.2
+      ],
+      "peak_ratios": [
+        2.5907490669148623,
+        1.8483585501471806
+      ],
+      "usable": false
+    },
+    "view65": {
+      "other": "view66",
+      "offsets_s": [
+        0.36666666666666664,
+        0.36666666666666664
+      ],
+      "peak_ratios": [
+        29.78405135476674,
+        21.399492131907717
+      ],
+      "usable": true
+    }
+  },
+  "ball": {
+    "strict": {
+      "all": {
+        "shots": 10,
+        "median_px": 24.26195663132897,
+        "within_20px": 5
+      },
+      "additional": {
+        "shots": 0,
+        "median_px": null,
+        "within_20px": 0
+      }
+    },
+    "adaptive": {
+      "all": {
+        "shots": 13,
+        "median_px": 28.067768947545648,
+        "within_20px": 6
+      },
+      "additional": {
+        "shots": 3,
+        "median_px": 28.067768947545648,
+        "within_20px": 1
+      }
+    },
+    "global": {
+      "all": {
+        "shots": 14,
+        "median_px": 20.9340289383642,
+        "within_20px": 7
+      },
+      "additional": {
+        "shots": 3,
+        "median_px": 28.067768947545648,
+        "within_20px": 1
+      }
+    }
+  },
+  "v5b-real": {
+    "strict": {
+      "all": {
+        "shots": 7,
+        "median_px": 20.46671832169546,
+        "within_20px": 3
+      },
+      "additional": {
+        "shots": 0,
+        "median_px": null,
+        "within_20px": 0
+      }
+    },
+    "adaptive": {
+      "all": {
+        "shots": 8,
+        "median_px": 22.300211863660415,
+        "within_20px": 3
+      },
+      "additional": {
+        "shots": 1,
+        "median_px": 31.266869420756606,
+        "within_20px": 0
+      }
+    },
+    "global": {
+      "all": {
+        "shots": 9,
+        "median_px": 20.46671832169546,
+        "within_20px": 4
+      },
+      "additional": {
+        "shots": 1,
+        "median_px": 31.266869420756606,
+        "within_20px": 0
+      }
+    }
+  }
+}
