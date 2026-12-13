@@ -1,0 +1,1286 @@
+{
+  "sync": {
+    "56-57": [
+      [
+        -2.763,
+        0.197,
+        1.231
+      ],
+      [
+        77.6,
+        134.3,
+        82.4
+      ]
+    ],
+    "56-58": [
+      [
+        -5.659,
+        -6.68,
+        -0.995
+      ],
+      [
+        152.5,
+        170.8,
+        106.6
+      ]
+    ],
+    "56-59": [
+      [
+        0.227,
+        0.267,
+        0.269
+      ],
+      [
+        77.7,
+        123.4,
+        83.5
+      ]
+    ],
+    "57-58": [
+      [
+        -0.585,
+        -0.589,
+        -0.587
+      ],
+      [
+        197.6,
+        276.0,
+        174.2
+      ]
+    ],
+    "57-59": [
+      [
+        0.037,
+        0.05,
+        0.049
+      ],
+      [
+        101.3,
+        211.3,
+        117.6
+      ]
+    ],
+    "58-59": [
+      [
+        0.623,
+        2.03,
+        -0.993
+      ],
+      [
+        96.3,
+        135.2,
+        119.6
+      ]
+    ]
+  },
+  "auxiliary": {
+    "57-58": {
+      "0.19": {
+        "ball": {
+          "full": 0,
+          "partial_long": 5,
+          "median_kmh": 17.37
+        },
+        "v5b-real": {
+          "full": 0,
+          "partial_long": 5,
+          "median_kmh": 17.66
+        }
+      },
+      "0.217": {
+        "ball": {
+          "full": 0,
+          "partial_long": 6,
+          "median_kmh": 16.21
+        },
+        "v5b-real": {
+          "full": 0,
+          "partial_long": 5,
+          "median_kmh": 17.64
+        }
+      },
+      "0.264": {
+        "ball": {
+          "full": 0,
+          "partial_long": 6,
+          "median_kmh": 15.77
+        },
+        "v5b-real": {
+          "full": 0,
+          "partial_long": 5,
+          "median_kmh": 17.57
+        }
+      }
+    },
+    "57-59": {
+      "0.19": {
+        "ball": {
+          "full": 0,
+          "partial_long": 3,
+          "median_kmh": 22.95
+        },
+        "v5b-real": {
+          "full": 0,
+          "partial_long": 2,
+          "median_kmh": 22.94
+        }
+      },
+      "0.217": {
+        "ball": {
+          "full": 0,
+          "partial_long": 3,
+          "median_kmh": 22.34
+        },
+        "v5b-real": {
+          "full": 0,
+          "partial_long": 2,
+          "median_kmh": 22.25
+        }
+      },
+      "0.264": {
+        "ball": {
+          "full": 0,
+          "partial_long": 3,
+          "median_kmh": 21.23
+        },
+        "v5b-real": {
+          "full": 0,
+          "partial_long": 2,
+          "median_kmh": 20.85
+        }
+      }
+    }
+  },
+  "0.02": {
+    "parameters": [
+      -0.3339626103812868,
+      -0.009768027483438755,
+      0.019999999999999997,
+      -0.019493726283094162,
+      0.015100195067086082,
+      -0.019999999999999997,
+      0.019999999999999997
+    ],
+    "ball": {
+      "strict": {
+        "timed": 4,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.627,
+            "speed": 10.954,
+            "timing": 6.534,
+            "drift": 0.092,
+            "speed_range": 0.326,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 0
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 23,
+        "checked": {
+          "n": 11,
+          "medians": {
+            "distance": 2.333,
+            "speed": 17.509,
+            "timing": 4.8,
+            "drift": 0.058,
+            "speed_range": 0.294,
+            "gap": 150.002
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 11,
+          "reported": 9,
+          "comparable": 9,
+          "agree": 2
+        },
+        "gained": {
+          "n": 10,
+          "medians": {
+            "distance": 2.367,
+            "speed": 19.295,
+            "timing": 4.214,
+            "drift": 0.058,
+            "speed_range": 0.283,
+            "gap": 150.002
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 10,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 2
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 2.37,
+            "speed": 19.295,
+            "timing": 4.982,
+            "drift": 0.057,
+            "speed_range": 0.272,
+            "gap": 166.666
+          },
+          "within_1m": 1,
+          "within_5kmh": 0,
+          "stable": 8,
+          "reported": 6,
+          "comparable": 6,
+          "agree": 1
+        }
+      },
+      "global": {
+        "timed": 27,
+        "checked": {
+          "n": 13,
+          "medians": {
+            "distance": 2.333,
+            "speed": 18.833,
+            "timing": 5.164,
+            "drift": 0.058,
+            "speed_range": 0.294,
+            "gap": 133.339
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 13,
+          "reported": 13,
+          "comparable": 13,
+          "agree": 4
+        },
+        "gained": {
+          "n": 12,
+          "medians": {
+            "distance": 2.367,
+            "speed": 19.957,
+            "timing": 4.982,
+            "drift": 0.058,
+            "speed_range": 0.283,
+            "gap": 141.67
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 12,
+          "reported": 12,
+          "comparable": 12,
+          "agree": 4
+        },
+        "long": {
+          "n": 9,
+          "medians": {
+            "distance": 2.43,
+            "speed": 18.833,
+            "timing": 5.164,
+            "drift": 0.057,
+            "speed_range": 0.272,
+            "gap": 150.002
+          },
+          "within_1m": 1,
+          "within_5kmh": 0,
+          "stable": 9,
+          "reported": 9,
+          "comparable": 9,
+          "agree": 2
+        }
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "timed": 3,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.627,
+            "speed": 10.954,
+            "timing": 6.534,
+            "drift": 0.092,
+            "speed_range": 0.326,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 0
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 21,
+        "checked": {
+          "n": 10,
+          "medians": {
+            "distance": 2.367,
+            "speed": 19.295,
+            "timing": 4.214,
+            "drift": 0.058,
+            "speed_range": 0.298,
+            "gap": 141.67
+          },
+          "within_1m": 1,
+          "within_5kmh": 1,
+          "stable": 10,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 1
+        },
+        "gained": {
+          "n": 9,
+          "medians": {
+            "distance": 2.401,
+            "speed": 21.081,
+            "timing": 3.628,
+            "drift": 0.058,
+            "speed_range": 0.294,
+            "gap": 150.002
+          },
+          "within_1m": 1,
+          "within_5kmh": 1,
+          "stable": 9,
+          "reported": 7,
+          "comparable": 7,
+          "agree": 1
+        },
+        "long": {
+          "n": 7,
+          "medians": {
+            "distance": 2.407,
+            "speed": 21.081,
+            "timing": 4.8,
+            "drift": 0.057,
+            "speed_range": 0.273,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 7,
+          "reported": 5,
+          "comparable": 5,
+          "agree": 0
+        }
+      },
+      "global": {
+        "timed": 25,
+        "checked": {
+          "n": 12,
+          "medians": {
+            "distance": 2.367,
+            "speed": 19.957,
+            "timing": 4.982,
+            "drift": 0.058,
+            "speed_range": 0.298,
+            "gap": 108.336
+          },
+          "within_1m": 1,
+          "within_5kmh": 1,
+          "stable": 12,
+          "reported": 12,
+          "comparable": 12,
+          "agree": 3
+        },
+        "gained": {
+          "n": 11,
+          "medians": {
+            "distance": 2.401,
+            "speed": 21.081,
+            "timing": 4.8,
+            "drift": 0.058,
+            "speed_range": 0.294,
+            "gap": 133.339
+          },
+          "within_1m": 1,
+          "within_5kmh": 1,
+          "stable": 11,
+          "reported": 11,
+          "comparable": 11,
+          "agree": 3
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 2.459,
+            "speed": 19.957,
+            "timing": 4.982,
+            "drift": 0.056,
+            "speed_range": 0.272,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 8,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 1
+        }
+      }
+    }
+  },
+  "0.04": {
+    "parameters": [
+      -0.3228577581490745,
+      -0.016695757924789393,
+      0.021821152680931065,
+      -0.03999999999999487,
+      0.004190141787777676,
+      -0.02695549851512037,
+      0.039999999999999994
+    ],
+    "ball": {
+      "strict": {
+        "timed": 4,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.323,
+            "speed": 5.621,
+            "timing": 5.419,
+            "drift": 0.078,
+            "speed_range": 0.246,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 1
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 23,
+        "checked": {
+          "n": 11,
+          "medians": {
+            "distance": 1.875,
+            "speed": 12.23,
+            "timing": 5.419,
+            "drift": 0.057,
+            "speed_range": 0.195,
+            "gap": 150.002
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 11,
+          "reported": 9,
+          "comparable": 9,
+          "agree": 4
+        },
+        "gained": {
+          "n": 10,
+          "medians": {
+            "distance": 1.914,
+            "speed": 13.675,
+            "timing": 4.861,
+            "drift": 0.057,
+            "speed_range": 0.192,
+            "gap": 150.002
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 10,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 3
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 1.918,
+            "speed": 13.675,
+            "timing": 4.861,
+            "drift": 0.057,
+            "speed_range": 0.183,
+            "gap": 166.666
+          },
+          "within_1m": 1,
+          "within_5kmh": 1,
+          "stable": 8,
+          "reported": 6,
+          "comparable": 6,
+          "agree": 2
+        }
+      },
+      "global": {
+        "timed": 27,
+        "checked": {
+          "n": 13,
+          "medians": {
+            "distance": 1.898,
+            "speed": 13.555,
+            "timing": 5.419,
+            "drift": 0.057,
+            "speed_range": 0.195,
+            "gap": 133.339
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 13,
+          "reported": 13,
+          "comparable": 13,
+          "agree": 6
+        },
+        "gained": {
+          "n": 12,
+          "medians": {
+            "distance": 1.925,
+            "speed": 14.337,
+            "timing": 4.861,
+            "drift": 0.057,
+            "speed_range": 0.192,
+            "gap": 141.67
+          },
+          "within_1m": 2,
+          "within_5kmh": 1,
+          "stable": 12,
+          "reported": 12,
+          "comparable": 12,
+          "agree": 5
+        },
+        "long": {
+          "n": 9,
+          "medians": {
+            "distance": 1.962,
+            "speed": 13.555,
+            "timing": 5.637,
+            "drift": 0.057,
+            "speed_range": 0.178,
+            "gap": 150.002
+          },
+          "within_1m": 1,
+          "within_5kmh": 1,
+          "stable": 9,
+          "reported": 9,
+          "comparable": 9,
+          "agree": 3
+        }
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "timed": 3,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.323,
+            "speed": 5.621,
+            "timing": 5.419,
+            "drift": 0.078,
+            "speed_range": 0.246,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 1
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 21,
+        "checked": {
+          "n": 10,
+          "medians": {
+            "distance": 1.914,
+            "speed": 13.675,
+            "timing": 5.528,
+            "drift": 0.057,
+            "speed_range": 0.205,
+            "gap": 141.67
+          },
+          "within_1m": 1,
+          "within_5kmh": 0,
+          "stable": 10,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 3
+        },
+        "gained": {
+          "n": 9,
+          "medians": {
+            "distance": 1.953,
+            "speed": 15.119,
+            "timing": 5.637,
+            "drift": 0.057,
+            "speed_range": 0.195,
+            "gap": 150.002
+          },
+          "within_1m": 1,
+          "within_5kmh": 0,
+          "stable": 9,
+          "reported": 7,
+          "comparable": 7,
+          "agree": 2
+        },
+        "long": {
+          "n": 7,
+          "medians": {
+            "distance": 1.962,
+            "speed": 15.119,
+            "timing": 5.637,
+            "drift": 0.057,
+            "speed_range": 0.189,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 7,
+          "reported": 5,
+          "comparable": 5,
+          "agree": 1
+        }
+      },
+      "global": {
+        "timed": 25,
+        "checked": {
+          "n": 12,
+          "medians": {
+            "distance": 1.925,
+            "speed": 14.337,
+            "timing": 5.528,
+            "drift": 0.057,
+            "speed_range": 0.205,
+            "gap": 108.336
+          },
+          "within_1m": 1,
+          "within_5kmh": 0,
+          "stable": 12,
+          "reported": 12,
+          "comparable": 12,
+          "agree": 5
+        },
+        "gained": {
+          "n": 11,
+          "medians": {
+            "distance": 1.953,
+            "speed": 15.119,
+            "timing": 5.637,
+            "drift": 0.057,
+            "speed_range": 0.195,
+            "gap": 133.339
+          },
+          "within_1m": 1,
+          "within_5kmh": 0,
+          "stable": 11,
+          "reported": 11,
+          "comparable": 11,
+          "agree": 4
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 2.025,
+            "speed": 14.337,
+            "timing": 6.316,
+            "drift": 0.055,
+            "speed_range": 0.179,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 8,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 2
+        }
+      }
+    }
+  },
+  "0.08": {
+    "parameters": [
+      -0.3227211557481581,
+      -0.016447176811851406,
+      0.028440499525289625,
+      -0.07119499299023752,
+      0.0049370631683706145,
+      -0.02090780934563209,
+      0.07999999999939193
+    ],
+    "ball": {
+      "strict": {
+        "timed": 4,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.313,
+            "speed": 2.042,
+            "timing": 0.265,
+            "drift": 0.079,
+            "speed_range": 0.151,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 1,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 1
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 23,
+        "checked": {
+          "n": 11,
+          "medians": {
+            "distance": 1.657,
+            "speed": 6.676,
+            "timing": 6.693,
+            "drift": 0.056,
+            "speed_range": 0.134,
+            "gap": 150.002
+          },
+          "within_1m": 1,
+          "within_5kmh": 5,
+          "stable": 11,
+          "reported": 9,
+          "comparable": 9,
+          "agree": 5
+        },
+        "gained": {
+          "n": 10,
+          "medians": {
+            "distance": 1.705,
+            "speed": 7.227,
+            "timing": 7.746,
+            "drift": 0.056,
+            "speed_range": 0.113,
+            "gap": 150.002
+          },
+          "within_1m": 1,
+          "within_5kmh": 4,
+          "stable": 10,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 4
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 1.724,
+            "speed": 5.662,
+            "timing": 7.746,
+            "drift": 0.055,
+            "speed_range": 0.113,
+            "gap": 166.666
+          },
+          "within_1m": 1,
+          "within_5kmh": 4,
+          "stable": 8,
+          "reported": 6,
+          "comparable": 6,
+          "agree": 4
+        }
+      },
+      "global": {
+        "timed": 27,
+        "checked": {
+          "n": 13,
+          "medians": {
+            "distance": 1.657,
+            "speed": 7.778,
+            "timing": 5.074,
+            "drift": 0.056,
+            "speed_range": 0.13,
+            "gap": 133.339
+          },
+          "within_1m": 1,
+          "within_5kmh": 4,
+          "stable": 13,
+          "reported": 13,
+          "comparable": 13,
+          "agree": 9
+        },
+        "gained": {
+          "n": 12,
+          "medians": {
+            "distance": 1.705,
+            "speed": 8.27,
+            "timing": 5.884,
+            "drift": 0.056,
+            "speed_range": 0.11,
+            "gap": 141.67
+          },
+          "within_1m": 1,
+          "within_5kmh": 3,
+          "stable": 12,
+          "reported": 12,
+          "comparable": 12,
+          "agree": 8
+        },
+        "long": {
+          "n": 9,
+          "medians": {
+            "distance": 1.792,
+            "speed": 6.676,
+            "timing": 6.693,
+            "drift": 0.054,
+            "speed_range": 0.091,
+            "gap": 150.002
+          },
+          "within_1m": 1,
+          "within_5kmh": 3,
+          "stable": 9,
+          "reported": 9,
+          "comparable": 9,
+          "agree": 7
+        }
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "timed": 3,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.313,
+            "speed": 2.042,
+            "timing": 0.265,
+            "drift": 0.079,
+            "speed_range": 0.151,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 1,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 1
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 21,
+        "checked": {
+          "n": 10,
+          "medians": {
+            "distance": 1.705,
+            "speed": 7.227,
+            "timing": 7.746,
+            "drift": 0.056,
+            "speed_range": 0.135,
+            "gap": 141.67
+          },
+          "within_1m": 0,
+          "within_5kmh": 4,
+          "stable": 10,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 4
+        },
+        "gained": {
+          "n": 9,
+          "medians": {
+            "distance": 1.754,
+            "speed": 7.778,
+            "timing": 8.799,
+            "drift": 0.056,
+            "speed_range": 0.134,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 3,
+          "stable": 9,
+          "reported": 7,
+          "comparable": 7,
+          "agree": 3
+        },
+        "long": {
+          "n": 7,
+          "medians": {
+            "distance": 1.792,
+            "speed": 6.676,
+            "timing": 8.799,
+            "drift": 0.054,
+            "speed_range": 0.134,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 3,
+          "stable": 7,
+          "reported": 5,
+          "comparable": 5,
+          "agree": 3
+        }
+      },
+      "global": {
+        "timed": 25,
+        "checked": {
+          "n": 12,
+          "medians": {
+            "distance": 1.705,
+            "speed": 8.27,
+            "timing": 5.884,
+            "drift": 0.056,
+            "speed_range": 0.132,
+            "gap": 108.336
+          },
+          "within_1m": 0,
+          "within_5kmh": 3,
+          "stable": 12,
+          "reported": 12,
+          "comparable": 12,
+          "agree": 8
+        },
+        "gained": {
+          "n": 11,
+          "medians": {
+            "distance": 1.754,
+            "speed": 8.763,
+            "timing": 6.693,
+            "drift": 0.056,
+            "speed_range": 0.13,
+            "gap": 133.339
+          },
+          "within_1m": 0,
+          "within_5kmh": 2,
+          "stable": 11,
+          "reported": 11,
+          "comparable": 11,
+          "agree": 7
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 1.863,
+            "speed": 7.227,
+            "timing": 7.746,
+            "drift": 0.054,
+            "speed_range": 0.113,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 2,
+          "stable": 8,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 6
+        }
+      }
+    }
+  },
+  "0.12": {
+    "parameters": [
+      -0.3224955070650313,
+      -0.01636385354160444,
+      0.03505441676322254,
+      -0.10262806235507879,
+      0.005804893343218871,
+      -0.014918533118724688,
+      0.11999999994864301
+    ],
+    "ball": {
+      "strict": {
+        "timed": 4,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.544,
+            "speed": 8.343,
+            "timing": 5.071,
+            "drift": 0.081,
+            "speed_range": 0.083,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 1
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 23,
+        "checked": {
+          "n": 11,
+          "medians": {
+            "distance": 1.871,
+            "speed": 2.954,
+            "timing": 10.188,
+            "drift": 0.057,
+            "speed_range": 0.078,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 8,
+          "stable": 10,
+          "reported": 9,
+          "comparable": 8,
+          "agree": 5
+        },
+        "gained": {
+          "n": 10,
+          "medians": {
+            "distance": 1.878,
+            "speed": 2.852,
+            "timing": 11.13,
+            "drift": 0.056,
+            "speed_range": 0.056,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 8,
+          "stable": 9,
+          "reported": 8,
+          "comparable": 7,
+          "agree": 4
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 1.885,
+            "speed": 2.655,
+            "timing": 10.819,
+            "drift": 0.055,
+            "speed_range": 0.056,
+            "gap": 166.666
+          },
+          "within_1m": 0,
+          "within_5kmh": 7,
+          "stable": 8,
+          "reported": 6,
+          "comparable": 6,
+          "agree": 4
+        }
+      },
+      "global": {
+        "timed": 27,
+        "checked": {
+          "n": 13,
+          "medians": {
+            "distance": 1.871,
+            "speed": 2.954,
+            "timing": 9.566,
+            "drift": 0.057,
+            "speed_range": 0.044,
+            "gap": 133.339
+          },
+          "within_1m": 0,
+          "within_5kmh": 9,
+          "stable": 12,
+          "reported": 13,
+          "comparable": 12,
+          "agree": 8
+        },
+        "gained": {
+          "n": 12,
+          "medians": {
+            "distance": 1.878,
+            "speed": 2.852,
+            "timing": 9.877,
+            "drift": 0.056,
+            "speed_range": 0.039,
+            "gap": 141.67
+          },
+          "within_1m": 0,
+          "within_5kmh": 9,
+          "stable": 11,
+          "reported": 12,
+          "comparable": 11,
+          "agree": 7
+        },
+        "long": {
+          "n": 9,
+          "medians": {
+            "distance": 1.906,
+            "speed": 2.751,
+            "timing": 9.566,
+            "drift": 0.053,
+            "speed_range": 0.034,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 7,
+          "stable": 9,
+          "reported": 9,
+          "comparable": 9,
+          "agree": 7
+        }
+      }
+    },
+    "v5b-real": {
+      "strict": {
+        "timed": 3,
+        "checked": {
+          "n": 1,
+          "medians": {
+            "distance": 1.544,
+            "speed": 8.343,
+            "timing": 5.071,
+            "drift": 0.081,
+            "speed_range": 0.083,
+            "gap": 50.003
+          },
+          "within_1m": 0,
+          "within_5kmh": 0,
+          "stable": 1,
+          "reported": 1,
+          "comparable": 1,
+          "agree": 1
+        },
+        "gained": {
+          "n": 0
+        },
+        "long": {
+          "n": 0
+        }
+      },
+      "adaptive": {
+        "timed": 21,
+        "checked": {
+          "n": 10,
+          "medians": {
+            "distance": 1.878,
+            "speed": 2.852,
+            "timing": 11.13,
+            "drift": 0.056,
+            "speed_range": 0.08,
+            "gap": 141.67
+          },
+          "within_1m": 0,
+          "within_5kmh": 8,
+          "stable": 9,
+          "reported": 8,
+          "comparable": 7,
+          "agree": 5
+        },
+        "gained": {
+          "n": 9,
+          "medians": {
+            "distance": 1.885,
+            "speed": 2.751,
+            "timing": 12.072,
+            "drift": 0.055,
+            "speed_range": 0.078,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 8,
+          "stable": 8,
+          "reported": 7,
+          "comparable": 6,
+          "agree": 4
+        },
+        "long": {
+          "n": 7,
+          "medians": {
+            "distance": 1.906,
+            "speed": 2.559,
+            "timing": 12.072,
+            "drift": 0.053,
+            "speed_range": 0.078,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 7,
+          "stable": 7,
+          "reported": 5,
+          "comparable": 5,
+          "agree": 4
+        }
+      },
+      "global": {
+        "timed": 25,
+        "checked": {
+          "n": 12,
+          "medians": {
+            "distance": 1.878,
+            "speed": 2.852,
+            "timing": 9.877,
+            "drift": 0.056,
+            "speed_range": 0.061,
+            "gap": 108.336
+          },
+          "within_1m": 0,
+          "within_5kmh": 9,
+          "stable": 11,
+          "reported": 12,
+          "comparable": 11,
+          "agree": 8
+        },
+        "gained": {
+          "n": 11,
+          "medians": {
+            "distance": 1.885,
+            "speed": 2.751,
+            "timing": 10.188,
+            "drift": 0.055,
+            "speed_range": 0.044,
+            "gap": 133.339
+          },
+          "within_1m": 0,
+          "within_5kmh": 9,
+          "stable": 10,
+          "reported": 11,
+          "comparable": 10,
+          "agree": 7
+        },
+        "long": {
+          "n": 8,
+          "medians": {
+            "distance": 1.944,
+            "speed": 2.655,
+            "timing": 10.819,
+            "drift": 0.052,
+            "speed_range": 0.056,
+            "gap": 150.002
+          },
+          "within_1m": 0,
+          "within_5kmh": 7,
+          "stable": 8,
+          "reported": 8,
+          "comparable": 8,
+          "agree": 7
+        }
+      }
+    }
+  }
+}
