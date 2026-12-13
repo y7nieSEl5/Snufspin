@@ -1,0 +1,28 @@
+{
+  "ball": {
+    "added": 99,
+    "paired": 54,
+    "median_px": [
+      3.09,
+      5.69
+    ],
+    "within_8px": [
+      32,
+      31
+    ],
+    "better": 18
+  },
+  "v5b-real": {
+    "added": 89,
+    "paired": 52,
+    "median_px": [
+      3.09,
+      5.4
+    ],
+    "within_8px": [
+      31,
+      30
+    ],
+    "better": 17
+  }
+}

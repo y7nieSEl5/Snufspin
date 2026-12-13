@@ -73,7 +73,7 @@ def fit(args, name, shots):
     return index(read_rows(dst))
 
 
-def queries(shot, start, times, blobs, stats):
+def queries(shot, start, times, blobs, stats, *, check_single=False):
     data = shot["input"]
     ds = data["detections"]
     local = [d["time_s"] for d in ds]
@@ -89,7 +89,7 @@ def queries(shot, start, times, blobs, stats):
             stats["observations"] += 1
             if not any(math.dist(current, p[:2]) < .01 for p in blobs[f]):
                 raise ValueError(f"Unmatched observation {shot['id']} frame {f}")
-            if not any(math.dist(current, p[:2]) >= 8 for p in candidates):
+            if not check_single and not any(math.dist(current, p[:2]) >= 8 for p in candidates):
                 continue
             t = local[i]
             stats["with_alternative"] += 1

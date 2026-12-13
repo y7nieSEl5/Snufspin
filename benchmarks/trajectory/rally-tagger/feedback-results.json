@@ -1,0 +1,1447 @@
+{
+  "ball": {
+    "A": {
+      "historical": {
+        "truth": 63,
+        "calls": 101,
+        "intervals": 53,
+        "separated": 25,
+        "downtime": 22,
+        "one_bounce": 41,
+        "timed": 13,
+        "50": {
+          "matches": 35,
+          "precision": 0.3465346534653465,
+          "recall": 0.5555555555555556
+        },
+        "100": {
+          "matches": 44,
+          "precision": 0.43564356435643564,
+          "recall": 0.6984126984126984
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 68,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 4,
+        "one_bounce": 58,
+        "timed": 21,
+        "50": {
+          "matches": 53,
+          "precision": 0.7794117647058824,
+          "recall": 0.828125
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8235294117647058,
+          "recall": 0.875
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 169,
+        "intervals": 113,
+        "separated": 72,
+        "downtime": 26,
+        "one_bounce": 99,
+        "timed": 34,
+        "50": {
+          "matches": 88,
+          "precision": 0.5207100591715976,
+          "recall": 0.6929133858267716
+        },
+        "100": {
+          "matches": 100,
+          "precision": 0.591715976331361,
+          "recall": 0.7874015748031497
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 31,
+        "intervals": 8,
+        "separated": 5,
+        "downtime": 16,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 6,
+          "precision": 0.1935483870967742,
+          "recall": 0.6
+        },
+        "100": {
+          "matches": 7,
+          "precision": 0.22580645161290322,
+          "recall": 0.7
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 35,
+        "intervals": 23,
+        "separated": 13,
+        "downtime": 1,
+        "one_bounce": 15,
+        "timed": 7,
+        "50": {
+          "matches": 19,
+          "precision": 0.5428571428571428,
+          "recall": 0.7037037037037037
+        },
+        "100": {
+          "matches": 22,
+          "precision": 0.6285714285714286,
+          "recall": 0.8148148148148148
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 35,
+        "intervals": 22,
+        "separated": 7,
+        "downtime": 5,
+        "one_bounce": 19,
+        "timed": 3,
+        "50": {
+          "matches": 10,
+          "precision": 0.2857142857142857,
+          "recall": 0.38461538461538464
+        },
+        "100": {
+          "matches": 15,
+          "precision": 0.42857142857142855,
+          "recall": 0.5769230769230769
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 68,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 4,
+        "one_bounce": 58,
+        "timed": 21,
+        "50": {
+          "matches": 53,
+          "precision": 0.7794117647058824,
+          "recall": 0.828125
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8235294117647058,
+          "recall": 0.875
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        }
+      }
+    },
+    "B": {
+      "historical": {
+        "truth": 63,
+        "calls": 87,
+        "intervals": 53,
+        "separated": 28,
+        "downtime": 16,
+        "one_bounce": 41,
+        "timed": 14,
+        "50": {
+          "matches": 37,
+          "precision": 0.42528735632183906,
+          "recall": 0.5873015873015873
+        },
+        "100": {
+          "matches": 45,
+          "precision": 0.5172413793103449,
+          "recall": 0.7142857142857143
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 70,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 6,
+        "one_bounce": 58,
+        "timed": 23,
+        "50": {
+          "matches": 53,
+          "precision": 0.7571428571428571,
+          "recall": 0.828125
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8,
+          "recall": 0.875
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 157,
+        "intervals": 113,
+        "separated": 75,
+        "downtime": 22,
+        "one_bounce": 99,
+        "timed": 37,
+        "50": {
+          "matches": 90,
+          "precision": 0.5732484076433121,
+          "recall": 0.7086614173228346
+        },
+        "100": {
+          "matches": 101,
+          "precision": 0.643312101910828,
+          "recall": 0.7952755905511811
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 23,
+        "intervals": 8,
+        "separated": 5,
+        "downtime": 11,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 6,
+          "precision": 0.2608695652173913,
+          "recall": 0.6
+        },
+        "100": {
+          "matches": 7,
+          "precision": 0.30434782608695654,
+          "recall": 0.7
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 35,
+        "intervals": 23,
+        "separated": 14,
+        "downtime": 1,
+        "one_bounce": 15,
+        "timed": 6,
+        "50": {
+          "matches": 20,
+          "precision": 0.5714285714285714,
+          "recall": 0.7407407407407407
+        },
+        "100": {
+          "matches": 22,
+          "precision": 0.6285714285714286,
+          "recall": 0.8148148148148148
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 29,
+        "intervals": 22,
+        "separated": 9,
+        "downtime": 4,
+        "one_bounce": 19,
+        "timed": 5,
+        "50": {
+          "matches": 11,
+          "precision": 0.3793103448275862,
+          "recall": 0.4230769230769231
+        },
+        "100": {
+          "matches": 16,
+          "precision": 0.5517241379310345,
+          "recall": 0.6153846153846154
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 70,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 6,
+        "one_bounce": 58,
+        "timed": 23,
+        "50": {
+          "matches": 53,
+          "precision": 0.7571428571428571,
+          "recall": 0.828125
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8,
+          "recall": 0.875
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        }
+      }
+    },
+    "C": {
+      "historical": {
+        "truth": 63,
+        "calls": 86,
+        "intervals": 53,
+        "separated": 28,
+        "downtime": 15,
+        "one_bounce": 41,
+        "timed": 14,
+        "50": {
+          "matches": 35,
+          "precision": 0.4069767441860465,
+          "recall": 0.5555555555555556,
+          "lost": 2,
+          "gained": 0
+        },
+        "100": {
+          "matches": 45,
+          "precision": 0.5232558139534884,
+          "recall": 0.7142857142857143,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 70,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 6,
+        "one_bounce": 58,
+        "timed": 23,
+        "50": {
+          "matches": 53,
+          "precision": 0.7571428571428571,
+          "recall": 0.828125,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8,
+          "recall": 0.875,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 156,
+        "intervals": 113,
+        "separated": 75,
+        "downtime": 21,
+        "one_bounce": 99,
+        "timed": 37,
+        "50": {
+          "matches": 88,
+          "precision": 0.5641025641025641,
+          "recall": 0.6929133858267716,
+          "lost": 2,
+          "gained": 0
+        },
+        "100": {
+          "matches": 101,
+          "precision": 0.6474358974358975,
+          "recall": 0.7952755905511811,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 22,
+        "intervals": 8,
+        "separated": 5,
+        "downtime": 10,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 6,
+          "precision": 0.2727272727272727,
+          "recall": 0.6,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 7,
+          "precision": 0.3181818181818182,
+          "recall": 0.7,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 35,
+        "intervals": 23,
+        "separated": 14,
+        "downtime": 1,
+        "one_bounce": 15,
+        "timed": 6,
+        "50": {
+          "matches": 19,
+          "precision": 0.5428571428571428,
+          "recall": 0.7037037037037037,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 22,
+          "precision": 0.6285714285714286,
+          "recall": 0.8148148148148148,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 29,
+        "intervals": 22,
+        "separated": 9,
+        "downtime": 4,
+        "one_bounce": 19,
+        "timed": 5,
+        "50": {
+          "matches": 10,
+          "precision": 0.3448275862068966,
+          "recall": 0.38461538461538464,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 16,
+          "precision": 0.5517241379310345,
+          "recall": 0.6153846153846154,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 70,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 6,
+        "one_bounce": 58,
+        "timed": 23,
+        "50": {
+          "matches": 53,
+          "precision": 0.7571428571428571,
+          "recall": 0.828125,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8,
+          "recall": 0.875,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "edits": {
+        "mar4": {
+          "queries": 24,
+          "strong_add": 1,
+          "weak_add": 3,
+          "weak_swap": 1,
+          "strong_swap": 1
+        },
+        "oct2": {
+          "queries": 76,
+          "weak_add": 45,
+          "weak_swap": 1
+        },
+        "mar9": {
+          "queries": 99,
+          "weak_add": 22
+        },
+        "test1": {
+          "queries": 148,
+          "weak_add": 99
+        },
+        "test2": {}
+      }
+    },
+    "D": {
+      "historical": {
+        "truth": 63,
+        "calls": 86,
+        "intervals": 53,
+        "separated": 28,
+        "downtime": 15,
+        "one_bounce": 41,
+        "timed": 14,
+        "50": {
+          "matches": 35,
+          "precision": 0.4069767441860465,
+          "recall": 0.5555555555555556,
+          "lost": 2,
+          "gained": 0
+        },
+        "100": {
+          "matches": 45,
+          "precision": 0.5232558139534884,
+          "recall": 0.7142857142857143,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 70,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 6,
+        "one_bounce": 58,
+        "timed": 23,
+        "50": {
+          "matches": 53,
+          "precision": 0.7571428571428571,
+          "recall": 0.828125,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8,
+          "recall": 0.875,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 156,
+        "intervals": 113,
+        "separated": 75,
+        "downtime": 21,
+        "one_bounce": 99,
+        "timed": 37,
+        "50": {
+          "matches": 88,
+          "precision": 0.5641025641025641,
+          "recall": 0.6929133858267716,
+          "lost": 2,
+          "gained": 0
+        },
+        "100": {
+          "matches": 101,
+          "precision": 0.6474358974358975,
+          "recall": 0.7952755905511811,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 22,
+        "intervals": 8,
+        "separated": 5,
+        "downtime": 10,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 6,
+          "precision": 0.2727272727272727,
+          "recall": 0.6,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 7,
+          "precision": 0.3181818181818182,
+          "recall": 0.7,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 35,
+        "intervals": 23,
+        "separated": 14,
+        "downtime": 1,
+        "one_bounce": 15,
+        "timed": 6,
+        "50": {
+          "matches": 19,
+          "precision": 0.5428571428571428,
+          "recall": 0.7037037037037037,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 22,
+          "precision": 0.6285714285714286,
+          "recall": 0.8148148148148148,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 29,
+        "intervals": 22,
+        "separated": 9,
+        "downtime": 4,
+        "one_bounce": 19,
+        "timed": 5,
+        "50": {
+          "matches": 10,
+          "precision": 0.3448275862068966,
+          "recall": 0.38461538461538464,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 16,
+          "precision": 0.5517241379310345,
+          "recall": 0.6153846153846154,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 70,
+        "intervals": 60,
+        "separated": 47,
+        "downtime": 6,
+        "one_bounce": 58,
+        "timed": 23,
+        "50": {
+          "matches": 53,
+          "precision": 0.7571428571428571,
+          "recall": 0.828125,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 56,
+          "precision": 0.8,
+          "recall": 0.875,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "edits": {
+        "mar4": {
+          "queries": 17
+        },
+        "oct2": {
+          "queries": 38,
+          "weak_swap": 1,
+          "weak_add": 5
+        },
+        "mar9": {
+          "queries": 79
+        },
+        "test1": {
+          "queries": 50,
+          "weak_add": 7
+        },
+        "test2": {}
+      }
+    }
+  },
+  "v5b-real": {
+    "A": {
+      "historical": {
+        "truth": 63,
+        "calls": 69,
+        "intervals": 53,
+        "separated": 15,
+        "downtime": 6,
+        "one_bounce": 41,
+        "timed": 6,
+        "50": {
+          "matches": 27,
+          "precision": 0.391304347826087,
+          "recall": 0.42857142857142855
+        },
+        "100": {
+          "matches": 37,
+          "precision": 0.5362318840579711,
+          "recall": 0.5873015873015873
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 65,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 2,
+        "one_bounce": 58,
+        "timed": 18,
+        "50": {
+          "matches": 54,
+          "precision": 0.8307692307692308,
+          "recall": 0.84375
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.8923076923076924,
+          "recall": 0.90625
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 134,
+        "intervals": 113,
+        "separated": 63,
+        "downtime": 8,
+        "one_bounce": 99,
+        "timed": 24,
+        "50": {
+          "matches": 81,
+          "precision": 0.6044776119402985,
+          "recall": 0.6377952755905512
+        },
+        "100": {
+          "matches": 95,
+          "precision": 0.7089552238805971,
+          "recall": 0.7480314960629921
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 15,
+        "intervals": 8,
+        "separated": 4,
+        "downtime": 5,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 4,
+          "precision": 0.26666666666666666,
+          "recall": 0.4
+        },
+        "100": {
+          "matches": 6,
+          "precision": 0.4,
+          "recall": 0.6
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 24,
+        "intervals": 23,
+        "separated": 9,
+        "downtime": 0,
+        "one_bounce": 15,
+        "timed": 3,
+        "50": {
+          "matches": 17,
+          "precision": 0.7083333333333334,
+          "recall": 0.6296296296296297
+        },
+        "100": {
+          "matches": 20,
+          "precision": 0.8333333333333334,
+          "recall": 0.7407407407407407
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 30,
+        "intervals": 22,
+        "separated": 2,
+        "downtime": 1,
+        "one_bounce": 19,
+        "timed": 0,
+        "50": {
+          "matches": 6,
+          "precision": 0.2,
+          "recall": 0.23076923076923078
+        },
+        "100": {
+          "matches": 11,
+          "precision": 0.36666666666666664,
+          "recall": 0.4230769230769231
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 65,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 2,
+        "one_bounce": 58,
+        "timed": 18,
+        "50": {
+          "matches": 54,
+          "precision": 0.8307692307692308,
+          "recall": 0.84375
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.8923076923076924,
+          "recall": 0.90625
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        }
+      }
+    },
+    "B": {
+      "historical": {
+        "truth": 63,
+        "calls": 55,
+        "intervals": 53,
+        "separated": 17,
+        "downtime": 1,
+        "one_bounce": 41,
+        "timed": 9,
+        "50": {
+          "matches": 30,
+          "precision": 0.5454545454545454,
+          "recall": 0.47619047619047616
+        },
+        "100": {
+          "matches": 37,
+          "precision": 0.6727272727272727,
+          "recall": 0.5873015873015873
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 64,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 1,
+        "one_bounce": 58,
+        "timed": 21,
+        "50": {
+          "matches": 54,
+          "precision": 0.84375,
+          "recall": 0.84375
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.90625,
+          "recall": 0.90625
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 119,
+        "intervals": 113,
+        "separated": 65,
+        "downtime": 2,
+        "one_bounce": 99,
+        "timed": 30,
+        "50": {
+          "matches": 84,
+          "precision": 0.7058823529411765,
+          "recall": 0.6614173228346457
+        },
+        "100": {
+          "matches": 95,
+          "precision": 0.7983193277310925,
+          "recall": 0.7480314960629921
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 8,
+        "intervals": 8,
+        "separated": 4,
+        "downtime": 1,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 6,
+          "precision": 0.75,
+          "recall": 0.6
+        },
+        "100": {
+          "matches": 6,
+          "precision": 0.75,
+          "recall": 0.6
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 26,
+        "intervals": 23,
+        "separated": 9,
+        "downtime": 0,
+        "one_bounce": 15,
+        "timed": 4,
+        "50": {
+          "matches": 17,
+          "precision": 0.6538461538461539,
+          "recall": 0.6296296296296297
+        },
+        "100": {
+          "matches": 20,
+          "precision": 0.7692307692307693,
+          "recall": 0.7407407407407407
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 21,
+        "intervals": 22,
+        "separated": 4,
+        "downtime": 0,
+        "one_bounce": 19,
+        "timed": 2,
+        "50": {
+          "matches": 7,
+          "precision": 0.3333333333333333,
+          "recall": 0.2692307692307692
+        },
+        "100": {
+          "matches": 11,
+          "precision": 0.5238095238095238,
+          "recall": 0.4230769230769231
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 64,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 1,
+        "one_bounce": 58,
+        "timed": 21,
+        "50": {
+          "matches": 54,
+          "precision": 0.84375,
+          "recall": 0.84375
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.90625,
+          "recall": 0.90625
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null
+        }
+      }
+    },
+    "C": {
+      "historical": {
+        "truth": 63,
+        "calls": 54,
+        "intervals": 53,
+        "separated": 17,
+        "downtime": 1,
+        "one_bounce": 41,
+        "timed": 9,
+        "50": {
+          "matches": 29,
+          "precision": 0.5370370370370371,
+          "recall": 0.4603174603174603,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 37,
+          "precision": 0.6851851851851852,
+          "recall": 0.5873015873015873,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 64,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 1,
+        "one_bounce": 58,
+        "timed": 20,
+        "50": {
+          "matches": 53,
+          "precision": 0.828125,
+          "recall": 0.828125,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.90625,
+          "recall": 0.90625,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 118,
+        "intervals": 113,
+        "separated": 65,
+        "downtime": 2,
+        "one_bounce": 99,
+        "timed": 29,
+        "50": {
+          "matches": 82,
+          "precision": 0.6949152542372882,
+          "recall": 0.6456692913385826,
+          "lost": 2,
+          "gained": 0
+        },
+        "100": {
+          "matches": 95,
+          "precision": 0.8050847457627118,
+          "recall": 0.7480314960629921,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 8,
+        "intervals": 8,
+        "separated": 4,
+        "downtime": 1,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 5,
+          "precision": 0.625,
+          "recall": 0.5,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 6,
+          "precision": 0.75,
+          "recall": 0.6,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 26,
+        "intervals": 23,
+        "separated": 9,
+        "downtime": 0,
+        "one_bounce": 15,
+        "timed": 4,
+        "50": {
+          "matches": 17,
+          "precision": 0.6538461538461539,
+          "recall": 0.6296296296296297,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 20,
+          "precision": 0.7692307692307693,
+          "recall": 0.7407407407407407,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 20,
+        "intervals": 22,
+        "separated": 4,
+        "downtime": 0,
+        "one_bounce": 19,
+        "timed": 2,
+        "50": {
+          "matches": 7,
+          "precision": 0.35,
+          "recall": 0.2692307692307692,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 11,
+          "precision": 0.55,
+          "recall": 0.4230769230769231,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 64,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 1,
+        "one_bounce": 58,
+        "timed": 20,
+        "50": {
+          "matches": 53,
+          "precision": 0.828125,
+          "recall": 0.828125,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.90625,
+          "recall": 0.90625,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "edits": {
+        "mar4": {
+          "queries": 14,
+          "weak_add": 5,
+          "strong_add": 1
+        },
+        "oct2": {
+          "queries": 64,
+          "weak_add": 31,
+          "weak_swap": 1
+        },
+        "mar9": {
+          "queries": 79,
+          "weak_add": 23
+        },
+        "test1": {
+          "queries": 138,
+          "weak_add": 89
+        },
+        "test2": {}
+      }
+    },
+    "D": {
+      "historical": {
+        "truth": 63,
+        "calls": 54,
+        "intervals": 53,
+        "separated": 17,
+        "downtime": 1,
+        "one_bounce": 41,
+        "timed": 9,
+        "50": {
+          "matches": 29,
+          "precision": 0.5370370370370371,
+          "recall": 0.4603174603174603,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 37,
+          "precision": 0.6851851851851852,
+          "recall": 0.5873015873015873,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test": {
+        "truth": 64,
+        "calls": 64,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 1,
+        "one_bounce": 58,
+        "timed": 20,
+        "50": {
+          "matches": 53,
+          "precision": 0.828125,
+          "recall": 0.828125,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.90625,
+          "recall": 0.90625,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "all": {
+        "truth": 127,
+        "calls": 118,
+        "intervals": 113,
+        "separated": 65,
+        "downtime": 2,
+        "one_bounce": 99,
+        "timed": 29,
+        "50": {
+          "matches": 82,
+          "precision": 0.6949152542372882,
+          "recall": 0.6456692913385826,
+          "lost": 2,
+          "gained": 0
+        },
+        "100": {
+          "matches": 95,
+          "precision": 0.8050847457627118,
+          "recall": 0.7480314960629921,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar4": {
+        "truth": 10,
+        "calls": 8,
+        "intervals": 8,
+        "separated": 4,
+        "downtime": 1,
+        "one_bounce": 7,
+        "timed": 3,
+        "50": {
+          "matches": 5,
+          "precision": 0.625,
+          "recall": 0.5,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 6,
+          "precision": 0.75,
+          "recall": 0.6,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "oct2": {
+        "truth": 27,
+        "calls": 26,
+        "intervals": 23,
+        "separated": 9,
+        "downtime": 0,
+        "one_bounce": 15,
+        "timed": 4,
+        "50": {
+          "matches": 17,
+          "precision": 0.6538461538461539,
+          "recall": 0.6296296296296297,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 20,
+          "precision": 0.7692307692307693,
+          "recall": 0.7407407407407407,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "mar9": {
+        "truth": 26,
+        "calls": 20,
+        "intervals": 22,
+        "separated": 4,
+        "downtime": 0,
+        "one_bounce": 19,
+        "timed": 2,
+        "50": {
+          "matches": 7,
+          "precision": 0.35,
+          "recall": 0.2692307692307692,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 11,
+          "precision": 0.55,
+          "recall": 0.4230769230769231,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test1": {
+        "truth": 64,
+        "calls": 64,
+        "intervals": 60,
+        "separated": 48,
+        "downtime": 1,
+        "one_bounce": 58,
+        "timed": 20,
+        "50": {
+          "matches": 53,
+          "precision": 0.828125,
+          "recall": 0.828125,
+          "lost": 1,
+          "gained": 0
+        },
+        "100": {
+          "matches": 58,
+          "precision": 0.90625,
+          "recall": 0.90625,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "test2": {
+        "truth": 0,
+        "calls": 0,
+        "intervals": 0,
+        "separated": 0,
+        "downtime": 0,
+        "one_bounce": 0,
+        "timed": 0,
+        "50": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        },
+        "100": {
+          "matches": 0,
+          "precision": null,
+          "recall": null,
+          "lost": 0,
+          "gained": 0
+        }
+      },
+      "edits": {
+        "mar4": {
+          "queries": 8
+        },
+        "oct2": {
+          "queries": 34,
+          "weak_swap": 1,
+          "weak_add": 1
+        },
+        "mar9": {
+          "queries": 56,
+          "weak_add": 1
+        },
+        "test1": {
+          "queries": 51,
+          "weak_add": 8
+        },
+        "test2": {}
+      }
+    }
+  }
+}
