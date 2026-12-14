@@ -24,6 +24,9 @@ pub struct Args {
     /// Additional measured miss and wrong-track runs from training recordings.
     #[arg(long)]
     wasb_noise: Option<PathBuf>,
+    /// Save pre-corruption in-play states on the nominal frame grid for training.
+    #[arg(long)]
+    flight_targets: bool,
 }
 
 #[derive(Serialize)]
@@ -113,6 +116,38 @@ fn assign_onsets(events: &[Event], samples: &mut [Sample]) {
     }
 }
 
+// Each segment stops before the next impulse. Never interpolate velocities
+// across a racket, net or ground contact. Shifts account for cropping and
+// concatenating rallies before assigning labels to nominal video frames.
+struct Segment {
+    aero: AeroParams,
+    points: Vec<Point>,
+    start: f64,
+    stop: f64,
+    shift: f64,
+}
+
+impl Segment {
+    fn states(&self, fps: u32) -> impl Iterator<Item = (usize, [f32; 6])> + '_ {
+        let rate = f64::from(fps);
+        let index = |t: f64| ((t + self.shift) * rate).ceil().max(0.) as usize;
+        let start = index(self.start);
+        let end = index(self.stop);
+        (start..end).map(move |frame| {
+            let t = frame as f64 / rate - self.shift;
+            let j = self
+                .points
+                .partition_point(|p| p.time_s <= t)
+                .saturating_sub(1);
+            let p = self.points[j];
+            let state = self.aero.integrate(p.state, (t - p.time_s).max(0.));
+            let [x, y, z] = state.position_m;
+            let [vx, vy, vz] = state.velocity_m_s;
+            (frame, [x, y, z, vx, vy, vz].map(|v| v as f32))
+        })
+    }
+}
+
 fn rally(
     hits: usize,
     camera: &Camera,
@@ -120,7 +155,7 @@ fn rally(
     background: Option<&timeline::Background>,
     noise: &Noise,
     rng: &mut impl Rng,
-) -> Option<(Vec<Event>, Vec<Sample>)> {
+) -> Option<(Vec<Event>, Vec<Sample>, Vec<Segment>)> {
     let fps = clock.fps;
     let params = Parameters::sample(rng);
     let aero = AeroParams {
@@ -151,6 +186,7 @@ fn rally(
     let opening_time = toss_duration + dribble.map_or(0., |d| d.duration_s);
     let mut events = Vec::new();
     let mut samples = Vec::new();
+    let mut segments = Vec::new();
     let mut racket: Option<Point> = None;
     for shot in 0..hits {
         let volley = shot + 1 < hits && !(shot == 0 && opener.is_serve()) && rng.random_bool(0.16);
@@ -318,6 +354,16 @@ fn rally(
                 },
             ),
         ] {
+            // Capture before missing runs, shot-wide dropout and false detections.
+            if phase != "dead" && arc.points[0].time_s < end {
+                segments.push(Segment {
+                    aero,
+                    points: arc.points.clone(),
+                    start: arc.points[0].time_s,
+                    stop: end.min(arc.end().time_s),
+                    shift: 0.,
+                });
+            }
             let points = arc.exposures();
             let count = points.partition_point(|p| p.time_s < end);
             if phase.starts_with("rebound") && intercept.is_some() && rng.random_bool(0.12) {
@@ -385,6 +431,10 @@ fn rally(
     // Crop after labeling so a flight already in progress cannot acquire a new onset.
     if hits > 1 && rng.random_bool(0.25) {
         let start = rng.random_range(0.0..contacts.last()?.time_s);
+        for seg in &mut segments {
+            seg.start = seg.start.max(start);
+            seg.shift -= start;
+        }
         samples.retain(|s| f64::from(s.time_s) >= start);
         events.retain(|e| e.time_s >= start);
         for s in &mut samples {
@@ -399,7 +449,7 @@ fn rally(
             e.time_s -= start;
         }
     }
-    Some((events, samples))
+    Some((events, samples, segments))
 }
 
 pub fn generate(args: Args) -> Result<()> {
@@ -413,16 +463,23 @@ pub fn generate(args: Args) -> Result<()> {
     // Keep the seeded ball tracks byte-for-byte independent of this augmentation.
     let mut pose_rng = ChaCha8Rng::seed_from_u64(args.seed ^ 0x927b_043c_137e_7921);
     for id in 0..args.rallies {
-        let (camera, fps, events, mut samples) =
+        let (camera, fps, events, mut samples, segments) =
             timeline::generate(args.timelines, &noise, &mut rng)
                 .with_context(|| format!("could not generate timeline {id}"))?;
         if args.player_context {
             players::attach(&camera, fps, &events, &mut samples, &mut pose_rng);
         }
-        write_line(
-            &mut writer,
-            &json!({"rally_id":id,"camera":camera,"fps":fps,"events":events,"samples":samples}),
-        )?;
+        let mut row =
+            json!({"rally_id":id,"camera":camera,"fps":fps,"events":events,"samples":samples});
+        if args.flight_targets {
+            let states: Vec<_> = segments.iter().flat_map(|s| s.states(fps)).collect();
+            ensure!(
+                states.windows(2).all(|w| w[0].0 < w[1].0),
+                "overlapping flights"
+            );
+            row["flight_states"] = json!(states);
+        }
+        write_line(&mut writer, &row)?;
     }
     Ok(writer.flush()?)
 }

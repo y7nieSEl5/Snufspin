@@ -288,7 +288,7 @@ pub(super) fn generate(
     extended: bool,
     noise: &Noise,
     rng: &mut impl Rng,
-) -> Option<(Camera, u32, Vec<Event>, Vec<Sample>)> {
+) -> Option<(Camera, u32, Vec<Event>, Vec<Sample>, Vec<Segment>)> {
     fn sample_clock(rng: &mut impl Rng) -> CaptureClock {
         let fps = if Rng::random_bool(rng, 0.5) { 30 } else { 60 };
         CaptureClock {
@@ -302,8 +302,8 @@ pub(super) fn generate(
         return (0..100).find_map(|_| {
             let clock = sample_clock(rng);
             let camera = sample_camera(rng.random_bool(0.35), DEFAULT_FOCAL_PX, rng);
-            let (events, samples) = rally(hits, &camera, clock, None, noise, rng)?;
-            Some((camera, clock.fps, events, samples))
+            let (events, samples, segments) = rally(hits, &camera, clock, None, noise, rng)?;
+            Some((camera, clock.fps, events, samples, segments))
         });
     }
     let clock = sample_clock(rng);
@@ -315,6 +315,7 @@ pub(super) fn generate(
         1..=3 => 2,
         _ => 1,
     };
+    let mut segments = Vec::new();
     let mut events = Vec::new();
     let mut samples = Vec::new();
     let mut start = 0.;
@@ -323,7 +324,7 @@ pub(super) fn generate(
     }
     for i in 0..points {
         let hits = rng.random_range(1..=10);
-        let (mut marks, mut observations) =
+        let (mut marks, mut observations, mut flights) =
             (0..200).find_map(|_| rally(hits, &camera, clock, Some(&bg), noise, rng))?;
         for event in &mut marks {
             event.time_s += f64::from(start);
@@ -331,6 +332,10 @@ pub(super) fn generate(
         for s in &mut observations {
             s.time_s += start;
         }
+        for seg in &mut flights {
+            seg.shift += f64::from(start);
+        }
+        segments.extend(flights);
         events.extend(marks);
         samples.extend(observations);
         if i + 1 < points || rng.random_bool(0.25) {
@@ -348,7 +353,7 @@ pub(super) fn generate(
             );
         }
     }
-    Some((camera, fps, events, samples))
+    Some((camera, fps, events, samples, segments))
 }
 
 #[cfg(test)]
@@ -447,7 +452,7 @@ mod tests {
         let (mut quiet, mut net, mut multiple) = (false, false, false);
         let (mut wide, mut zoomed, mut routine) = (false, false, false);
         for _ in 0..64 {
-            let (camera, _, events, samples) = generate(true, &noise, &mut rng).unwrap();
+            let (camera, _, events, samples, _) = generate(true, &noise, &mut rng).unwrap();
             let [fx, fy] = camera.focal_px;
             assert_eq!(fx, fy);
             assert!((850.0..=1850.0).contains(&fx));
