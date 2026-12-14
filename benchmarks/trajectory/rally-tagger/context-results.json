@@ -1,0 +1,370 @@
+{
+  "development": {
+    "pooled": {
+      "raw": {
+        "matched": 240,
+        "calls": 284,
+        "labels": 338,
+        "f1": 0.7717041800643086,
+        "bounce_overlaps": 3
+      },
+      "wide": {
+        "matched": 239,
+        "calls": 273,
+        "labels": 338,
+        "f1": 0.7823240589198036,
+        "bounce_overlaps": 3
+      },
+      "context": {
+        "matched": 242,
+        "calls": 270,
+        "labels": 338,
+        "f1": 0.7960526315789473,
+        "bounce_overlaps": 4
+      },
+      "context_wide": {
+        "matched": 242,
+        "calls": 268,
+        "labels": 338,
+        "f1": 0.7986798679867987,
+        "bounce_overlaps": 4
+      },
+      "pose": {
+        "matched": 243,
+        "calls": 271,
+        "labels": 338,
+        "f1": 0.7980295566502463,
+        "bounce_overlaps": 4
+      }
+    },
+    "tripod": {
+      "raw": {
+        "matched": 96,
+        "calls": 102,
+        "labels": 105,
+        "f1": 0.927536231884058,
+        "bounce_overlaps": 1
+      },
+      "wide": {
+        "matched": 96,
+        "calls": 101,
+        "labels": 105,
+        "f1": 0.9320388349514563,
+        "bounce_overlaps": 1
+      },
+      "context": {
+        "matched": 98,
+        "calls": 101,
+        "labels": 105,
+        "f1": 0.9514563106796117,
+        "bounce_overlaps": 1
+      },
+      "context_wide": {
+        "matched": 98,
+        "calls": 101,
+        "labels": 105,
+        "f1": 0.9514563106796117,
+        "bounce_overlaps": 1
+      },
+      "pose": {
+        "matched": 98,
+        "calls": 101,
+        "labels": 105,
+        "f1": 0.9514563106796117,
+        "bounce_overlaps": 1
+      }
+    },
+    "validation": {
+      "raw": {
+        "matched": 46,
+        "calls": 54,
+        "labels": 106,
+        "f1": 0.575,
+        "bounce_overlaps": 2
+      },
+      "wide": {
+        "matched": 45,
+        "calls": 51,
+        "labels": 106,
+        "f1": 0.5732484076433121,
+        "bounce_overlaps": 2
+      },
+      "context": {
+        "matched": 47,
+        "calls": 53,
+        "labels": 106,
+        "f1": 0.5911949685534591,
+        "bounce_overlaps": 3
+      },
+      "context_wide": {
+        "matched": 47,
+        "calls": 53,
+        "labels": 106,
+        "f1": 0.5911949685534591,
+        "bounce_overlaps": 3
+      },
+      "pose": {
+        "matched": 48,
+        "calls": 54,
+        "labels": 106,
+        "f1": 0.6,
+        "bounce_overlaps": 3
+      }
+    },
+    "historical": {
+      "raw": {
+        "matched": 98,
+        "calls": 128,
+        "labels": 127,
+        "f1": 0.7686274509803922,
+        "bounce_overlaps": null
+      },
+      "wide": {
+        "matched": 98,
+        "calls": 121,
+        "labels": 127,
+        "f1": 0.7903225806451613,
+        "bounce_overlaps": null
+      },
+      "context": {
+        "matched": 97,
+        "calls": 116,
+        "labels": 127,
+        "f1": 0.7983539094650206,
+        "bounce_overlaps": null
+      },
+      "context_wide": {
+        "matched": 97,
+        "calls": 114,
+        "labels": 127,
+        "f1": 0.8049792531120332,
+        "bounce_overlaps": null
+      },
+      "pose": {
+        "matched": 97,
+        "calls": 116,
+        "labels": 127,
+        "f1": 0.7983539094650206,
+        "bounce_overlaps": null
+      }
+    }
+  },
+  "assisted": {
+    "pooled": {
+      "raw": {
+        "matched": 223,
+        "calls": 254,
+        "labels": 304,
+        "f1": 0.7992831541218638,
+        "bounce_overlaps": null
+      },
+      "wide": {
+        "matched": 213,
+        "calls": 237,
+        "labels": 304,
+        "f1": 0.7874306839186691,
+        "bounce_overlaps": null
+      },
+      "context": {
+        "matched": 229,
+        "calls": 250,
+        "labels": 304,
+        "f1": 0.8267148014440433,
+        "bounce_overlaps": null
+      },
+      "context_wide": {
+        "matched": 226,
+        "calls": 244,
+        "labels": 304,
+        "f1": 0.8248175182481752,
+        "bounce_overlaps": null
+      },
+      "pose": {
+        "matched": 237,
+        "calls": 266,
+        "labels": 304,
+        "f1": 0.8315789473684211,
+        "bounce_overlaps": null
+      }
+    },
+    "t1": {
+      "raw": {
+        "matched": 34,
+        "calls": 34,
+        "labels": 52,
+        "f1": 0.7906976744186046,
+        "bounce_overlaps": null
+      },
+      "wide": {
+        "matched": 32,
+        "calls": 32,
+        "labels": 52,
+        "f1": 0.7619047619047619,
+        "bounce_overlaps": null
+      },
+      "context": {
+        "matched": 35,
+        "calls": 39,
+        "labels": 52,
+        "f1": 0.7692307692307693,
+        "bounce_overlaps": null
+      },
+      "context_wide": {
+        "matched": 35,
+        "calls": 38,
+        "labels": 52,
+        "f1": 0.7777777777777778,
+        "bounce_overlaps": null
+      },
+      "pose": {
+        "matched": 36,
+        "calls": 41,
+        "labels": 52,
+        "f1": 0.7741935483870968,
+        "bounce_overlaps": null
+      }
+    },
+    "t2": {
+      "raw": {
+        "matched": 97,
+        "calls": 103,
+        "labels": 141,
+        "f1": 0.7950819672131147,
+        "bounce_overlaps": null
+      },
+      "wide": {
+        "matched": 94,
+        "calls": 99,
+        "labels": 141,
+        "f1": 0.7833333333333333,
+        "bounce_overlaps": null
+      },
+      "context": {
+        "matched": 104,
+        "calls": 111,
+        "labels": 141,
+        "f1": 0.8253968253968254,
+        "bounce_overlaps": null
+      },
+      "context_wide": {
+        "matched": 102,
+        "calls": 108,
+        "labels": 141,
+        "f1": 0.8192771084337349,
+        "bounce_overlaps": null
+      },
+      "pose": {
+        "matched": 108,
+        "calls": 116,
+        "labels": 141,
+        "f1": 0.8404669260700389,
+        "bounce_overlaps": null
+      }
+    },
+    "t3": {
+      "raw": {
+        "matched": 92,
+        "calls": 117,
+        "labels": 111,
+        "f1": 0.8070175438596491,
+        "bounce_overlaps": null
+      },
+      "wide": {
+        "matched": 87,
+        "calls": 106,
+        "labels": 111,
+        "f1": 0.8018433179723502,
+        "bounce_overlaps": null
+      },
+      "context": {
+        "matched": 90,
+        "calls": 100,
+        "labels": 111,
+        "f1": 0.8530805687203792,
+        "bounce_overlaps": null
+      },
+      "context_wide": {
+        "matched": 89,
+        "calls": 98,
+        "labels": 111,
+        "f1": 0.8516746411483254,
+        "bounce_overlaps": null
+      },
+      "pose": {
+        "matched": 93,
+        "calls": 109,
+        "labels": 111,
+        "f1": 0.8454545454545455,
+        "bounce_overlaps": null
+      }
+    }
+  },
+  "audit": {
+    "t1": {
+      "unchanged": 34,
+      "labels_within_100ms": 2,
+      "two_unmatched_calls_within_1s": 0,
+      "double_recovered": 0,
+      "gained": 3,
+      "lost": 2,
+      "swing_proxy": {
+        "near": [
+          8,
+          14
+        ],
+        "far": [
+          13,
+          17
+        ],
+        "unknown": [
+          13,
+          21
+        ]
+      }
+    },
+    "t2": {
+      "unchanged": 96,
+      "labels_within_100ms": 3,
+      "two_unmatched_calls_within_1s": 0,
+      "double_recovered": 0,
+      "gained": 18,
+      "lost": 11,
+      "swing_proxy": {
+        "near": [
+          17,
+          33
+        ],
+        "far": [
+          54,
+          64
+        ],
+        "unknown": [
+          26,
+          44
+        ]
+      }
+    },
+    "t3": {
+      "unchanged": 92,
+      "labels_within_100ms": 0,
+      "two_unmatched_calls_within_1s": 4,
+      "double_recovered": 0,
+      "gained": 6,
+      "lost": 8,
+      "swing_proxy": {
+        "near": [
+          24,
+          25
+        ],
+        "far": [
+          19,
+          21
+        ],
+        "unknown": [
+          49,
+          65
+        ]
+      }
+    }
+  }
+}
