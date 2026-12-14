@@ -9,6 +9,7 @@ import numpy as np
 
 from auto_paint import refine
 from lens import Lens
+from tripod_source import WINDOWS, verified_pts
 from snufspin.video import probe_video
 from snufspin.wasb import run_wasb
 from track_paths import associate
@@ -18,6 +19,7 @@ ROOT = Path('/mnt/zhitai/lyf/datasets/caltennis')
 SOURCES = list(map(json.loads,Path(__file__).with_name('caltennis-split.jsonl').read_text().splitlines()))
 PLAN = dict(v1=(54,255,180),v2=(53,510,180),v3=(54,930,180),
             v4=(83,2055,180),v5=(83,8100,180),t1=(61,1,116),t2=(62,2,245),t3=(63,2,260))
+PLAN.update({k:(i,start/60,n/60) for k,(i,start,n) in WINDOWS.items()})
 
 
 def encode(source,target,start,duration,proxy=False):
@@ -47,7 +49,14 @@ def prepare(folder,key):
     dest = folder/key
     dest.mkdir(exist_ok=True)
     video = dest/'clip.mp4'
-    directory = folder/('validation' if key.startswith('v') else 'test')
+    directory = folder/{'v':'validation','t':'test','p':'tripod'}[key[0]]
+    if key in WINDOWS:
+        if not video.exists():
+            raise ValueError('Run tripod_source.py first')
+        _, first, n = WINDOWS[key]
+        sidecar = np.load(ROOT/src['timestamps'])[first:first+n]/1000
+        start = float(sidecar[0])
+        duration = float(sidecar[-1]-start+1/60)
     directory.mkdir(exist_ok=True)
     proxy = directory/f'{key}.mp4'
     if not video.exists():
@@ -55,7 +64,9 @@ def prepare(folder,key):
     if not proxy.exists():
         encode(video,proxy,0,duration+1,True)
     times = pts(video)
-    other = pts(proxy)
+    if key in WINDOWS and (len(times)!=n or max(abs(times-(sidecar-start)))>1e-6):
+        raise ValueError('Recovered frame clock mismatch')
+    other = verified_pts(proxy, n) if key in WINDOWS else pts(proxy)
     assert abs(times[-1]-duration)<.15 and times[0]==0
     assert len(times)==len(other) and max(abs(a-b) for a,b in zip(times,other))<.0001
     info = dict(id=key,date=src['date'],start_s=start,source_sha256=src['sha256'],

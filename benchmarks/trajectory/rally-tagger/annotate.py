@@ -117,7 +117,8 @@ def load_batch(directory):
 
 def blind_batch(directory):
     """Load only the expected proxies, never detections, labels or predictions."""
-    keys = {'validation': ['v1','v2','v3','v4','v5'], 'test': ['t1','t2','t3']}[directory.name]
+    keys = {'validation': ['v1','v2','v3','v4','v5'], 'test': ['t1','t2','t3'],
+            'tripod': ['p1','p2','p3']}[directory.name]
     clips, videos = {}, {}
     for key in keys:
         info = json.loads((directory/f'{key}.json').read_text())
@@ -369,7 +370,7 @@ def serve_players(manifest, port, open_browser, prepare_only):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--blind",type=Path,help="independent states and contacts in validation or test")
+    source.add_argument("--blind",type=Path,help="independent states and contacts in validation, tripod or test")
     source.add_argument("--batch", type=Path)
     source.add_argument("--pilot", type=Path)
     source.add_argument("--player-manifest", type=Path, help="read-only player review")

@@ -12,7 +12,8 @@ from retention import predict
 
 def run(root,split,output,binary,v3,v5,gpu,analytics=None):
     files = sorted((root/split).glob('*.json'))
-    expected = [f'v{i}' for i in range(1,6)] if split=='validation' else [f't{i}' for i in range(1,4)]
+    prefix, count = {'validation':('v',5),'test':('t',3),'tripod':('p',3)}[split]
+    expected = [f'{prefix}{i}' for i in range(1,count+1)]
     if [p.stem for p in files]!=expected:
         raise ValueError('Unexpected split inventory')
     rows = []
@@ -45,7 +46,7 @@ def run(root,split,output,binary,v3,v5,gpu,analytics=None):
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root',type=Path)
-    parser.add_argument('split',choices=['validation','test'])
+    parser.add_argument('split',choices=['validation','test','tripod'])
     parser.add_argument('output',type=Path)
     for key in ('binary','v3','v5','analytics'):
         parser.add_argument('--'+key,type=Path,required=key!='analytics')
