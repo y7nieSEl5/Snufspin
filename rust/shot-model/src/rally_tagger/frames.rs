@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 mod data;
 mod decode;
+pub mod diagnostic;
 pub(super) mod infer;
 mod motion;
 
@@ -54,6 +55,8 @@ struct Metadata {
     config: Config,
     #[serde(default)]
     versioned_weights: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    flight_weight: Option<f32>,
 }
 
 impl Metadata {
@@ -76,6 +79,9 @@ pub struct TrainArgs {
     init: PathBuf,
     #[arg(long)]
     motion_features: bool,
+    /// Add a training-only robust regression head for synthetic court position and velocity.
+    #[arg(long, default_value_t = 0.)]
+    flight_weight: f32,
     /// Separate real WASB training and validation clips. Uses 50% synthetic replay.
     #[arg(long, requires = "real_validation")]
     real_train: Option<PathBuf>,
@@ -123,7 +129,7 @@ impl FrameHead {
         }
     }
 
-    fn forward(&self, memory: Tensor<3>, batch: &Batch) -> Tensor<3> {
+    fn hidden(&self, memory: Tensor<3>, batch: &Batch) -> Tensor<3> {
         let [b, n, _] = memory.dims();
         let [_, q, _] = batch.frames.dims();
         let dev = memory.device();
@@ -150,8 +156,7 @@ impl FrameHead {
             .swap_dims(1, 2)
             .reshape([b, q, QUERY_HIDDEN]);
         let hidden = embed + context;
-        self.output
-            .forward(hidden.clone() + gelu(self.mix.forward(hidden)))
+        hidden.clone() + gelu(self.mix.forward(hidden))
     }
 }
 
@@ -169,22 +174,28 @@ impl Model {
         }
     }
 
-    fn forward(&self, batch: &Batch) -> (Tensor<3>, Tensor<3>, Tensor<3>) {
+    fn forward(&self, batch: &Batch) -> (Tensor<3>, Tensor<3>, Tensor<3>, Tensor<3>) {
         let hidden = self.ball.hidden(
             batch.observations.clone(),
             batch.padding.clone(),
             batch.observation_times.clone(),
         );
-        let events = self.events.forward(hidden.clone(), batch);
+        let frame = self.events.hidden(hidden.clone(), batch);
         (
-            events,
+            self.events.output.forward(frame.clone()),
+            frame,
             self.ball.clean.forward(hidden.clone()),
             self.ball.phase.forward(hidden),
         )
     }
 
-    fn loss(&self, batch: &Batch, targets: Targets) -> Tensor<1> {
-        let (logits, clean, phase) = self.forward(batch);
+    fn loss(
+        &self,
+        batch: &Batch,
+        targets: Targets,
+        flight: Option<(&Linear, Tensor<3>, f32)>,
+    ) -> Tensor<1> {
+        let (logits, frame, clean, phase) = self.forward(batch);
         let [b, n, _] = clean.dims();
         let clean = clean.reshape([b, n]);
         let mask = targets.aux.clone().narrow(2, 0, 1).reshape([b, n]);
@@ -195,8 +206,35 @@ impl Model {
             / weights.sum().clamp_min(1.);
         let phase_loss = -(log_softmax(phase, 2) * phase_targets.clone()).sum()
             / phase_targets.sum().clamp_min(1.);
-        event_loss(logits, targets.events, targets.masks) + (clean_loss + phase_loss) * 0.20
+        let base =
+            event_loss(logits, targets.events, targets.masks) + (clean_loss + phase_loss) * 0.20;
+        match flight {
+            None => base,
+            Some((head, truth, weight)) => base + flight_loss(head.forward(frame), truth) * weight,
+        }
     }
+}
+
+// The auxiliary head is intentionally separate from the schema-4 inference model.
+fn flight_loss(pred: Tensor<3>, truth: Tensor<3>) -> Tensor<1> {
+    let mask = truth.clone().narrow(2, 0, 1);
+    let error = pred - truth.narrow(2, 1, 6);
+    (huber(error) * mask.clone()).sum() / (mask.sum() * 6.).clamp_min(1.)
+}
+
+fn flight_targets(crops: &[&Crop], dev: &Device) -> Tensor<3> {
+    let q = crops.iter().map(|c| c.frame_times.len()).max().unwrap();
+    let mut rows = vec![0.; crops.len() * q * 7];
+    for (i, c) in crops.iter().enumerate() {
+        if c.flight.is_empty() {
+            continue;
+        }
+        for j in c.scored_frames.clone() {
+            let offset = (i * q + j) * 7;
+            rows[offset..offset + 7].copy_from_slice(&c.flight[j]);
+        }
+    }
+    tensor(rows, [crops.len(), q, 7], dev)
 }
 
 fn event_loss(logits: Tensor<3>, labels: Tensor<3>, masks: Tensor<3>) -> Tensor<1> {
@@ -364,6 +402,16 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
         args.max_synthetic,
         false,
     )?;
+    ensure!(
+        args.flight_weight.is_finite() && args.flight_weight >= 0.,
+        "invalid flight weight"
+    );
+    if args.flight_weight > 0. {
+        ensure!(
+            synthetic.iter().flatten().any(|c| !c.flight.is_empty()),
+            "regenerate with --flight-targets"
+        );
+    }
     let mut real = None;
     let mut hard = Vec::new();
     let validation =
@@ -397,6 +445,12 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
     let mut rng = ChaCha8Rng::seed_from_u64(args.seed);
     let initial_weights = args.init.join("weights.bpk");
     let mut model = Model::new(&config, &training_device);
+    // Zero initialization leaves the seeded event model and dropout RNG untouched.
+    let mut flight = (args.flight_weight > 0.).then(|| {
+        LinearConfig::new(QUERY_HIDDEN, 6)
+            .with_initializer(burn::nn::Initializer::Zeros)
+            .init(&training_device)
+    });
     match metadata["schema_version"].as_u64() {
         Some(3) => {
             ensure!(
@@ -414,6 +468,19 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
                 "checkpoint motion configuration must match"
             );
             let frame_metadata: Metadata = serde_json::from_value(metadata)?;
+            if let Some(head) = flight.take() {
+                ensure!(
+                    frame_metadata.flight_weight.is_some(),
+                    "no flight head in initialization checkpoint"
+                );
+                let path = args
+                    .init
+                    .join(format!("flight-{:03}.bpk", frame_metadata.epoch));
+                flight = Some(
+                    head.try_load_file(path)
+                        .map_err(|e| anyhow::anyhow!("load flight head: {e:?}"))?,
+                );
+            }
             model = model
                 .try_load_file(frame_metadata.weights(&args.init))
                 .map_err(|e| anyhow::anyhow!("load v5 checkpoint: {e:?}"))?;
@@ -424,6 +491,7 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
     fs::create_dir(&args.output)?;
     let mut event_optim = adamw();
     let mut ball_optim = adamw();
+    let mut flight_optim = adamw();
     let mut eval: Vec<_> = validation.iter().flatten().collect();
     eval.sort_by_key(|c| c.size());
     let mut best = f32::INFINITY;
@@ -479,12 +547,23 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
         let rate = lr * (1. - 0.80 * epoch as f64 / args.epochs as f64);
         for (step, crops) in batches.iter().enumerate() {
             let batch = Batch::new(crops, &config, &training_device);
-            let loss = model.loss(&batch, batch.targets(crops, &training_device));
+            let aux = flight.as_ref().map(|head| {
+                (
+                    head,
+                    flight_targets(crops, &training_device),
+                    args.flight_weight,
+                )
+            });
+            let loss = model.loss(&batch, batch.targets(crops, &training_device), aux);
             let value = loss.clone().into_scalar::<f32>();
             ensure!(value.is_finite(), "nonfinite training loss");
             let mut gradients = loss.backward();
             let events = GradientsParams::from_module(&mut gradients, &model.events);
             let ball = GradientsParams::from_module(&mut gradients, &model.ball);
+            if let Some(head) = flight.take() {
+                let grad = GradientsParams::from_module(&mut gradients, &head);
+                flight = Some(flight_optim.step(rate, head, grad));
+            }
             model.events = event_optim.step(rate, model.events, events);
             model.ball = ball_optim.step(rate * 0.25, model.ball, ball);
             total += value;
@@ -498,7 +577,7 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
             .map(|crops| {
                 let batch = Batch::new(crops, &config, dev);
                 snapshot
-                    .loss(&batch, batch.targets(crops, dev))
+                    .loss(&batch, batch.targets(crops, dev), None)
                     .into_scalar::<f32>()
                     * crops.len() as f32
             })
@@ -527,10 +606,16 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
                     motion_features: config.motion_features,
                 },
                 versioned_weights: true,
+                flight_weight: flight.as_ref().map(|_| args.flight_weight),
             };
             snapshot
                 .save_file(meta.weights(&args.output))
                 .map_err(|e| anyhow::anyhow!("save event model: {e:?}"))?;
+            if let Some(head) = &flight {
+                head.valid()
+                    .save_file(args.output.join(format!("flight-{:03}.bpk", meta.epoch)))
+                    .map_err(|e| anyhow::anyhow!("save flight head: {e:?}"))?;
+            }
             let pending = args.output.join("tagger.next.json");
             write_json(&pending, &meta)?;
             fs::rename(pending, args.output.join("tagger.json"))?;
@@ -543,6 +628,22 @@ pub fn train(args: TrainArgs, dev: &Device) -> Result<()> {
 mod tests {
     use super::*;
     use crate::motion::values;
+
+    #[test]
+    fn state_loss_ignores_unknown_and_padded_frames() {
+        let dev = Device::cuda(0);
+        let mut y = vec![0.; 14];
+        y[0] = 1.;
+        let labels = tensor(y, [1, 2, 7], &dev);
+        let mut pred = vec![1.; 12];
+        pred[6..].fill(100.);
+        let prediction = tensor(pred, [1, 2, 6], &dev);
+        assert!((values(flight_loss(prediction.clone(), labels))[0] - 0.5).abs() < 1e-6);
+        assert_eq!(
+            values(flight_loss(prediction, Tensor::zeros([1, 2, 7], &dev)))[0],
+            0.
+        );
+    }
 
     #[test]
     fn unknown_event_labels_have_zero_gradient_signal() {

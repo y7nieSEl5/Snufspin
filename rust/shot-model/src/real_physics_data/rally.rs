@@ -489,6 +489,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn flight_clock_respects_crop_shift_and_velocity_jump() {
+        let segment = |start: f64, stop: f64, vx: f64| Segment {
+            start,
+            stop,
+            shift: 1.5,
+            aero: AeroParams {
+                cd0: 0.55,
+                spin_decay_per_s: 0.1,
+            },
+            points: vec![Point {
+                time_s: start,
+                state: FlightState {
+                    position_m: [10., 5., 2.],
+                    velocity_m_s: [vx, 0., 0.],
+                    spin_rad_s: [0.; 3],
+                },
+            }],
+        };
+        let mut a = segment(0., 0.5, 20.);
+        a.start = 0.4;
+        let b = segment(0.5, 0.6, -20.);
+        let states: Vec<_> = a.states(30).chain(b.states(30)).collect();
+        assert_eq!(
+            states.iter().map(|s| s.0).collect::<Vec<_>>(),
+            (57..63).collect::<Vec<_>>()
+        );
+        assert!(states[2].1[3] > 0.);
+        assert_eq!(states[3].1[3], -20.);
+    }
+
+    #[test]
     fn missed_shot_does_not_steal_next_onset() {
         let events = [0., 1., 2.].map(|time_s| Event {
             time_s,

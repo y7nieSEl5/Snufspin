@@ -37,6 +37,9 @@ pub(super) struct Clip {
     #[serde(default)]
     pub frame_times_s: Vec<f32>,
     fps: Option<f32>,
+    // Simulator labels only. The original clock and encoder inputs are independent.
+    #[serde(default)]
+    flight_states: Vec<(usize, [f32; 6])>,
     pub events: Option<Vec<Event>>,
     // Missing classes are unsupervised. Ranges use inclusive frame times.
     coverage_s: Option<BTreeMap<Kind, Vec<[f32; 2]>>>,
@@ -50,6 +53,7 @@ pub(super) struct Prepared {
     targets: Vec<[f32; 3]>,
     masks: Vec<[bool; 3]>,
     labels: Vec<[f32; 7]>,
+    flight: Vec<[f32; 7]>,
     width: usize,
 }
 
@@ -63,6 +67,7 @@ pub(super) struct Crop {
     pub scored_observations: Range<usize>,
     pub observation_origin: usize,
     pub aux: Vec<[f32; 7]>,
+    pub flight: Vec<[f32; 7]>,
     pub targets: Vec<[f32; 3]>,
     pub masks: Vec<[bool; 3]>,
 }
@@ -174,6 +179,34 @@ impl Clip {
             }
         }
         let n = frame_times.len();
+        let mut flight = Vec::new();
+        if training && !self.flight_states.is_empty() {
+            ensure!(
+                self.frame_times_s.is_empty(),
+                "3D labels are synthetic only"
+            );
+            ensure!(
+                self.flight_states.windows(2).all(|w| w[0].0 < w[1].0),
+                "unordered flight labels"
+            );
+            flight.resize(n, [0.; 7]);
+            for &(j, [x, y, z, vx, vy, vz]) in &self.flight_states {
+                ensure!(
+                    j < n && [x, y, z, vx, vy, vz].iter().all(|v| v.is_finite()),
+                    "invalid flight label"
+                );
+                // Court axes in metres, velocities in m/s. Center around midcourt.
+                flight[j] = [
+                    1.,
+                    (x - 11.885) / 12.,
+                    (y - 5.485) / 5.,
+                    (z - 1.) / 2.,
+                    vx / 25.,
+                    vy / 6.,
+                    vz / 6.,
+                ];
+            }
+        }
         let mut targets = vec![[0_f32; 3]; n];
         let mut masks = vec![[false; 3]; n];
         if training {
@@ -239,6 +272,7 @@ impl Clip {
             inputs,
             frame_times,
             frame_rows,
+            flight,
             targets,
             masks,
             labels,
@@ -288,6 +322,11 @@ impl Prepared {
                 observation_origin: observations.start,
                 aux: self.labels[observations].to_vec(),
                 targets: self.targets[context.clone()].to_vec(),
+                flight: if self.flight.is_empty() {
+                    Vec::new()
+                } else {
+                    self.flight[context.clone()].to_vec()
+                },
                 masks: self.masks[context].to_vec(),
             })
         })
@@ -297,6 +336,30 @@ impl Prepared {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gap_supervision_is_unique_and_absent_at_inference() {
+        let camera = crate::geometry::look_at([-7., 5., 2.], [10., 5., 1.], 1200.);
+        let clip: Clip = serde_json::from_value(serde_json::json!({
+            "id":"gap","camera":camera,"fps":30,
+            "samples":[{"time_s":1.,"pixel":[300,300]},{"time_s":10.,"pixel":[340,350]}],
+            "events":[{"time_s":6.,"kind":"hit"}],
+            "flight_states":[[179,[10.,5.,1.,20.,0.,0.]],[180,[10.,5.,1.,-20.,0.,0.]]]
+        }))
+        .unwrap();
+        let train = clip.prepare(&Config::default(), true).unwrap();
+        let infer = clip.prepare(&Config::default(), false).unwrap();
+        assert_eq!(train.frame_rows, infer.frame_rows);
+        assert!(infer.flight.is_empty());
+        let active: Vec<_> = train
+            .crops()
+            .flat_map(|c| c.flight[c.scored_frames].to_vec())
+            .filter(|y| y[0] > 0.)
+            .collect();
+        assert_eq!(active.len(), 2);
+        assert!(active[0][4] > 0. && active[1][4] < 0.);
+        assert!(train.flight[0].iter().all(|v| *v == 0.));
+    }
 
     #[test]
     fn contact_in_gap_and_class_specific_uncertainty() {

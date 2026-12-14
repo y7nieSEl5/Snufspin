@@ -74,6 +74,8 @@ enum Operation {
     TrainRallies(rally_tagger::TrainArgs),
     /// Train the frame-clock event head, optionally with labeled WASB replay.
     TrainRallyEvents(rally_tagger::frames::TrainArgs),
+    /// Evaluate the training-only ball state readout on labeled synthetic frames.
+    ScoreFlightHead(rally_tagger::frames::diagnostic::Args),
     /// Generate annotated two-arc phone tracks with the shared physics kernel.
     GenerateRealPhysics(real_physics_data::GenerateArgs),
     /// Generate continuous procedural rallies with labeled racket contacts and bounces.
@@ -1341,6 +1343,7 @@ fn main() -> Result<()> {
     match args.operation {
         Operation::InferRallies(args) => rally_tagger::infer::infer(args, &device),
         Operation::TrainRallies(args) => rally_tagger::train(args, &device),
+        Operation::ScoreFlightHead(args) => rally_tagger::frames::diagnostic::score(args, &device),
         Operation::TrainRallyEvents(args) => rally_tagger::frames::train(args, &device),
         Operation::GenerateRallies(args) => real_physics_data::rally::generate(args),
         Operation::GenerateRealPhysics(args) => real_physics_data::generate(args),

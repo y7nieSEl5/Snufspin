@@ -22,7 +22,7 @@ fn predict(
     let mut phase = vec![[0.; 5]; clean.len()];
     for crop in data.crops() {
         let batch = Batch::new(&[&crop], config, dev);
-        let (signals, cleanliness, phases) = model.forward(&batch);
+        let (signals, _, cleanliness, phases) = model.forward(&batch);
         let signal = values(sigmoid(signals));
         let cleanliness = values(sigmoid(cleanliness + 5_f32.ln()));
         let phases = values(softmax(phases, 2));
