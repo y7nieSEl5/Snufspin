@@ -112,8 +112,9 @@ def link(times, frames, size):
     return result
 
 
-def build(root, spacing, mode, output):
-    from fresh_batch import ROOT, SOURCES, PLAN, rectify
+def build(root, spacing, mode, output, early=False):
+    from fresh_batch import ROOT, SOURCES, PLAN
+    from lens import Lens
     rows = []
     for row in read_rows(root/'reference/tracks.jsonl'):
         key = row['id']
@@ -125,18 +126,17 @@ def build(root, spacing, mode, output):
             raise ValueError('Candidate source mismatch')
         size = row['camera']['image_size_px']
         selected = {int(k):p for k,p in data['selected'].items()}
+        cal = json.loads((ROOT/SOURCES[PLAN[key][0]]['calibration']).read_text())
+        lens = Lens.from_calibration(cal, size)
+        if early:
+            frames, selected = lens.candidates(frames, selected)
         if mode!='baseline':
             frames = moving_candidates(times,frames,size)
         path = link(times,frames,size) if mode=='link' else associate(times,frames,selected,size)
-        cal = json.loads((ROOT/SOURCES[PLAN[key][0]]['calibration']).read_text())
-        if cal['camera_model']=='fisheye':
-            # Use the original lens parameters before applying the frozen court fit.
-            scale = [v/cal['image_shape'][k] for v,k in zip(size,('width','height'))]
-            cam = dict(image_size_px=size,focal_px=[cal['K'][j][j]*s for j,s in enumerate(scale)],
-                       principal_px=[(cal['K'][j][2]+.5)*s-.5 for j,s in enumerate(scale)])
-            _,path,_ = rectify(np.zeros(size[::-1],np.uint8),path,cam,cal)
+        if not early and lens.d.size:
+            path = lens.path(path)
         samples = [dict(time_s=times[i],pixel=path[i]) for i in sorted(path)]
-        if spacing==1 and mode=='baseline' and row['samples']!=samples:
+        if spacing==1 and mode=='baseline' and (not early or not lens.d.size) and row['samples']!=samples:
             raise ValueError('Frozen track replay diverged')
         rows.append(dict(row,samples=samples))
         print(key,len(row['samples']),len(samples),flush=True)
@@ -149,4 +149,5 @@ if __name__=='__main__':
     parser.add_argument('spacing',type=int,choices=[1,2])
     parser.add_argument('mode',choices=['baseline','filter','link'])
     parser.add_argument('output',type=Path)
+    parser.add_argument('--early',action='store_true',help='Rectify all candidates before association')
     build(**vars(parser.parse_args()))

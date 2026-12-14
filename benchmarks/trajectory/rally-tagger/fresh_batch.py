@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 from auto_paint import refine
+from lens import Lens
 from snufspin.video import probe_video
 from snufspin.wasb import run_wasb
 from track_paths import associate
@@ -17,25 +18,6 @@ ROOT = Path('/mnt/zhitai/lyf/datasets/caltennis')
 SOURCES = list(map(json.loads,Path(__file__).with_name('caltennis-split.jsonl').read_text().splitlines()))
 PLAN = dict(v1=(54,255,180),v2=(53,510,180),v3=(54,930,180),
             v4=(83,2055,180),v5=(83,8100,180),t1=(61,1,116),t2=(62,2,245),t3=(63,2,260))
-
-
-def rectify(image,path,camera,cal):
-    # Preserve native pixels for WASB and review. Undistort only the path
-    # and calibration image, using the same virtual camera in both.
-    size = tuple(camera['image_size_px'])
-    k = np.eye(3)
-    k[0,0],k[1,1] = camera['focal_px']
-    k[:2,2] = camera['principal_px']
-    d = np.array(cal['dist_coeffs'])
-    image = cv2.fisheye.undistortImage(image,k,d,Knew=k,new_size=size)
-    clean = {}
-    if path:
-        points = np.array(list(path.values()),float).reshape(-1,1,2)
-        rect = cv2.fisheye.undistortPoints(points,k,d,P=k).reshape(-1,2)
-        for i,xy in zip(path,rect):
-            if (xy>=0).all() and (xy<size).all():
-                clean[i] = xy.tolist()
-    return image,clean,camera
 
 
 def encode(source,target,start,duration,proxy=False):
@@ -106,10 +88,8 @@ def track(folder,key):
     if (dest/'input.jsonl').exists():
         return
     times, size, frames, selected = candidates(video,info,dest/'candidates.json')
-    scale = [v/cal['image_shape'][k] for v,k in zip(size,('width','height'))]
-    camera = dict(position_m=cal['t_c2w'],world_to_camera=cal['R_w2c'],image_size_px=size,
-                  focal_px=[cal['K'][j][j]*s for j,s in enumerate(scale)],
-                  principal_px=[(cal['K'][j][2]+.5)*s-.5 for j,s in enumerate(scale)])
+    lens = Lens.from_calibration(cal, size)
+    camera = dict(position_m=cal['t_c2w'],world_to_camera=cal['R_w2c'],**lens.intrinsics())
     path = associate(times,frames,selected,size)
     cap = cv2.VideoCapture(str(video))
     images = []
@@ -120,10 +100,9 @@ def track(folder,key):
             images.append(cv2.cvtColor(im,cv2.COLOR_BGR2GRAY))
     cap.release()
     image = np.median(images,axis=0).astype('uint8')
-    if cal['camera_model']=='fisheye':
-        image,path,camera = rectify(image,path,camera,cal)
-    else:
-        assert cal['camera_model']=='pinhole' and not cal['dist_coeffs']
+    image = lens.image(image)
+    if lens.d.size:
+        path = lens.path(path)
     camera,metrics = refine(image,camera)
     (dest/'paint.json').write_text(json.dumps(metrics))
     row = dict(id=key,camera=camera,frame_times_s=times,video_sha256=info['video_sha256'],
