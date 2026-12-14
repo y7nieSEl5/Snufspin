@@ -3,7 +3,6 @@ from pathlib import Path
 from frame_data import sha256 as sha
 import json
 import subprocess
-import sys
 
 import cv2
 import numpy as np
@@ -134,5 +133,18 @@ def track(folder,key):
 
 
 if __name__=='__main__':
-    for key in sys.argv[3:]:
-        (track if sys.argv[1]=='track' else prepare)(Path(sys.argv[2]),key)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['prepare','track','spacing2'])
+    parser.add_argument('folder',type=Path)
+    parser.add_argument('keys',nargs='+',choices=PLAN)
+    args = parser.parse_args()
+    for key in args.keys:
+        if args.action=='spacing2':
+            if not key.startswith('v'):
+                parser.error('The spacing trial only uses validation')
+            folder = args.folder
+            info = json.loads((folder/'validation'/f'{key}.json').read_text())
+            candidates(folder/key/'clip.mp4',info,folder/key/'spacing2.json',spacing=2)
+        else:
+            (track if args.action=='track' else prepare)(args.folder,key)

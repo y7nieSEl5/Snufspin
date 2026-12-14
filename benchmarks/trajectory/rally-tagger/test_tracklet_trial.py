@@ -18,3 +18,12 @@ class Tracklets(unittest.TestCase):
         data = [[[100,100+i*10,1]] if i in seen else [] for i in range(30)]
         self.assertEqual(sorted(link(times,data,[1920,1080])),seen)
         self.assertEqual(link(times,[[] for _ in times],[1920,1080]),{})
+
+    def test_supplement_keeps_frozen_timestamp(self):
+        from trial_report import supplement
+        original = dict(hits_s=[1.,2.],video_sha256='a')
+        extra = dict(hits_s=[1.05,1.5,1.98],video_sha256='a')
+        self.assertEqual(supplement(original,extra)['hits_s'],[1.,1.5,2.])
+        self.assertEqual(original['hits_s'],[1.,2.])
+        with self.assertRaises(ValueError):
+            supplement(original,dict(extra,video_sha256='b'))
