@@ -72,7 +72,12 @@ def measure(row,labels):
     if cuts!=merge_ranges(cuts) or any(not 0<=a<b<=end for a,b in cuts):
         raise ValueError('Invalid removal intervals')
     live = merge_ranges(labels['live_s'])
+    # An explicitly masked outage does not create a new rally or new endpoints.
+    groups = merge_ranges(labels.get('source_live_s',live))
     dead = labels['downtime_s']
+    if (any(overlap(g,dead)>1e-7 or overlap(g,live)<=0 for g in groups)
+            or any(abs(overlap(span,groups)-(span[1]-span[0]))>1e-7 for span in live)):
+        raise ValueError('Inconsistent live groups')
     unknown = labels['unknown_s']
     def inside(t,spans):
         return any(a<=t<b for a,b in spans)
@@ -84,7 +89,7 @@ def measure(row,labels):
     calls = sorted(t for t in row['hits_s'] if scoreable(t))
     pairs = dict(match_pairs(hits,calls,.1))
     c = Counter(live_s=0.,dead_s=0.,unknown_s=0.,removed_live_s=0.,removed_dead_s=0.,
-                removed_unknown_s=0.,rallies=len(live),whole_lost=0,split=0,partial=0,
+                removed_unknown_s=0.,rallies=len(groups),whole_lost=0,split=0,partial=0,
                 endpoints=0,retained_endpoints=0,hits=len(hits),calls=len(calls),
                 matched_50=len(match_pairs(hits,calls,.05)),matched_100=len(pairs),
                 downtime_calls=sum(inside(t,dead) for t in calls),removed_hits=sum(not kept(t) for t in hits))
@@ -92,11 +97,13 @@ def measure(row,labels):
         for a,b in spans:
             c[name+'_s'] += b-a
             c['removed_'+name+'_s'] += overlap((a,b),cuts)
-    for a,b in live:
-        lost = overlap((a,b),cuts)
-        c['whole_lost'] += lost>=b-a-1e-7
-        c['partial'] += 1e-7<lost<b-a-1e-7
-        c['split'] += any(a<x<y<b for x,y in cuts)
+    for a,b in groups:
+        duration = overlap((a,b),live)
+        pieces = [(max(a,x),min(b,y)) for x,y in cuts if x<b and a<y]
+        lost = sum(overlap(piece,live) for piece in pieces)
+        c['whole_lost'] += lost>=duration-1e-7
+        c['partial'] += 1e-7<lost<duration-1e-7
+        c['split'] += any(a<x<y<b and overlap((x,y),live)>1e-7 for x,y in pieces)
         ids = [i for i,t in enumerate(hits) if a<=t<b]
         if ids:
             for i in {ids[0],ids[-1]}:
