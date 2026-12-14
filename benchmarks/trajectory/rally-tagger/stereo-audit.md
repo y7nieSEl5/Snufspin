@@ -2,6 +2,8 @@
 
 **Recommendation.** Use two-sided weak-peak recovery as an opt-in v5b experiment. Keep the existing default pipeline. The strongest signal on observable mid-flight frames is failure to produce a sufficiently close WASB candidate. The larger uncertainty is what happens around a hit, where stereo often loses the trajectory. [Aggregate counts and all experiments](stereo-audit-results.json) are included. Source footage, tracks, checkpoints and labels stay on sc4.
 
+The [follow-up experiment](wasb-adapt.md) adapts WASB on February stereo, measures March transfer, tests optional player cues and prepares a prefilled review for the 72 unresolved contacts.
+
 ## Camera evidence
 
 We processed 16 three-minute camera windows, 172,666 exposures across four time windows on two dates (February 27 and March 6). That is 48 camera-minutes covering approximately **12 minutes of court time**. The four primary windows have partial existing event reviews. Only 450.75 s have reviewed hit coverage. No new labeling, training or changes to detector weights. No September test footage.

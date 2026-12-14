@@ -37,11 +37,17 @@ def motion_times(report):
     return sorted(set(cues))
 
 
-def extract(folder, weights, dest):
+def extract(folder, weights, dest, *, keys=None, include_players=False, zoom=False):
     import cv2
     from snufspin.calibration import Calibration, Camera, CourtMapping, Intrinsics
     from snufspin.players import player_report
-    from snufspin.pose import PoseDetector, _predict_batches, with_shirt
+    from snufspin.pose import (
+        PoseDetector,
+        _predict_batches,
+        distant_crop,
+        merge_views,
+        with_shirt,
+    )
     from snufspin.video import Video
 
     from fresh_batch import PLAN, ROOT, SOURCES
@@ -52,6 +58,8 @@ def extract(folder, weights, dest):
     with dest.open("x") as out:
         for row in read_rows(folder / "reference/tracks.jsonl"):
             key = row["id"]
+            if keys is not None and key not in keys:
+                continue
             cal = json.loads((ROOT / SOURCES[PLAN[key][0]]["calibration"]).read_text())
             c = row["camera"]
             lens = Lens.from_calibration(cal, c["image_size_px"])
@@ -63,7 +71,9 @@ def extract(folder, weights, dest):
             path = folder / key / "clip.mp4"
             video = Video(path, *map(int, lens.size), tuple(t[indices].tolist()))
 
-            def poses(path=path, indices=indices, lens=lens):
+            crop = distant_crop(video, camera) if zoom else None
+
+            def poses(path=path, indices=indices, lens=lens, crop=crop, video=video):
                 cap = cv2.VideoCapture(str(path))
                 batch = []
                 try:
@@ -83,9 +93,16 @@ def extract(folder, weights, dest):
                             def predict(frames):
                                 return detector.model.predict(frames, **detector.options)
 
-                            for im, people in zip(
-                                batch, _predict_batches(batch, predict, 16), strict=True
-                            ):
+                            whole = list(_predict_batches(batch, predict, 16))
+                            if crop is not None:
+                                x, y, right, bottom = crop
+                                tiles = [im[y:bottom, x:right] for im in batch]
+                                extra = _predict_batches(tiles, predict, 16)
+                                whole = [
+                                    merge_views(original, detail, crop, video)
+                                    for original, detail in zip(whole, extra, strict=True)
+                                ]
+                            for im, people in zip(batch, whole, strict=True):
                                 yield [with_shirt(im, p) for p in people]
                             batch = []
                 finally:
@@ -100,6 +117,10 @@ def extract(folder, weights, dest):
                 "video_sha256": row["video_sha256"],
                 "motion_s": motion_times(report),
             }
+            if zoom:
+                info["distant_crop"] = crop
+            if include_players:
+                info.update(timestamps_s=report["timestamps_s"], frames=report["frames"])
             print(json.dumps(info), file=out, flush=True)
             print(key, len(indices), len(info["motion_s"]), flush=True)
 
@@ -108,4 +129,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("folder", "weights", "dest"):
         p.add_argument(arg, type=Path)
+    p.add_argument("--keys", nargs="+")
+    p.add_argument("--include-players", action="store_true")
+    p.add_argument("--zoom", action="store_true")
     extract(**vars(p.parse_args()))

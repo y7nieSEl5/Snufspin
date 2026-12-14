@@ -1,0 +1,1257 @@
+{
+  "replay-240/metrics": {
+    "tripod": {
+      "rescued": {
+        "original": 0,
+        "bridge": 0,
+        "extend": 0,
+        "pinned": 0,
+        "tuned": 0,
+        "bridge_avg": 0,
+        "extend_avg": 0,
+        "fusion_original": 0,
+        "fusion_bridge": 0,
+        "fusion_extend": 0,
+        "fusion_pinned": 0,
+        "fusion_tuned": 0,
+        "fusion_bridge_avg": 0,
+        "fusion_extend_avg": 0,
+        "original_pose": 0,
+        "original_lower": 0,
+        "tuned_pose": 0,
+        "tuned_lower": 0
+      },
+      "bounces": {
+        "original": {
+          "matched": 98,
+          "calls": 118,
+          "total": 104,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8829
+        },
+        "bridge": {
+          "matched": 98,
+          "calls": 116,
+          "total": 104,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8909
+        },
+        "extend": {
+          "matched": 97,
+          "calls": 117,
+          "total": 104,
+          "gain": 0,
+          "loss": 1,
+          "f1": 0.8778
+        },
+        "pinned": {
+          "matched": 98,
+          "calls": 118,
+          "total": 104,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8829
+        },
+        "tuned": {
+          "matched": 98,
+          "calls": 123,
+          "total": 104,
+          "gain": 1,
+          "loss": 1,
+          "f1": 0.8634
+        },
+        "bridge_avg": {
+          "matched": 97,
+          "calls": 114,
+          "total": 104,
+          "gain": 0,
+          "loss": 1,
+          "f1": 0.8899
+        },
+        "extend_avg": {
+          "matched": 99,
+          "calls": 117,
+          "total": 104,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8959
+        }
+      },
+      "paired": {
+        "p2": {
+          "truth": 50,
+          "pinned_calls": 57,
+          "tuned_calls": 52,
+          "matched_both": 44,
+          "gain": 2,
+          "loss": 2,
+          "rescued": 0
+        },
+        "p3": {
+          "truth": 55,
+          "pinned_calls": 57,
+          "tuned_calls": 57,
+          "matched_both": 48,
+          "gain": 1,
+          "loss": 0,
+          "rescued": 0
+        }
+      },
+      "hits": {
+        "original": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "bridge": {
+          "matched": 95,
+          "calls": 113,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8716
+        },
+        "extend": {
+          "matched": 96,
+          "calls": 109,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.8972
+        },
+        "pinned": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "tuned": {
+          "matched": 95,
+          "calls": 109,
+          "total": 105,
+          "gain": 3,
+          "loss": 2,
+          "f1": 0.8879
+        },
+        "bridge_avg": {
+          "matched": 95,
+          "calls": 108,
+          "total": 105,
+          "gain": 3,
+          "loss": 2,
+          "f1": 0.892
+        },
+        "extend_avg": {
+          "matched": 94,
+          "calls": 104,
+          "total": 105,
+          "gain": 3,
+          "loss": 3,
+          "f1": 0.8995
+        },
+        "fusion_original": {
+          "matched": 93,
+          "calls": 121,
+          "total": 105,
+          "gain": 3,
+          "loss": 4,
+          "f1": 0.823
+        },
+        "fusion_bridge": {
+          "matched": 94,
+          "calls": 117,
+          "total": 105,
+          "gain": 3,
+          "loss": 3,
+          "f1": 0.8468
+        },
+        "fusion_extend": {
+          "matched": 96,
+          "calls": 115,
+          "total": 105,
+          "gain": 4,
+          "loss": 2,
+          "f1": 0.8727
+        },
+        "fusion_pinned": {
+          "matched": 93,
+          "calls": 121,
+          "total": 105,
+          "gain": 3,
+          "loss": 4,
+          "f1": 0.823
+        },
+        "fusion_tuned": {
+          "matched": 95,
+          "calls": 120,
+          "total": 105,
+          "gain": 4,
+          "loss": 3,
+          "f1": 0.8444
+        },
+        "fusion_bridge_avg": {
+          "matched": 96,
+          "calls": 118,
+          "total": 105,
+          "gain": 4,
+          "loss": 2,
+          "f1": 0.861
+        },
+        "fusion_extend_avg": {
+          "matched": 96,
+          "calls": 114,
+          "total": 105,
+          "gain": 4,
+          "loss": 2,
+          "f1": 0.8767
+        },
+        "original_pose": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "original_lower": {
+          "matched": 96,
+          "calls": 158,
+          "total": 105,
+          "gain": 2,
+          "loss": 0,
+          "f1": 0.73
+        },
+        "tuned_pose": {
+          "matched": 95,
+          "calls": 109,
+          "total": 105,
+          "gain": 3,
+          "loss": 2,
+          "f1": 0.8879
+        },
+        "tuned_lower": {
+          "matched": 97,
+          "calls": 152,
+          "total": 105,
+          "gain": 4,
+          "loss": 1,
+          "f1": 0.7549
+        }
+      }
+    },
+    "validation": {
+      "rescued": {
+        "original": 0,
+        "bridge": 0,
+        "extend": 0,
+        "pinned": 0,
+        "tuned": 2,
+        "bridge_avg": 0,
+        "extend_avg": 0,
+        "fusion_original": 0,
+        "fusion_bridge": 0,
+        "fusion_extend": 0,
+        "fusion_pinned": 0,
+        "fusion_tuned": 2,
+        "fusion_bridge_avg": 0,
+        "fusion_extend_avg": 0,
+        "original_pose": 0,
+        "original_lower": 0,
+        "tuned_pose": 2,
+        "tuned_lower": 8
+      },
+      "bounces": {
+        "original": {
+          "matched": 23,
+          "calls": 59,
+          "total": 97,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.2949
+        },
+        "bridge": {
+          "matched": 22,
+          "calls": 60,
+          "total": 97,
+          "gain": 0,
+          "loss": 1,
+          "f1": 0.2803
+        },
+        "extend": {
+          "matched": 27,
+          "calls": 61,
+          "total": 97,
+          "gain": 5,
+          "loss": 1,
+          "f1": 0.3418
+        },
+        "pinned": {
+          "matched": 23,
+          "calls": 59,
+          "total": 97,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.2949
+        },
+        "tuned": {
+          "matched": 30,
+          "calls": 53,
+          "total": 97,
+          "gain": 9,
+          "loss": 2,
+          "f1": 0.4
+        },
+        "bridge_avg": {
+          "matched": 23,
+          "calls": 40,
+          "total": 97,
+          "gain": 1,
+          "loss": 1,
+          "f1": 0.3358
+        },
+        "extend_avg": {
+          "matched": 26,
+          "calls": 38,
+          "total": 97,
+          "gain": 4,
+          "loss": 1,
+          "f1": 0.3852
+        }
+      },
+      "paired": {
+        "v4": {
+          "truth": 63,
+          "pinned_calls": 20,
+          "tuned_calls": 22,
+          "matched_both": 6,
+          "gain": 3,
+          "loss": 3,
+          "rescued": 2
+        },
+        "v5": {
+          "truth": 43,
+          "pinned_calls": 26,
+          "tuned_calls": 28,
+          "matched_both": 14,
+          "gain": 5,
+          "loss": 3,
+          "rescued": 0
+        }
+      },
+      "hits": {
+        "original": {
+          "matched": 26,
+          "calls": 47,
+          "total": 106,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.3399
+        },
+        "bridge": {
+          "matched": 26,
+          "calls": 45,
+          "total": 106,
+          "gain": 1,
+          "loss": 1,
+          "f1": 0.3444
+        },
+        "extend": {
+          "matched": 32,
+          "calls": 54,
+          "total": 106,
+          "gain": 9,
+          "loss": 3,
+          "f1": 0.4
+        },
+        "pinned": {
+          "matched": 26,
+          "calls": 46,
+          "total": 106,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.3421
+        },
+        "tuned": {
+          "matched": 28,
+          "calls": 50,
+          "total": 106,
+          "gain": 8,
+          "loss": 6,
+          "f1": 0.359
+        },
+        "bridge_avg": {
+          "matched": 25,
+          "calls": 41,
+          "total": 106,
+          "gain": 2,
+          "loss": 3,
+          "f1": 0.3401
+        },
+        "extend_avg": {
+          "matched": 29,
+          "calls": 41,
+          "total": 106,
+          "gain": 7,
+          "loss": 4,
+          "f1": 0.3946
+        },
+        "fusion_original": {
+          "matched": 33,
+          "calls": 67,
+          "total": 106,
+          "gain": 7,
+          "loss": 0,
+          "f1": 0.3815
+        },
+        "fusion_bridge": {
+          "matched": 33,
+          "calls": 64,
+          "total": 106,
+          "gain": 7,
+          "loss": 0,
+          "f1": 0.3882
+        },
+        "fusion_extend": {
+          "matched": 36,
+          "calls": 66,
+          "total": 106,
+          "gain": 12,
+          "loss": 2,
+          "f1": 0.4186
+        },
+        "fusion_pinned": {
+          "matched": 34,
+          "calls": 68,
+          "total": 106,
+          "gain": 8,
+          "loss": 0,
+          "f1": 0.3908
+        },
+        "fusion_tuned": {
+          "matched": 36,
+          "calls": 70,
+          "total": 106,
+          "gain": 14,
+          "loss": 4,
+          "f1": 0.4091
+        },
+        "fusion_bridge_avg": {
+          "matched": 33,
+          "calls": 61,
+          "total": 106,
+          "gain": 8,
+          "loss": 1,
+          "f1": 0.3952
+        },
+        "fusion_extend_avg": {
+          "matched": 36,
+          "calls": 63,
+          "total": 106,
+          "gain": 11,
+          "loss": 1,
+          "f1": 0.426
+        },
+        "original_pose": {
+          "matched": 27,
+          "calls": 48,
+          "total": 106,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.3506
+        },
+        "original_lower": {
+          "matched": 42,
+          "calls": 134,
+          "total": 106,
+          "gain": 16,
+          "loss": 0,
+          "f1": 0.35
+        },
+        "tuned_pose": {
+          "matched": 31,
+          "calls": 56,
+          "total": 106,
+          "gain": 10,
+          "loss": 5,
+          "f1": 0.3827
+        },
+        "tuned_lower": {
+          "matched": 48,
+          "calls": 157,
+          "total": 106,
+          "gain": 25,
+          "loss": 3,
+          "f1": 0.365
+        }
+      }
+    },
+    "historical": {
+      "rescued": {
+        "original": 0,
+        "bridge": 0,
+        "extend": 0,
+        "pinned": 0,
+        "tuned": 0,
+        "bridge_avg": 0,
+        "extend_avg": 0,
+        "fusion_original": 0,
+        "fusion_bridge": 0,
+        "fusion_extend": 0,
+        "fusion_pinned": 0,
+        "fusion_tuned": 0,
+        "fusion_bridge_avg": 0,
+        "fusion_extend_avg": 0
+      },
+      "bounces": {},
+      "paired": {
+        "mar4": {
+          "truth": 10,
+          "pinned_calls": 8,
+          "tuned_calls": 10,
+          "matched_both": 5,
+          "gain": 0,
+          "loss": 1,
+          "rescued": 0
+        },
+        "oct2": {
+          "truth": 27,
+          "pinned_calls": 26,
+          "tuned_calls": 27,
+          "matched_both": 20,
+          "gain": 1,
+          "loss": 0,
+          "rescued": 0
+        },
+        "mar9": {
+          "truth": 26,
+          "pinned_calls": 21,
+          "tuned_calls": 23,
+          "matched_both": 11,
+          "gain": 1,
+          "loss": 0,
+          "rescued": 0
+        },
+        "test1": {
+          "truth": 64,
+          "pinned_calls": 64,
+          "tuned_calls": 64,
+          "matched_both": 56,
+          "gain": 3,
+          "loss": 2,
+          "rescued": 0
+        },
+        "test2": {
+          "truth": 0,
+          "pinned_calls": 0,
+          "tuned_calls": 0,
+          "matched_both": 0,
+          "gain": 0,
+          "loss": 0,
+          "rescued": 0
+        }
+      },
+      "hits": {
+        "original": {
+          "matched": 95,
+          "calls": 119,
+          "total": 127,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.7724
+        },
+        "bridge": {
+          "matched": 97,
+          "calls": 119,
+          "total": 127,
+          "gain": 2,
+          "loss": 0,
+          "f1": 0.7886
+        },
+        "extend": {
+          "matched": 96,
+          "calls": 134,
+          "total": 127,
+          "gain": 5,
+          "loss": 4,
+          "f1": 0.7356
+        },
+        "pinned": {
+          "matched": 95,
+          "calls": 119,
+          "total": 127,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.7724
+        },
+        "tuned": {
+          "matched": 97,
+          "calls": 124,
+          "total": 127,
+          "gain": 5,
+          "loss": 3,
+          "f1": 0.7729
+        },
+        "bridge_avg": {
+          "matched": 96,
+          "calls": 116,
+          "total": 127,
+          "gain": 3,
+          "loss": 2,
+          "f1": 0.7901
+        },
+        "extend_avg": {
+          "matched": 96,
+          "calls": 122,
+          "total": 127,
+          "gain": 5,
+          "loss": 4,
+          "f1": 0.7711
+        },
+        "fusion_original": {
+          "matched": 104,
+          "calls": 132,
+          "total": 127,
+          "gain": 9,
+          "loss": 0,
+          "f1": 0.8031
+        },
+        "fusion_bridge": {
+          "matched": 103,
+          "calls": 130,
+          "total": 127,
+          "gain": 8,
+          "loss": 0,
+          "f1": 0.8016
+        },
+        "fusion_extend": {
+          "matched": 100,
+          "calls": 140,
+          "total": 127,
+          "gain": 8,
+          "loss": 3,
+          "f1": 0.7491
+        },
+        "fusion_pinned": {
+          "matched": 104,
+          "calls": 132,
+          "total": 127,
+          "gain": 9,
+          "loss": 0,
+          "f1": 0.8031
+        },
+        "fusion_tuned": {
+          "matched": 104,
+          "calls": 135,
+          "total": 127,
+          "gain": 12,
+          "loss": 3,
+          "f1": 0.7939
+        },
+        "fusion_bridge_avg": {
+          "matched": 103,
+          "calls": 129,
+          "total": 127,
+          "gain": 9,
+          "loss": 1,
+          "f1": 0.8047
+        },
+        "fusion_extend_avg": {
+          "matched": 101,
+          "calls": 133,
+          "total": 127,
+          "gain": 8,
+          "loss": 2,
+          "f1": 0.7769
+        }
+      }
+    }
+  },
+  "replay-240/stereo": {
+    "pinned": {
+      "supported": 2831,
+      "observed": 9243,
+      "frames": 21579,
+      "nonempty": 9632,
+      "available_8": 2515,
+      "selected_8": 2500,
+      "available_12": 2580,
+      "selected_12": 2572,
+      "available_20": 2627,
+      "selected_20": 2624
+    },
+    "tuned": {
+      "supported": 2831,
+      "observed": 9969,
+      "frames": 21579,
+      "nonempty": 10465,
+      "available_8": 2560,
+      "selected_8": 2530,
+      "available_12": 2624,
+      "selected_12": 2602,
+      "available_20": 2676,
+      "selected_20": 2657
+    },
+    "paired_12": {
+      "train3": {
+        "available": {
+          "supported": 1161,
+          "matched_both": 1033,
+          "gain": 30,
+          "loss": 0
+        },
+        "selected": {
+          "supported": 1161,
+          "matched_both": 1028,
+          "gain": 33,
+          "loss": 2
+        },
+        "new_candidates_selected": 30
+      },
+      "train4": {
+        "available": {
+          "supported": 1670,
+          "matched_both": 1544,
+          "gain": 17,
+          "loss": 3
+        },
+        "selected": {
+          "supported": 1670,
+          "matched_both": 1526,
+          "gain": 15,
+          "loss": 16
+        },
+        "new_candidates_selected": 14
+      }
+    }
+  },
+  "pose-trial": {
+    "tripod": {
+      "rescued": {
+        "original_none": 0,
+        "original_pose_motion": 0,
+        "original_pose_wrist": 0,
+        "original_zoom_motion": 0,
+        "original_zoom_wrist": 0,
+        "bridge_none": 0,
+        "bridge_pose_motion": 0,
+        "bridge_pose_wrist": 0,
+        "bridge_zoom_motion": 0,
+        "bridge_zoom_wrist": 0,
+        "extend_none": 0,
+        "extend_pose_motion": 0,
+        "extend_pose_wrist": 0,
+        "extend_zoom_motion": 0,
+        "extend_zoom_wrist": 0
+      },
+      "visible": {
+        "p2-pose": [
+          1501,
+          0,
+          1071
+        ],
+        "p2-zoom": [
+          1501,
+          297,
+          1069
+        ],
+        "p3-pose": [
+          1501,
+          0,
+          1094
+        ],
+        "p3-zoom": [
+          1501,
+          300,
+          1094
+        ]
+      },
+      "scores": {
+        "original_none": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "original_pose_motion": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "original_pose_wrist": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "original_zoom_motion": {
+          "matched": 94,
+          "calls": 118,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.843
+        },
+        "original_zoom_wrist": {
+          "matched": 94,
+          "calls": 120,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8356
+        },
+        "bridge_none": {
+          "matched": 95,
+          "calls": 113,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8716
+        },
+        "bridge_pose_motion": {
+          "matched": 95,
+          "calls": 113,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8716
+        },
+        "bridge_pose_wrist": {
+          "matched": 95,
+          "calls": 113,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8716
+        },
+        "bridge_zoom_motion": {
+          "matched": 95,
+          "calls": 117,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8559
+        },
+        "bridge_zoom_wrist": {
+          "matched": 95,
+          "calls": 118,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.852
+        },
+        "extend_none": {
+          "matched": 96,
+          "calls": 109,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.8972
+        },
+        "extend_pose_motion": {
+          "matched": 96,
+          "calls": 109,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.8972
+        },
+        "extend_pose_wrist": {
+          "matched": 96,
+          "calls": 110,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.893
+        },
+        "extend_zoom_motion": {
+          "matched": 96,
+          "calls": 112,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.8848
+        },
+        "extend_zoom_wrist": {
+          "matched": 96,
+          "calls": 114,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.8767
+        }
+      }
+    },
+    "validation": {
+      "rescued": {
+        "original_none": 0,
+        "original_pose_motion": 0,
+        "original_pose_wrist": 0,
+        "original_zoom_motion": 0,
+        "original_zoom_wrist": 0,
+        "bridge_none": 0,
+        "bridge_pose_motion": 0,
+        "bridge_pose_wrist": 0,
+        "bridge_zoom_motion": 0,
+        "bridge_zoom_wrist": 0,
+        "extend_none": 0,
+        "extend_pose_motion": 0,
+        "extend_pose_wrist": 0,
+        "extend_zoom_motion": 0,
+        "extend_zoom_wrist": 0
+      },
+      "visible": {
+        "v4-pose": [
+          1800,
+          1797,
+          0
+        ],
+        "v4-zoom": [
+          1800,
+          1797,
+          737
+        ],
+        "v5-pose": [
+          1800,
+          1673,
+          0
+        ],
+        "v5-zoom": [
+          1800,
+          1673,
+          96
+        ]
+      },
+      "scores": {
+        "original_none": {
+          "matched": 26,
+          "calls": 47,
+          "total": 106,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.3399
+        },
+        "original_pose_motion": {
+          "matched": 27,
+          "calls": 48,
+          "total": 106,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.3506
+        },
+        "original_pose_wrist": {
+          "matched": 29,
+          "calls": 59,
+          "total": 106,
+          "gain": 3,
+          "loss": 0,
+          "f1": 0.3515
+        },
+        "original_zoom_motion": {
+          "matched": 27,
+          "calls": 52,
+          "total": 106,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.3418
+        },
+        "original_zoom_wrist": {
+          "matched": 30,
+          "calls": 66,
+          "total": 106,
+          "gain": 4,
+          "loss": 0,
+          "f1": 0.3488
+        },
+        "bridge_none": {
+          "matched": 26,
+          "calls": 45,
+          "total": 106,
+          "gain": 1,
+          "loss": 1,
+          "f1": 0.3444
+        },
+        "bridge_pose_motion": {
+          "matched": 28,
+          "calls": 48,
+          "total": 106,
+          "gain": 2,
+          "loss": 0,
+          "f1": 0.3636
+        },
+        "bridge_pose_wrist": {
+          "matched": 31,
+          "calls": 61,
+          "total": 106,
+          "gain": 5,
+          "loss": 0,
+          "f1": 0.3713
+        },
+        "bridge_zoom_motion": {
+          "matched": 28,
+          "calls": 51,
+          "total": 106,
+          "gain": 2,
+          "loss": 0,
+          "f1": 0.3567
+        },
+        "bridge_zoom_wrist": {
+          "matched": 32,
+          "calls": 68,
+          "total": 106,
+          "gain": 6,
+          "loss": 0,
+          "f1": 0.3678
+        },
+        "extend_none": {
+          "matched": 32,
+          "calls": 54,
+          "total": 106,
+          "gain": 9,
+          "loss": 3,
+          "f1": 0.4
+        },
+        "extend_pose_motion": {
+          "matched": 33,
+          "calls": 55,
+          "total": 106,
+          "gain": 9,
+          "loss": 2,
+          "f1": 0.4099
+        },
+        "extend_pose_wrist": {
+          "matched": 34,
+          "calls": 67,
+          "total": 106,
+          "gain": 11,
+          "loss": 3,
+          "f1": 0.3931
+        },
+        "extend_zoom_motion": {
+          "matched": 33,
+          "calls": 58,
+          "total": 106,
+          "gain": 9,
+          "loss": 2,
+          "f1": 0.4024
+        },
+        "extend_zoom_wrist": {
+          "matched": 34,
+          "calls": 72,
+          "total": 106,
+          "gain": 11,
+          "loss": 3,
+          "f1": 0.382
+        }
+      }
+    }
+  },
+  "coverage": {
+    "mar4": {
+      "moving_2": 1,
+      "weak_score": 1,
+      "prefilled": 11,
+      "bridge": 10,
+      "available": 11,
+      "frames": 27,
+      "moving_1": 2,
+      "extend": 1,
+      "hits": 3
+    },
+    "mar9": {
+      "moving_2": 3,
+      "weak_score": 2,
+      "prefilled": 36,
+      "bridge": 31,
+      "available": 40,
+      "frames": 72,
+      "moving_1": 5,
+      "extend": 2,
+      "adapted": 3,
+      "hits": 8
+    },
+    "oct2": {
+      "moving_0": 1,
+      "weak_score": 0,
+      "prefilled": 0,
+      "available": 0,
+      "frames": 9,
+      "hits": 1
+    },
+    "p3": {
+      "moving_2": 3,
+      "weak_score": 1,
+      "prefilled": 38,
+      "bridge": 37,
+      "available": 41,
+      "frames": 45,
+      "moving_1": 2,
+      "adapted": 1,
+      "hits": 5
+    },
+    "test1": {
+      "moving_2": 1,
+      "weak_score": 0,
+      "prefilled": 10,
+      "bridge": 9,
+      "available": 10,
+      "frames": 18,
+      "moving_0": 1,
+      "adapted": 1,
+      "hits": 2
+    },
+    "v4": {
+      "moving_2": 34,
+      "weak_score": 21,
+      "prefilled": 280,
+      "bridge": 242,
+      "available": 297,
+      "frames": 414,
+      "moving_1": 12,
+      "extend": 24,
+      "adapted": 14,
+      "hits": 46
+    },
+    "v5": {
+      "moving_1": 6,
+      "weak_score": 4,
+      "prefilled": 25,
+      "available": 27,
+      "frames": 63,
+      "extend": 3,
+      "bridge": 22,
+      "moving_2": 1,
+      "hits": 7
+    }
+  },
+  "geometry": {
+    "tripod": {
+      "evidence": {
+        "p2": {
+          "matched": {
+            "sparse": 27,
+            "turn": 18,
+            "apart": 2
+          },
+          "unresolved": {},
+          "other": {
+            "sparse": 2,
+            "turn": 1
+          }
+        },
+        "p3": {
+          "matched": {
+            "apart": 5,
+            "sparse": 29,
+            "turn": 14
+          },
+          "unresolved": {
+            "turn": 2,
+            "sparse": 2,
+            "smooth": 1
+          },
+          "other": {
+            "sparse": 2
+          }
+        }
+      },
+      "scores": {
+        "bridge": {
+          "matched": 95,
+          "calls": 113,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8716
+        },
+        "0.4": {
+          "matched": 96,
+          "calls": 115,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8727
+        },
+        "0.1": {
+          "matched": 96,
+          "calls": 129,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8205
+        }
+      }
+    },
+    "validation": {
+      "evidence": {
+        "v4": {
+          "matched": {
+            "sparse": 6,
+            "turn": 2
+          },
+          "unresolved": {
+            "sparse": 36,
+            "smooth": 7,
+            "apart": 2,
+            "turn": 1
+          },
+          "other": {
+            "sparse": 9
+          }
+        },
+        "v5": {
+          "matched": {
+            "turn": 11,
+            "sparse": 7
+          },
+          "unresolved": {
+            "sparse": 7
+          },
+          "other": {
+            "sparse": 17,
+            "apart": 1
+          }
+        }
+      },
+      "scores": {
+        "bridge": {
+          "matched": 26,
+          "calls": 45,
+          "total": 106,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.3444
+        },
+        "0.4": {
+          "matched": 27,
+          "calls": 49,
+          "total": 106,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.3484
+        },
+        "0.1": {
+          "matched": 27,
+          "calls": 60,
+          "total": 106,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.3253
+        }
+      }
+    }
+  }
+}

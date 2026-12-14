@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snufspin · Contact review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:18px 26px 32px;background:#10161c;color:#f6f8fa;font:15px system-ui;max-width:1600px}
+header,nav,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{margin-bottom:14px}b{font-size:19px}
+small,aside{color:#adbdc9}.push{margin-left:auto}button,select{border:1px solid #42525e;border-radius:6px;color:#edf4fb;background:#202b35;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover,button:focus-visible,select:focus-visible{border-color:#b2ec67}button:disabled{opacity:.48;cursor:default}.lime{background:#c6f573;color:#10220e;font-weight:650}#status{color:#bff38b}
+main{position:relative;margin:12px auto;max-width:calc((100vh - 288px)*1.76);min-width:min(100%,600px)}canvas{width:100%;display:block;cursor:crosshair;touch-action:none;background:#05080b}
+#zoom{position:absolute;top:12px;right:12px;pointer-events:none;width:190px;height:190px;border:2px solid white;display:none}
+#strip{display:flex;gap:6px;justify-content:center;margin:12px 0}#strip button{font-size:13px;min-width:0;flex:1;max-width:120px;padding:7px 0;border-bottom:4px solid #3c4956}#strip .done{border-bottom-color:#bbec6c}
+#strip .current{outline:2px solid #ffca4b}#strip .contact{color:#ffd97b}aside{line-height:1.65;margin-top:12px}#error{color:#ff997f}
+</style>
+<header><b>Snufspin</b> Contact review <small id="progress"></small><span class="push" id="status"></span>
+<button id="export">Export JSON</button><button id="restore">Import</button><input type="file" id="file" accept=".json" hidden></header>
+<nav><button id="prev">Previous hit</button><select id="hits" aria-label="Hit"></select><button id="next">Next hit</button>
+<span class="push" id="info"></span><button id="toggle">Hide marks</button></nav>
+<div id="error"></div>
+<main><canvas id="scene"></canvas><canvas width="190" height="190" id="zoom"></canvas></main>
+<div id="strip"></div>
+<footer><button id="keep" class="lime">Accept ↵</button><button id="absent">No visible ball · X</button>
+<button id="unsure">Unsure · U</button><button id="reset">Reset frame</button>
+<button id="skip" class="push">Skip to next unreviewed</button></footer>
+<aside>The gold tick marks the reviewed hit. Times are milliseconds from that hit. A green ring shows the proposed ball and blue rings show alternatives. Click the ball to correct its center. Use ← and → to step between samples. Hold Shift to hide rings. Untouched frames stay unreviewed. Drafts save in this browser. Export to keep a portable copy.</aside>
+<script>
+const $=id=>document.getElementById(id), canvas=$('scene'),ctx=canvas.getContext('2d'),lens=$('zoom'),mag=lens.getContext('2d');
+let rows=[],flat=[],i=0,j=0,changes={},cache=new Map(),visible=true,shift=false,store;
+const at=()=>rows[i], frame=()=>at().frames[j], id=(a=i,b=j)=>rows[a].video_sha256+'-'+rows[a].frames[b].frame;
+const err=e=>$('error').textContent=String(e);
+function image(src){
+ if(!cache.has(src)){
+  let im=new Image();im.onload=()=>{if(frame().image===src)paint()};im.onerror=()=>err('Could not load '+src);
+  cache.set(src,im);im.src=src;
+  if(cache.size>24)cache.delete(cache.keys().next().value)
+ }
+ return cache.get(src)
+}
+function ready(){
+ let im=image(frame().image);
+ return im.complete&&im.naturalWidth>0
+}
+function paint(){
+ let f=frame(),im=image(f.image),edit=changes[id()],xy=edit?edit.xy:f.proposal?.xy;
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ $('keep').disabled=!ready()||!xy;
+ $('absent').disabled=$('unsure').disabled=!ready();
+ if(!ready())return;
+ ctx.drawImage(im,0,0);
+ if(!visible||shift)return;
+ function circle([x,y],color,r){ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.lineWidth=6;ctx.strokeStyle='#000b';ctx.stroke();ctx.lineWidth=3;ctx.strokeStyle=color;ctx.stroke()}
+ if(!edit)for(let p of f.options)if(!f.proposal||p.xy[0]!==xy[0]||p.xy[1]!==xy[1])circle(p.xy,'#58c5ff',15);
+ if(xy)circle(xy,'#baff45',21)
+}
+function show(){
+ let r=at(),f=frame(),edit=changes[id()];
+ $('hits').value=i;$('prev').disabled=!i;$('next').disabled=i===rows.length-1;
+ canvas.width=r.size[0];canvas.height=r.size[1];lens.style.display='none';
+ $('info').textContent='Frame '+f.frame+' · '+(edit?.status??f.proposal?.source??'No proposal');
+ $('status').textContent=Object.keys(changes).length+' / '+flat.length+' frames reviewed';
+ $('progress').textContent='Hit '+(i+1)+' of '+rows.length;
+ $('strip').replaceChildren(...r.frames.map((v,k)=>{
+  let b=document.createElement('button');let dt=Math.round(1000*(v.time_s-r.time_s));b.textContent=(dt>0?'+':'')+dt;
+  b.className=[changes[id(i,k)]?'done':'',k===j?'current':'',v.frame===r.center?'contact':''].join(' ');
+  b.onclick=()=>{j=k;show()};return b
+ }));
+ paint();for(let a of r.frames)image(a.image)
+}
+function go(n){i=n;j=at().frames.findIndex(f=>f.frame===at().center);show()}
+function step(n){let pos=flat.findIndex(v=>v[0]===i&&v[1]===j)+n;if(flat[pos]){[i,j]=flat[pos];show()}}
+function save(){try{localStorage.setItem(store,JSON.stringify(changes))}catch(e){err('Storage unavailable. Export before closing.')}show()}
+function mark(status,xy=null){
+ if(!rows.length||!ready())return;
+ let r=at(),f=frame();changes[id()]={clip:r.id,video_sha256:r.video_sha256,frame:f.frame,time_s:f.time_s,status,xy};
+ save();if(status!=='corrected')step(1)
+}
+function point(e){let b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height]}
+canvas.onclick=e=>mark('corrected',point(e).map(a=>Math.round(a*10)/10));
+canvas.onpointermove=e=>{
+ let [x,y]=point(e),im=image(frame().image);if(!im.complete||!im.naturalWidth)return;
+ lens.style.display='block';lens.style.right=x>.65*canvas.width?'auto':'12px';lens.style.left=x>.65*canvas.width?'12px':'auto';
+ mag.fillStyle='#000';mag.fillRect(0,0,190,190);mag.drawImage(im,x-47.5,y-47.5,95,95,0,0,190,190);
+ mag.strokeStyle='#daff67';mag.beginPath();mag.arc(95,95,9,0,2*Math.PI);mag.stroke()
+};
+canvas.onpointerleave=()=>lens.style.display='none';
+$('prev').onclick=()=>go(i-1);$('next').onclick=()=>go(i+1);$('hits').onchange=e=>{go(+e.target.value);e.target.blur()};
+$('absent').onclick=()=>mark('absent');$('unsure').onclick=()=>mark('unsure');
+$('keep').onclick=()=>{let change=changes[id()];if(change?.xy)step(1);else if(frame().proposal)mark('accepted',frame().proposal.xy)};
+$('reset').onclick=()=>{delete changes[id()];save()};
+$('skip').onclick=()=>{let p=flat.findIndex(([a,b])=>a===i&&b===j);for(let n=1;n<=flat.length;n++){let [a,b]=flat[(n+p)%flat.length];if(!changes[id(a,b)]){i=a;j=b;show();break}}};
+$('toggle').onclick=()=>{visible=!visible;$('toggle').textContent=visible?'Hide marks':'Show marks';paint()};
+$('export').onclick=()=>{
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({batch:store,changes},null,2)],{type:'application/json'}));
+ a.download='snufspin-corrections.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+};
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{
+ let data=JSON.parse(await e.target.files[0].text()),keys=new Set(flat.map(([a,b])=>id(a,b)));
+ if(data.batch!==store||Object.entries(data.changes).some(([k,v])=>!keys.has(k)||k!==v.video_sha256+'-'+v.frame))throw Error('Wrong batch');
+ if(confirm('Merge these corrections? Imported decisions replace matching frames.')){Object.assign(changes,data.changes);save()}
+}catch(e){err(e)}};
+window.onkeydown=e=>{if(!store||!rows.length||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT')return;
+ if(e.key==='Shift'){shift=true;paint();return}
+ let fn={ArrowLeft:()=>step(-1),ArrowRight:()=>step(1),Enter:()=>$('keep').click(),x:()=>$('absent').click(),u:()=>$('unsure').click()}[e.key];
+ if(fn){e.preventDefault();if(!e.repeat||e.key.startsWith('Arrow'))fn()}
+};
+window.onkeyup=e=>{if(e.key==='Shift'&&rows.length){shift=false;paint()}};
+const controls=document.querySelectorAll('button,select');
+controls.forEach(c=>c.disabled=true);
+fetch('review.json').then(x=>x.json()).then(async data=>{
+ rows=data;flat=rows.flatMap((r,a)=>r.frames.map((_,b)=>[a,b]));
+ let bytes=new TextEncoder().encode(JSON.stringify(rows));
+ store='snufspin-'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(v=>v.toString(16).padStart(2,'0')).join('');
+ try{changes=JSON.parse(localStorage.getItem(store)||'{}')}catch(e){err(e)}
+ rows.forEach((r,n)=>$('hits').add(new Option(r.id.toUpperCase()+' · '+r.time_s.toFixed(2)+' s',n)));controls.forEach(c=>c.disabled=false);go(0)
+}).catch(err);
+</script></html>
