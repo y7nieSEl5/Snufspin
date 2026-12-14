@@ -21,6 +21,9 @@ pub struct Args {
     /// Generate multi-point activity sequences with explicit state boundaries.
     #[arg(long, conflicts_with_all = ["timelines", "player_context"])]
     activities: bool,
+    /// Add low pickups, backspin drops and a same-side travel limit.
+    #[arg(long, requires = "activities")]
+    varied_shots: bool,
     /// Attach synthetic player context to each measured and distractor ball token.
     #[arg(long)]
     player_context: bool,
@@ -36,6 +39,8 @@ struct Event {
     kind: &'static str,
     #[serde(skip)]
     serve: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    drop_shot: bool,
 }
 
 impl Event {
@@ -45,6 +50,7 @@ impl Event {
             position_m: point.state.position_m,
             kind,
             serve: false,
+            drop_shot: false,
         }
     }
 }
@@ -118,15 +124,38 @@ fn assign_onsets(events: &[Event], samples: &mut [Sample]) {
 
 type Transitions = Vec<(f64, &'static str)>;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Legacy,
+    Activities,
+    Varied,
+}
+
+// A soft backspin shot. Reject candidates by their simulated landing and
+// second bounce below, including on shots cut short by a return.
+fn drop_velocity(local: Vector3, rng: &mut impl Rng) -> Vector3 {
+    let dx = COURT_LENGTH_M / 2. + rng.random_range(1.0..3.2) - local[0];
+    let dy = rng.random_range(2.0..9.0) - local[1];
+    let flight = rng.random_range(0.55..0.95) + 0.055 * dx;
+    let scale = (1.0 + 0.012 * dx) / flight;
+    [
+        scale * dx,
+        scale * dy,
+        0.5 * GRAVITY_M_S2 * flight - local[2] / flight,
+    ]
+}
+
 fn rally(
     hits: usize,
     camera: &Camera,
     clock: CaptureClock,
     background: Option<&timeline::Background>,
     noise: &Noise,
-    activities: bool,
+    mode: Mode,
     rng: &mut impl Rng,
 ) -> Option<(Vec<Event>, Vec<Sample>, Transitions)> {
+    let activities = mode != Mode::Legacy;
+    let varied = mode == Mode::Varied;
     let fps = clock.fps;
     let params = Parameters::sample(rng);
     let aero = AeroParams {
@@ -155,7 +184,7 @@ fn rally(
     let dribble = (background.is_some() && opener.is_serve() && rng.random_bool(0.6))
         .then(|| timeline::Dribble::sample(fps, rng));
     let opening_time = toss_duration + dribble.map_or(0., |d| d.duration_s);
-    let mut events = Vec::new();
+    let mut events: Vec<Event> = Vec::new();
     let mut samples = Vec::new();
     let mut states = Vec::new();
     if activities {
@@ -183,14 +212,33 @@ fn rally(
         let allow_error = shot + 1 == hits && rng.random_bool(0.35);
         let lob = shot > 0 && rng.random_bool(0.10);
         let net_error = background.is_some() && shot + 1 == hits && rng.random_bool(0.14);
+        let drop_shot = varied
+            && shot > 0
+            && !volley
+            && !delayed
+            && !lob
+            && !net_error
+            && !allow_error
+            && rng.random_bool(0.14);
+        let allow_low = varied && !volley && (drop_shot || rng.random_bool(0.16));
+        let last_receiver = events.iter().rev().find(|e| e.kind == "hit");
         let (launch, incoming, rebound, extra, intercept, to_far, out) =
             (0..128).find_map(|_| {
-                let spin = profile.spin_rad_s(rng);
+                let spin = if drop_shot {
+                    [
+                        rng.random_range(-220.0..-65.0),
+                        rng.random_range(-45.0..45.0),
+                    ]
+                } else {
+                    profile.spin_rad_s(rng)
+                };
                 let (pos, vel) = if let Some(p) = racket {
                     let pos = p.state.position_m;
                     let near = pos[0] < COURT_LENGTH_M / 2.;
                     let local = if near { pos } else { mirror(pos) };
-                    let v = if lob {
+                    let v = if drop_shot {
+                        drop_velocity(local, rng)
+                    } else if lob {
                         // High arc with a deep target. Trace and reject with the same RK4 checks.
                         let flight = rng.random_range(1.7..2.5);
                         let target = rng.random_range(17.0..23.5);
@@ -246,6 +294,7 @@ fn rally(
                     || landing[0] < COURT_LENGTH_M / 2.
                     || landing[0] > COURT_LENGTH_M + 4.
                     || (out && !allow_error)
+                    || (drop_shot && landing[0] > COURT_LENGTH_M / 2. + 3.)
                 {
                     return None;
                 }
@@ -260,6 +309,11 @@ fn rally(
                     next_frame(clock, bounce.time_s),
                 );
                 if !rebound.ends_at_contact || rebound.intersects_net() {
+                    return None;
+                }
+                if drop_shot
+                    && (rebound.end().state.position_m[0] - COURT_LENGTH_M / 2.).abs() > 6.4
+                {
                     return None;
                 }
                 let extra = delayed.then(|| {
@@ -292,9 +346,18 @@ fn rally(
                                 } else {
                                     mirror(p.state.position_m)
                                 };
+                                if varied && let Some(last) = last_receiver {
+                                    let [a, b, _] = last.position_m;
+                                    let [u, v, _] = p.state.position_m;
+                                    // Generous reach allowance for racket, stance and lateral movement.
+                                    if (u - a).hypot(v - b) > 2.5 + 7.0 * (p.time_s - last.time_s) {
+                                        return false;
+                                    }
+                                }
                                 (COURT_LENGTH_M / 2. + 1.0..=COURT_LENGTH_M + 3.0).contains(&x)
                                     && (-1.0..=COURT_WIDTH_M + 1.0).contains(&y)
-                                    && (if delayed { 0.22 } else { 0.55 }..=2.15).contains(&z)
+                                    && (if delayed || allow_low { 0.22 } else { 0.55 }..=2.15)
+                                        .contains(&z)
                             })
                         })
                         .collect();
@@ -333,6 +396,7 @@ fn rally(
         }
         let mut hit = Event::at(launch, "hit");
         hit.serve = shot == 0 && opener.is_serve();
+        hit.drop_shot = drop_shot;
         events.push(hit);
         let end = intercept.map_or(f64::INFINITY, |p| p.time_s);
         for (arc, phase) in [
@@ -476,7 +540,7 @@ pub fn generate(args: Args) -> Result<()> {
     let mut pose_rng = ChaCha8Rng::seed_from_u64(args.seed ^ 0x927b_043c_137e_7921);
     for id in 0..args.rallies {
         if args.activities {
-            let row = timeline::session(id, &noise, &mut rng)
+            let row = timeline::session(id, &noise, args.varied_shots, &mut rng)
                 .with_context(|| format!("could not generate activity session {id}"))?;
             write_line(&mut writer, &row)?;
             continue;
@@ -506,6 +570,7 @@ mod tests {
             position_m: [0.; 3],
             kind: "hit",
             serve: false,
+            drop_shot: false,
         });
         let mut samples = [
             (0.1, false),

@@ -67,8 +67,14 @@ fn transport(pass: bool, clock: CaptureClock, rng: &mut impl Rng) -> Vec<Point> 
 pub(in crate::real_physics_data::rally) fn session(
     id: usize,
     noise: &Noise,
+    varied: bool,
     rng: &mut impl Rng,
 ) -> Option<serde_json::Value> {
+    let mode = if varied {
+        Mode::Varied
+    } else {
+        Mode::Activities
+    };
     let fps = if rng.random_bool(0.5) { 30 } else { 60 };
     let clock = CaptureClock {
         fps,
@@ -114,7 +120,7 @@ pub(in crate::real_physics_data::rally) fn session(
         }
         let hits = rng.random_range(1..=12);
         let (marks, obs, transitions) =
-            (0..200).find_map(|_| rally(hits, &camera, clock, Some(&bg), noise, true, rng))?;
+            (0..200).find_map(|_| rally(hits, &camera, clock, Some(&bg), noise, mode, rng))?;
         states.extend(
             transitions
                 .into_iter()
@@ -142,12 +148,38 @@ pub(in crate::real_physics_data::rally) fn session(
 mod tests {
     use super::*;
     #[test]
+    fn drops_land_short() {
+        let mut rng = ChaCha8Rng::seed_from_u64(601);
+        let noise = Noise::load().unwrap();
+        let mut count = 0;
+        for id in 0..32 {
+            let row = session(id, &noise, true, &mut rng).unwrap();
+            let marks = row["events"].as_array().unwrap();
+            for (i, e) in marks.iter().enumerate() {
+                if e["drop_shot"] != true {
+                    continue;
+                }
+                assert_eq!(e["kind"], "hit");
+                let bounce = &marks[i + 1];
+                assert_eq!(bounce["kind"], "bounce");
+                let x = bounce["position_m"][0].as_f64().unwrap() - COURT_LENGTH_M / 2.;
+                assert!(
+                    x.abs() <= 3.
+                        && x * (e["position_m"][0].as_f64().unwrap() - COURT_LENGTH_M / 2.) < 0.
+                );
+                count += 1;
+            }
+        }
+        assert!(count > 0);
+    }
+
+    #[test]
     fn activity_boundaries_and_second_bounces() {
         let mut rng = ChaCha8Rng::seed_from_u64(601);
         let noise = Noise::load().unwrap();
         let mut seen = std::collections::BTreeSet::new();
         for id in 0..40 {
-            let row = session(id, &noise, &mut rng).unwrap();
+            let row = session(id, &noise, false, &mut rng).unwrap();
             let states: Vec<(f64, String)> = serde_json::from_value(row["states"].clone()).unwrap();
             assert_eq!(states[0].0, 0.);
             assert!(states.windows(2).all(|w| w[0].0 < w[1].0));

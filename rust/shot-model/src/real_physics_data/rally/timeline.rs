@@ -304,7 +304,7 @@ pub(super) fn generate(
         return (0..100).find_map(|_| {
             let clock = sample_clock(rng);
             let camera = sample_camera(rng.random_bool(0.35), DEFAULT_FOCAL_PX, rng);
-            let (events, samples, _) = rally(hits, &camera, clock, None, noise, false, rng)?;
+            let (events, samples, _) = rally(hits, &camera, clock, None, noise, Mode::Legacy, rng)?;
             Some((camera, clock.fps, events, samples))
         });
     }
@@ -325,8 +325,8 @@ pub(super) fn generate(
     }
     for i in 0..points {
         let hits = rng.random_range(1..=10);
-        let (mut marks, mut observations, _) =
-            (0..200).find_map(|_| rally(hits, &camera, clock, Some(&bg), noise, false, rng))?;
+        let (mut marks, mut observations, _) = (0..200)
+            .find_map(|_| rally(hits, &camera, clock, Some(&bg), noise, Mode::Legacy, rng))?;
         for event in &mut marks {
             event.time_s += f64::from(start);
         }

@@ -520,12 +520,14 @@ mod tests {
                 position_m: [2., 4., 1.2],
                 kind: "hit",
                 serve: false,
+                drop_shot: false,
             },
             Event {
                 time_s: 3.5,
                 position_m: [12., 5., 0.],
                 kind: "bounce",
                 serve: false,
+                drop_shot: false,
             },
         ];
         let simulate = |events: &[Event]| {
