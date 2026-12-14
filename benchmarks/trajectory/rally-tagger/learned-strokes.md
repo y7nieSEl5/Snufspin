@@ -56,3 +56,24 @@ python3 "$b/stroke_replay_check.py" "$review" "$prior" "$out"
 ~~~
 
 The replay uses the bundled September-excluded weights. The corresponding training output is `september.npz`. For a new clip use `--stroke-model "$b/stroke-all.npz"` and the matching pose report. The latter checkpoint has no independent score. Omit the frame, volley and fit arguments for stroke-only classification. The classifier never needs the review labels at inference. Use one camera behind either baseline.
+
+## Blinded human audit of September
+
+A reviewer labeled a uniform sample of 40 of the original 304 assisted hit marks with predictions hidden until completion. The September-excluded model, the rules and all hit times were fixed in advance. These three recordings have been used during development. Keep these answers for evaluation only. One T3 mark at 224.708 s was labeled no hit. The 39 other answers comprised 33 forehands and six backhands. Near and far describe the player's distance from the camera.
+
+| Method | Correct player and stroke | Wrong player | Wrong stroke | No label on matched hit | Unmatched mark |
+|---|---:|---:|---:|---:|---:|
+| Temporal | 31 | 0 | 1 | 2 | 5 |
+| Previous rules | 32 | 0 | 0 | 2 | 5 |
+
+On the 31 shots both labeled, both were correct. At T1 14.181 s the model called a far backhand a forehand and the rules abstained. At T3 43.410 s the rules correctly called a far forehand and the model abstained. Both abstained at T2 221.205 s. The model was correct on 14 of 17 near shots and 17 of 22 far shots including misses. The two confirmed playing hands were both right-handed and correctly inferred in T1. The other four slots were marked unsure. All 34 matched valid shots also agreed with the provisional visual labels, including three from the challenge set. This sample cannot establish an advantage over the previous rules, performance on lefties or accuracy on unseen players.
+
+The 100 ms one-to-one matching used the full clip before sampling. At T1 100 s the nearest call was 100.098 ms early. At T2 209.359 s a call already matched another mark 33 ms earlier. Both remain misses under the frozen protocol. At T2 29.563, 153.770 and 185.202 s the strongest candidates within tolerance scored 0.477, 0.330 and 0.380 after optional arm support, below the 0.5 selection threshold.
+
+Across all three clips the selection replay reproduced all 266 calls. With the original 237 matches fixed, 34 of the 67 unmatched marks could pair with a rejected candidate. There were 455 rejected candidates overall. This measures potential coverage and does not establish that accepting those candidates would improve precision. The sample was drawn from hit marks and cannot estimate false positives across a video.
+
+Run the scorer with the original September context model, tracks, 10 Hz player reports, two replay folders and private review export. It reconstructs the sample and checks every prediction against the frozen audit ID before counting answers.
+
+~~~bash
+python3 "$b/stroke_audit.py" "$review" "$prior" "$out" "$review/stroke-audit-40.json"
+~~~
