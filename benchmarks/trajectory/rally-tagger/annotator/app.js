@@ -3,8 +3,9 @@
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const video = $('video');
-const names = {live:'Live play', dead:'Downtime', hit:'Hit', bounce:'Bounce', net:'Net', note:'Note'};
-const isPhase = k => k === 'live' || k === 'dead';
+const independent = () => Boolean(clips?.[id]?.independent);
+const names = {unknown:'Unsure',live:'Live play', dead:'Downtime', hit:'Hit', bounce:'Bounce', net:'Net', note:'Note'};
+const isPhase = k => k === 'live' || k === 'dead' || k === 'unknown';
 const icons = {
   play:'M7 4L20 12L7 20Z', pause:'M7 5V19M17 5V19',
   next:'M5 5L15 12L5 19ZM19 5V19', back:'M19 5L9 12L19 19ZM5 5V19',
@@ -74,7 +75,7 @@ function modal(title, content, actions = []) {
 $('#dismiss').onclick = () => $('#dialog').close();
 $('#keys').onclick = () => modal('Keyboard shortcuts', [
   ['Play / pause','Space'], ['Step one frame','←','→'], ['Jump one second','Shift','← / →'],
-  ['Next WASB detection / confirm first clean after hit','J','V'],
+  independent() ? ['Unsure until next state','U'] : ['Next WASB detection / confirm first clean after hit','J','V'],
   ['Previous / next mark','[',']'], ['Live play / downtime','L','D'], ['Hit · unknown / near / far','H','1','2'],
   ['Bounce / net / note','B','N','M'], ['Zoom in or reset','Z'], ['Delete selected mark','Delete'],
   ['Undo / redo','⌘ Z','⇧ ⌘ Z'], ['Close details','Esc']
@@ -343,6 +344,8 @@ function drawNav() {
 function openClip(key) {
   pause();
   id = key;
+  document.body.classList.toggle('independent',independent());
+  $('.tools [data-kind=unknown]').hidden = !independent();
   times = clips[id].times;
   duration = times.at(-1)*2-times.at(-2);
   selected = null;
@@ -382,6 +385,7 @@ function drawLog(scroll = false) {
       empty.innerHTML = '<strong>Start at frame 0</strong><p>Choose the state you see. It stays in effect until you change it.</p>'+
         '<p><kbd>L</kbd> Live play &nbsp; <kbd>D</kbd> Downtime</p><p>Mark every racket contact with <kbd>H</kbd> or use <kbd>1</kbd> near and <kbd>2</kbd> far. A hit starts live play automatically.</p>'+
         '<p>Use ← and → to fine-tune the frame. Click the video to zoom.</p><p>Mark bounces (B) and net contacts (N). ' + (clips[id].points ? 'After marking a hit, check the ring on that frame. J steps to the next WASB point. Press V on the first clean outgoing ball. Leave it blank if unsure.' : '') + '</p>';
+      if (independent()) empty.innerHTML = '<strong>Start at frame 0</strong><p><kbd>L</kbd> Live · <kbd>D</kbd> Dead · <kbd>U</kbd> Unsure</p><p>Mark each change of state yourself. Include serve starts and the end of play. Keep intentional second bounces live. Use dead for retrieval, loose balls and waiting.</p><p><kbd>H</kbd> Hit · <kbd>B</kbd> Bounce · <kbd>N</kbd> Net</p><p>Hits never set a state. Add notes with M for drills, extra balls or occlusions. Use arrows to step and click to zoom.</p>';
       const start = node('button','Go to frame 0');
       start.onclick = () => seek(0);
       empty.append(start);
@@ -443,7 +447,7 @@ function commit() {
   let current;
   for (const m of ordered) {
     if (isPhase(m.kind)) current = m.kind;
-    if (m.kind === 'hit' && current !== 'live') {
+    if (!independent() && m.kind === 'hit' && current !== 'live') {
       marks().push({kind:'live',frame:m.frame,automatic:true});
       current = 'live';
     }
@@ -471,9 +475,10 @@ function add(kind,side='') {
   filter = 'all';
   const existing = marks().find(m => m.frame === frame && (m.kind === kind || isPhase(m.kind) && isPhase(kind)));
   if (existing?.kind === kind && !existing.automatic && (!side || existing.side === side)) return select(existing);
+  if (independent() && kind === 'hit' && phase(frame) === 'dead') return toast('Set Live or Unsure first. The hit will not change the state.');
   if (kind === 'dead' && hits().some(m => m.frame === frame)) return toast('Move the hit or start downtime one frame later.');
   record();
-  if (kind === 'hit') {
+  if (!independent() && kind === 'hit') {
     draft().marks = marks().filter(m => m.frame !== frame || m.kind !== 'dead');
   }
   if (existing) {
@@ -530,8 +535,8 @@ for (const key of ['side','stroke','uncertain','note']) {
 $('#finish').onclick = () => {
   pause();
   if (draft().done) { draft().done = false; render(); save(); return; }
-  if (!phase(0)) { seek(0); return toast('Choose Live play or Downtime for frame 0.'); }
-  const conflict = hits().find(m => phase(m.frame) !== 'live');
+  if (!phase(0)) { seek(0); return toast('Choose a play state for frame 0.'); }
+  const conflict = hits().find(m => phase(m.frame) !== 'live' && phase(m.frame) !== 'unknown');
   if (conflict) { select(conflict); return toast('This hit falls in downtime. Set Live play here or move the mark.'); }
   modal('Finish '+clips[id].title+'?', '<p>'+$('#hits').textContent+' · '+$('#downtime').textContent+
     '</p><p>Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. Approximate hits still count.</p>',
@@ -563,6 +568,7 @@ document.addEventListener('keydown', e => {
     arrowright:()=>seek(e.shiftKey ? frameAt(times[frame]+1) : frame+1),
     home:()=>seek(0),end:()=>seek(times.length-1),'[':()=>jump(-1),']':()=>jump(1),
     u:()=>{
+      if (independent()) return add('unknown');
       if (!clips[id].points) return;
       if (draft().done) return toast('Click Finished · Edit clip first.');
       const list = hits().filter(m=>m.onset == null && m !== selected);

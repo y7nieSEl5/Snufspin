@@ -115,24 +115,45 @@ def load_batch(directory):
     return clips, videos
 
 
+def blind_batch(directory):
+    """Load only the expected proxies, never detections, labels or predictions."""
+    keys = {'validation': ['v1','v2','v3','v4','v5'], 'test': ['t1','t2','t3']}[directory.name]
+    clips, videos = {}, {}
+    for key in keys:
+        info = json.loads((directory/f'{key}.json').read_text())
+        path = directory/f'{key}.mp4'
+        digest = hashlib.sha256()
+        with path.open('rb') as stream:
+            for block in iter(lambda: stream.read(1<<20), b''):
+                digest.update(block)
+        require(info['id']==key and digest.hexdigest()==info['proxy_sha256'],f'Proxy mismatch for {key}')
+        times = info['times']
+        require(len(times)>1 and times[0]==0 and all(a<b for a,b in zip(times,times[1:])), 'Invalid clock')
+        clips[key] = dict(times=times,video_sha256=info['video_sha256'],title=key.upper(),independent=True)
+        videos[key] = path
+    return clips,videos
+
+
 def review(name, draft, clip):
     """Validate drafts without treating a partial pass as ground truth."""
     require(isinstance(draft, dict) and type(draft.get("done")) is bool
             and isinstance(draft.get("marks"), list), f"Invalid draft for {name}")
     n = len(clip["times"])
+    states = PHASES | ({"unknown"} if clip.get("independent") else set())
     seen, boundaries, events = set(), [], []
     for mark in draft["marks"]:
         require(isinstance(mark, dict), "Invalid annotation")
         frame, kind = mark.get("frame"), mark.get("kind")
-        require(type(frame) is int and 0 <= frame < n and kind in PHASES | EVENTS, "Invalid frame or kind")
-        key = (frame, "phase" if kind in PHASES else kind)
+        require(type(frame) is int and 0 <= frame < n and kind in states | EVENTS, "Invalid frame or kind")
+        key = (frame, "phase" if kind in states else kind)
         require(key not in seen, f"Duplicate {key[1]} on frame {frame}")
         seen.add(key)
         require(mark.get("side", "") in ("", "Near", "Far") and mark.get("stroke", "") in STROKES
                 and type(mark.get("uncertain", False)) is bool
                 and isinstance(mark.get("note", ""), str) and len(mark.get("note", "")) <= 1000,
                 "Invalid annotation details")
-        if kind in PHASES:
+        if kind in states:
+            require(not clip.get("independent") or not mark.get("automatic"), "Set each state by hand")
             boundaries.append((frame, kind))
         else:
             events.append(mark)
@@ -154,7 +175,12 @@ def review(name, draft, clip):
             if k == "dead"]
     for f in hits:
         require(not any(a <= f <= b for a, b in dead), f"Hit on frame {f} is in downtime")
-    return dict(frames=[0, n - 1], hit_frames=hits, downtime_frames=dead,
+    ranges = {}
+    if clip.get("independent"):
+        for label in ("live", "unknown"):
+            ranges[label+"_frames"] = [[f,end-1] for (f,k),(end,_) in
+                                      zip(boundaries,boundaries[1:]+[(n,None)]) if k==label]
+    return dict(**ranges, frames=[0, n - 1], hit_frames=hits, downtime_frames=dead,
                 events=events, video_sha256=clip["video_sha256"])
 
 
@@ -182,6 +208,17 @@ class Session:
             if export:
                 require(all(reviews.values()), "Finish all clips to export")
                 rows = [reviewed_labels(k, r, self.clips[k]["times"]) for k, r in reviews.items()]
+                for row in rows:
+                    k = row["id"]
+                    if self.clips[k].get("independent"):
+                        times = self.clips[k]["times"]
+                        for phase in ("live","unknown"):
+                            row[phase+"_s"] = [[times[a], times[b+1] if b+1<len(times) else row["interval_s"][1]]
+                                                for a,b in reviews[k][phase+"_frames"]]
+                        row["video_sha256"] = reviews[k]["video_sha256"]
+                        row["events"] = reviews[k]["events"]
+                        row["approx_s"] = [times[e["frame"]] for e in row["events"]
+                                           if e["kind"]=="hit" and e.get("uncertain")]
                 atomic_write(self.directory / "reviewed.json", json.dumps(reviews, indent=2) + "\n")
                 atomic_write(self.directory / "marks.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
             else:
@@ -332,6 +369,7 @@ def serve_players(manifest, port, open_browser, prepare_only):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
+    source.add_argument("--blind",type=Path,help="independent states and contacts in validation or test")
     source.add_argument("--batch", type=Path)
     source.add_argument("--pilot", type=Path)
     source.add_argument("--player-manifest", type=Path, help="read-only player review")
@@ -343,7 +381,10 @@ def main():
     if args.player_manifest:
         serve_players(args.player_manifest, args.port, args.open, args.prepare_only)
         return
-    if args.batch:
+    if args.blind:
+        args.output.mkdir(parents=True, exist_ok=True)
+        clips, videos = blind_batch(args.blind)
+    elif args.batch:
         args.output.mkdir(parents=True, exist_ok=True)
         clips, videos = load_batch(args.batch)
     else:

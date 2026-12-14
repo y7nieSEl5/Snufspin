@@ -154,3 +154,9 @@ h2{font-size:20px;letter-spacing:-.5px}
 #onset{color:var(--accent)}
 nav:has(button:nth-child(4)){max-width:54vw;overflow:auto}
 nav:has(button:nth-child(4)) button{white-space:nowrap;padding:8px}
+
+[data-kind=unknown]{--c:#ffc480}
+body.independent .tools{gap:5px;flex-wrap:wrap}
+body.independent .tools button{padding:0 8px;gap:6px}
+body.independent .tools b{display:none}
+body.independent nav button{padding:8px 11px}
