@@ -1,0 +1,412 @@
+{
+  "cutoff": 0.85,
+  "september": {
+    "pooled": {
+      "baseline": {
+        "calls": 266,
+        "marks": 304,
+        "matched": 237,
+        "unmatched": 29,
+        "matched_50ms": 226,
+        "intervals": 266,
+        "separated": 164
+      },
+      "timing": {
+        "calls": 279,
+        "marks": 304,
+        "matched": 250,
+        "unmatched": 29,
+        "matched_50ms": 235,
+        "intervals": 266,
+        "separated": 181
+      },
+      "recovery": {
+        "rejected": 455,
+        "matchable": 34,
+        "added": 13,
+        "recovered": 13,
+        "new_unmatched": 0
+      },
+      "same_count_context": {
+        "calls": 279,
+        "marks": 304,
+        "matched": 245,
+        "unmatched": 34,
+        "matched_50ms": 232,
+        "intervals": 266,
+        "separated": 172
+      },
+      "timing_0.8": {
+        "calls": 279,
+        "marks": 304,
+        "matched": 250,
+        "unmatched": 29,
+        "matched_50ms": 235,
+        "intervals": 266,
+        "separated": 181
+      },
+      "timing_0.9": {
+        "calls": 276,
+        "marks": 304,
+        "matched": 247,
+        "unmatched": 29,
+        "matched_50ms": 233,
+        "intervals": 266,
+        "separated": 175
+      }
+    },
+    "clips": {
+      "t1": {
+        "baseline": {
+          "calls": 41,
+          "marks": 52,
+          "matched": 36,
+          "unmatched": 5,
+          "matched_50ms": 35,
+          "intervals": 41,
+          "separated": 22
+        },
+        "timing": {
+          "calls": 43,
+          "marks": 52,
+          "matched": 38,
+          "unmatched": 5,
+          "matched_50ms": 36,
+          "intervals": 41,
+          "separated": 25
+        },
+        "recovery": {
+          "rejected": 90,
+          "matchable": 7,
+          "added": 2,
+          "recovered": 2,
+          "new_unmatched": 0
+        },
+        "same_count_context": {
+          "calls": 43,
+          "marks": 52,
+          "matched": 37,
+          "unmatched": 6,
+          "matched_50ms": 36,
+          "intervals": 41,
+          "separated": 23
+        },
+        "timing_0.8": {
+          "calls": 43,
+          "marks": 52,
+          "matched": 38,
+          "unmatched": 5,
+          "matched_50ms": 36,
+          "intervals": 41,
+          "separated": 25
+        },
+        "timing_0.9": {
+          "calls": 43,
+          "marks": 52,
+          "matched": 38,
+          "unmatched": 5,
+          "matched_50ms": 36,
+          "intervals": 41,
+          "separated": 25
+        }
+      },
+      "t2": {
+        "baseline": {
+          "calls": 116,
+          "marks": 141,
+          "matched": 108,
+          "unmatched": 8,
+          "matched_50ms": 102,
+          "intervals": 125,
+          "separated": 75
+        },
+        "timing": {
+          "calls": 124,
+          "marks": 141,
+          "matched": 116,
+          "unmatched": 8,
+          "matched_50ms": 107,
+          "intervals": 125,
+          "separated": 86
+        },
+        "recovery": {
+          "rejected": 200,
+          "matchable": 18,
+          "added": 8,
+          "recovered": 8,
+          "new_unmatched": 0
+        },
+        "same_count_context": {
+          "calls": 124,
+          "marks": 141,
+          "matched": 113,
+          "unmatched": 11,
+          "matched_50ms": 105,
+          "intervals": 125,
+          "separated": 81
+        },
+        "timing_0.8": {
+          "calls": 124,
+          "marks": 141,
+          "matched": 116,
+          "unmatched": 8,
+          "matched_50ms": 107,
+          "intervals": 125,
+          "separated": 86
+        },
+        "timing_0.9": {
+          "calls": 121,
+          "marks": 141,
+          "matched": 113,
+          "unmatched": 8,
+          "matched_50ms": 105,
+          "intervals": 125,
+          "separated": 80
+        }
+      },
+      "t3": {
+        "baseline": {
+          "calls": 109,
+          "marks": 111,
+          "matched": 93,
+          "unmatched": 16,
+          "matched_50ms": 89,
+          "intervals": 100,
+          "separated": 67
+        },
+        "timing": {
+          "calls": 112,
+          "marks": 111,
+          "matched": 96,
+          "unmatched": 16,
+          "matched_50ms": 92,
+          "intervals": 100,
+          "separated": 70
+        },
+        "recovery": {
+          "rejected": 165,
+          "matchable": 9,
+          "added": 3,
+          "recovered": 3,
+          "new_unmatched": 0
+        },
+        "same_count_context": {
+          "calls": 112,
+          "marks": 111,
+          "matched": 95,
+          "unmatched": 17,
+          "matched_50ms": 91,
+          "intervals": 100,
+          "separated": 68
+        },
+        "timing_0.8": {
+          "calls": 112,
+          "marks": 111,
+          "matched": 96,
+          "unmatched": 16,
+          "matched_50ms": 92,
+          "intervals": 100,
+          "separated": 70
+        },
+        "timing_0.9": {
+          "calls": 112,
+          "marks": 111,
+          "matched": 96,
+          "unmatched": 16,
+          "matched_50ms": 92,
+          "intervals": 100,
+          "separated": 70
+        }
+      }
+    }
+  },
+  "development": {
+    "pooled": {
+      "baseline": {
+        "calls": 155,
+        "marks": 211,
+        "matched": 146,
+        "unmatched": 9,
+        "matched_50ms": 123
+      },
+      "timing": {
+        "calls": 156,
+        "marks": 211,
+        "matched": 147,
+        "unmatched": 9,
+        "matched_50ms": 124
+      },
+      "recovery": {
+        "rejected": 266,
+        "matchable": 16,
+        "added": 1,
+        "recovered": 1,
+        "new_unmatched": 0
+      },
+      "timing_0.8": {
+        "calls": 157,
+        "marks": 211,
+        "matched": 147,
+        "unmatched": 10,
+        "matched_50ms": 124
+      },
+      "timing_0.9": {
+        "calls": 155,
+        "marks": 211,
+        "matched": 146,
+        "unmatched": 9,
+        "matched_50ms": 123
+      }
+    },
+    "clips": {
+      "p2": {
+        "baseline": {
+          "calls": 49,
+          "marks": 50,
+          "matched": 48,
+          "unmatched": 1,
+          "matched_50ms": 40
+        },
+        "timing": {
+          "calls": 49,
+          "marks": 50,
+          "matched": 48,
+          "unmatched": 1,
+          "matched_50ms": 40
+        },
+        "recovery": {
+          "rejected": 28,
+          "matchable": 1,
+          "added": 0,
+          "recovered": 0,
+          "new_unmatched": 0
+        },
+        "timing_0.8": {
+          "calls": 50,
+          "marks": 50,
+          "matched": 48,
+          "unmatched": 2,
+          "matched_50ms": 40
+        },
+        "timing_0.9": {
+          "calls": 49,
+          "marks": 50,
+          "matched": 48,
+          "unmatched": 1,
+          "matched_50ms": 40
+        }
+      },
+      "p3": {
+        "baseline": {
+          "calls": 52,
+          "marks": 55,
+          "matched": 50,
+          "unmatched": 2,
+          "matched_50ms": 41
+        },
+        "timing": {
+          "calls": 53,
+          "marks": 55,
+          "matched": 51,
+          "unmatched": 2,
+          "matched_50ms": 42
+        },
+        "recovery": {
+          "rejected": 26,
+          "matchable": 2,
+          "added": 1,
+          "recovered": 1,
+          "new_unmatched": 0
+        },
+        "timing_0.8": {
+          "calls": 53,
+          "marks": 55,
+          "matched": 51,
+          "unmatched": 2,
+          "matched_50ms": 42
+        },
+        "timing_0.9": {
+          "calls": 52,
+          "marks": 55,
+          "matched": 50,
+          "unmatched": 2,
+          "matched_50ms": 41
+        }
+      },
+      "v4": {
+        "baseline": {
+          "calls": 21,
+          "marks": 63,
+          "matched": 17,
+          "unmatched": 4,
+          "matched_50ms": 16
+        },
+        "timing": {
+          "calls": 21,
+          "marks": 63,
+          "matched": 17,
+          "unmatched": 4,
+          "matched_50ms": 16
+        },
+        "recovery": {
+          "rejected": 135,
+          "matchable": 10,
+          "added": 0,
+          "recovered": 0,
+          "new_unmatched": 0
+        },
+        "timing_0.8": {
+          "calls": 21,
+          "marks": 63,
+          "matched": 17,
+          "unmatched": 4,
+          "matched_50ms": 16
+        },
+        "timing_0.9": {
+          "calls": 21,
+          "marks": 63,
+          "matched": 17,
+          "unmatched": 4,
+          "matched_50ms": 16
+        }
+      },
+      "v5": {
+        "baseline": {
+          "calls": 33,
+          "marks": 43,
+          "matched": 31,
+          "unmatched": 2,
+          "matched_50ms": 26
+        },
+        "timing": {
+          "calls": 33,
+          "marks": 43,
+          "matched": 31,
+          "unmatched": 2,
+          "matched_50ms": 26
+        },
+        "recovery": {
+          "rejected": 77,
+          "matchable": 3,
+          "added": 0,
+          "recovered": 0,
+          "new_unmatched": 0
+        },
+        "timing_0.8": {
+          "calls": 33,
+          "marks": 43,
+          "matched": 31,
+          "unmatched": 2,
+          "matched_50ms": 26
+        },
+        "timing_0.9": {
+          "calls": 33,
+          "marks": 43,
+          "matched": 31,
+          "unmatched": 2,
+          "matched_50ms": 26
+        }
+      }
+    }
+  }
+}

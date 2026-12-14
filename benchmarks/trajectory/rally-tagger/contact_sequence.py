@@ -129,7 +129,16 @@ def select(items, threshold=0.5, gap=0.0):
     return sorted(calls)
 
 
-def contacts(track, signal, model, players=None, racket_players=None):
+def contacts(
+    track,
+    signal,
+    model,
+    players=None,
+    racket_players=None,
+    *,
+    timing_players=None,
+    timing_model=None,
+):
     items = candidates(track, signal)
     ratings = predict(items, model)
     if players is not None and racket_players is not None:
@@ -138,7 +147,16 @@ def contacts(track, signal, model, players=None, racket_players=None):
         if players["id"] != track["id"]:
             raise ValueError("Wrong player clip")
         ratings = support(ratings, swings(players, track))
-    return select(racket_support(ratings, track, racket_players))
+    ratings = racket_support(ratings, track, racket_players)
+    fixed = select(ratings)
+    if timing_players is None:
+        return fixed
+    if timing_model is None:
+        raise ValueError("Timing recovery requires model weights")
+    from contact_timing import additions, proposals
+
+    extra = additions(proposals(ratings, track, timing_players, timing_model))
+    return sorted(fixed + extra)
 
 
 def support(ratings, arm):
@@ -157,7 +175,19 @@ if __name__ == "__main__":
         help="optional dense pose report for wrist and ball proximity",
     )
     pose.add_argument("--players", type=Path, help="optional one-row 10 Hz pose report")
+    parser.add_argument(
+        "--timing-players",
+        type=Path,
+        help="Optional 30 Hz poses to recover rejected peaks after the original selector",
+    )
+    parser.add_argument(
+        "--timing-model",
+        type=Path,
+        help="Override the bundled timing ensemble for --timing-players",
+    )
     args = parser.parse_args()
+    if args.timing_model and not args.timing_players:
+        parser.error("--timing-model requires --timing-players")
     (track,) = read_rows(args.track)
     (signal,) = read_rows(args.frames)
     model = json.loads(args.model.read_text())
@@ -167,7 +197,23 @@ if __name__ == "__main__":
     dense = None
     if args.racket_players:
         (dense,) = read_rows(args.racket_players)
-    picks = contacts(track, signal, model, players, dense)
+    timing_players = timing_model = None
+    if args.timing_players:
+        from contact_timing import load_timing
+
+        (timing_players,) = read_rows(args.timing_players)
+        timing_model = load_timing(
+            args.timing_model or Path(__file__).with_name("timing-ensemble.npz")
+        )
+    picks = contacts(
+        track,
+        signal,
+        model,
+        players,
+        dense,
+        timing_players=timing_players,
+        timing_model=timing_model,
+    )
     with args.output.open("x") as f:
         print(
             json.dumps(

@@ -35,6 +35,8 @@ For the exploratory September replay, train on all nine earlier clips. No Septem
 
 The ball-only variant gained 27 matches, lost 21 and reduced unmatched calls from 31 to 21. On T3 it reduced unmatched calls from 25 to 10 while losing two net matches. Optional 10 Hz pose can only add support for an existing peak. The fastest visible wrist or elbow relative to torso translation within 180 ms adds up to 0.25 to the selection score between 1.25 and 2.5 body heights per second. Eight additional matches cost eight additional false calls. The scores are selection heuristics. Keep the new models opt-in.
 
+The later [optional timing pass](contact-timing.md) tests recovery of rejected peaks with a learned player motion model.
+
 ### Failure cases
 
 Four missed T3 contacts each had two unmatched calls within one second. Both calls preceded the mark in each case. Ball context removed six of those eight calls. Neither experiment recovered any of the four at 100 ms. For example, at 106.590 s the far player is preparing during the bounce and at 107.207 s the ball is still rising or near its apex. The stroke occurs around 107.574 s. The first two peaks scored 0.62 and 0.61 for hit. The much better timed 107.591 s peak scored only 0.35. Deleting one peak cannot fix this example. A short-window timing model should explicitly compare the bounce, the intervening flight and the later swing. Use independent timing labels before claiming millisecond accuracy.
