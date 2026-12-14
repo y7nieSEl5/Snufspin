@@ -63,6 +63,14 @@ def measure(row,labels):
     if row['video_sha256']!=labels['video_sha256'] or abs(row['duration_s']-labels['interval_s'][1])>.0001:
         raise ValueError('Wrong clip or clock')
     cuts = row['remove_s']
+    end = row['duration_s']
+    spans = sorted(labels['live_s']+labels['downtime_s']+labels['unknown_s'])
+    if (not spans or spans[0][0]!=0 or abs(spans[-1][1]-end)>.0001 or
+            any(not 0<=a<b for a,b in spans) or
+            any(abs(x[1]-y[0])>1e-6 for x,y in zip(spans,spans[1:]))):
+        raise ValueError('Review intervals must partition the clip')
+    if cuts!=merge_ranges(cuts) or any(not 0<=a<b<=end for a,b in cuts):
+        raise ValueError('Invalid removal intervals')
     live = merge_ranges(labels['live_s'])
     dead = labels['downtime_s']
     unknown = labels['unknown_s']
@@ -104,7 +112,8 @@ def measure(row,labels):
 
 def summary(counts):
     out = dict(counts)
-    for name,a,b in [('live_retained','removed_live_s','live_s'),('dead_removed','removed_dead_s','dead_s'),
+    for name,a,b in [('precision_50','matched_50','calls'),('recall_50','matched_50','hits'),
+                     ('live_retained','removed_live_s','live_s'),('dead_removed','removed_dead_s','dead_s'),
                      ('endpoints_retained','retained_endpoints','endpoints'),
                      ('precision_100','matched_100','calls'),('recall_100','matched_100','hits')]:
         ratio = counts[a]/counts[b] if counts[b] else None
@@ -119,7 +128,11 @@ def evaluate(pred,labels):
     total = Counter()
     for c in per.values():
         total.update(c)
-    return dict(total=summary(total),clips={k:summary(c) for k,c in per.items()})
+    active = Counter()
+    for c in per.values():
+        if c['live_s']>0:
+            active.update(c)
+    return dict(total=summary(total),active_clips=summary(active),clips={k:summary(c) for k,c in per.items()})
 
 
 if __name__=='__main__':

@@ -539,7 +539,7 @@ $('#finish').onclick = () => {
   const conflict = hits().find(m => phase(m.frame) !== 'live' && phase(m.frame) !== 'unknown');
   if (conflict) { select(conflict); return toast('This hit falls in downtime. Set Live play here or move the mark.'); }
   modal('Finish '+clips[id].title+'?', '<p>'+$('#hits').textContent+' · '+$('#downtime').textContent+
-    '</p><p>Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. Approximate hits still count.</p>',
+    '</p><p>Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. '+(independent() ? 'Approximate hits are saved but excluded from timing scores.' : 'Approximate hits still count.')+'</p>',
     [['Keep editing',()=>{}],['Confirm full clip',() => {
       draft().done = true;
       selected = null;
