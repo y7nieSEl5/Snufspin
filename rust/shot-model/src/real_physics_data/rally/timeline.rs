@@ -3,6 +3,8 @@
 use super::*;
 
 mod motion;
+mod session;
+pub(super) use session::session;
 
 pub(super) fn net_drop(mut arc: Arc, aero: AeroParams, clock: CaptureClock) -> Option<(Arc, Arc)> {
     let pair = arc.net_segment()?;
@@ -302,7 +304,7 @@ pub(super) fn generate(
         return (0..100).find_map(|_| {
             let clock = sample_clock(rng);
             let camera = sample_camera(rng.random_bool(0.35), DEFAULT_FOCAL_PX, rng);
-            let (events, samples) = rally(hits, &camera, clock, None, noise, rng)?;
+            let (events, samples, _) = rally(hits, &camera, clock, None, noise, false, rng)?;
             Some((camera, clock.fps, events, samples))
         });
     }
@@ -323,8 +325,8 @@ pub(super) fn generate(
     }
     for i in 0..points {
         let hits = rng.random_range(1..=10);
-        let (mut marks, mut observations) =
-            (0..200).find_map(|_| rally(hits, &camera, clock, Some(&bg), noise, rng))?;
+        let (mut marks, mut observations, _) =
+            (0..200).find_map(|_| rally(hits, &camera, clock, Some(&bg), noise, false, rng))?;
         for event in &mut marks {
             event.time_s += f64::from(start);
         }

@@ -18,6 +18,9 @@ pub struct Args {
     /// Include multi-point timelines, downtime, longer distractors and net errors.
     #[arg(long)]
     timelines: bool,
+    /// Generate multi-point activity sequences with explicit state boundaries.
+    #[arg(long, conflicts_with_all = ["timelines", "player_context"])]
+    activities: bool,
     /// Attach synthetic player context to each measured and distractor ball token.
     #[arg(long)]
     player_context: bool,
@@ -113,14 +116,17 @@ fn assign_onsets(events: &[Event], samples: &mut [Sample]) {
     }
 }
 
+type Transitions = Vec<(f64, &'static str)>;
+
 fn rally(
     hits: usize,
     camera: &Camera,
     clock: CaptureClock,
     background: Option<&timeline::Background>,
     noise: &Noise,
+    activities: bool,
     rng: &mut impl Rng,
-) -> Option<(Vec<Event>, Vec<Sample>)> {
+) -> Option<(Vec<Event>, Vec<Sample>, Transitions)> {
     let fps = clock.fps;
     let params = Parameters::sample(rng);
     let aero = AeroParams {
@@ -151,9 +157,22 @@ fn rally(
     let opening_time = toss_duration + dribble.map_or(0., |d| d.duration_s);
     let mut events = Vec::new();
     let mut samples = Vec::new();
+    let mut states = Vec::new();
+    if activities {
+        if let Some(d) = dribble {
+            states.push((0., "dribble"));
+            states.push((d.duration_s, "serve"));
+        } else if opener.is_serve() {
+            states.push((0., "serve"));
+        }
+        states.push((opening_time, "rally"));
+    }
     let mut racket: Option<Point> = None;
     for shot in 0..hits {
         let volley = shot + 1 < hits && !(shot == 0 && opener.is_serve()) && rng.random_bool(0.16);
+        // Sample a continued point after a second bounce, with a reachable
+        // contact on the next arc. Never splice an unrelated launch onto it.
+        let delayed = activities && shot + 1 < hits && !volley && rng.random_bool(0.18);
         let profile = if shot == 0 {
             opener
         } else if rng.random_bool(0.5) {
@@ -164,112 +183,130 @@ fn rally(
         let allow_error = shot + 1 == hits && rng.random_bool(0.35);
         let lob = shot > 0 && rng.random_bool(0.10);
         let net_error = background.is_some() && shot + 1 == hits && rng.random_bool(0.14);
-        let (launch, incoming, rebound, intercept, to_far, out) = (0..128).find_map(|_| {
-            let spin = profile.spin_rad_s(rng);
-            let (pos, vel) = if let Some(p) = racket {
-                let pos = p.state.position_m;
-                let near = pos[0] < COURT_LENGTH_M / 2.;
-                let local = if near { pos } else { mirror(pos) };
-                let v = if lob {
-                    // High arc with a deep target. Trace and reject with the same RK4 checks.
-                    let flight = rng.random_range(1.7..2.5);
-                    let target = rng.random_range(17.0..23.5);
-                    [
-                        1.25 * (target - local[0]) / flight,
-                        (rng.random_range(2.0..9.0) - local[1]) / flight,
-                        0.55 * GRAVITY_M_S2 * flight - local[2] / flight,
-                    ]
+        let (launch, incoming, rebound, extra, intercept, to_far, out) =
+            (0..128).find_map(|_| {
+                let spin = profile.spin_rad_s(rng);
+                let (pos, vel) = if let Some(p) = racket {
+                    let pos = p.state.position_m;
+                    let near = pos[0] < COURT_LENGTH_M / 2.;
+                    let local = if near { pos } else { mirror(pos) };
+                    let v = if lob {
+                        // High arc with a deep target. Trace and reject with the same RK4 checks.
+                        let flight = rng.random_range(1.7..2.5);
+                        let target = rng.random_range(17.0..23.5);
+                        [
+                            1.25 * (target - local[0]) / flight,
+                            (rng.random_range(2.0..9.0) - local[1]) / flight,
+                            0.55 * GRAVITY_M_S2 * flight - local[2] / flight,
+                        ]
+                    } else {
+                        groundstroke_velocity(local, profile, rng)
+                    };
+                    (pos, if near { v } else { [-v[0], -v[1], v[2]] })
                 } else {
-                    groundstroke_velocity(local, profile, rng)
+                    procedural_launch(profile, spin, aero, rng)
                 };
-                (pos, if near { v } else { [-v[0], -v[1], v[2]] })
-            } else {
-                procedural_launch(profile, spin, aero, rng)
-            };
-            let mut vel = vel;
-            if net_error {
-                // Aim low on the last shot, accepting only actual cord/mesh intersections.
-                let dt = 1.13 * (COURT_LENGTH_M / 2. - pos[0]) / vel[0];
-                vel[2] = (rng.random_range(0.25..0.9) - pos[2]) / dt + 0.5 * GRAVITY_M_S2 * dt;
-            }
-            let launch = Point {
-                time_s: racket.map_or(opening_time, |p| p.time_s),
-                state: FlightState {
-                    position_m: pos,
-                    velocity_m_s: vel,
-                    spin_rad_s: world_spin(vel, spin),
-                },
-            };
-            let incoming = trace_arc(
-                aero,
-                launch,
-                launch.time_s + MAX_INCOMING_S,
-                clock,
-                next_frame(clock, launch.time_s),
-            );
-            let far = vel[0] > 0.;
-            if net_error {
-                let (before, drop) = timeline::net_drop(incoming, aero, clock)?;
-                return Some((launch, before, drop, None, far, true));
-            }
-            let bounce = incoming.end();
-            let landing = if far {
-                bounce.state.position_m
-            } else {
-                mirror(bounce.state.position_m)
-            };
-            let out = landing[0] > COURT_LENGTH_M
-                || (landing[1] - COURT_WIDTH_M / 2.).abs() > SINGLES_WIDTH_M / 2.
-                || (profile.is_serve() && !serve_landed_in_box(pos, bounce.state.position_m));
-            if !incoming.ends_at_contact
-                || incoming.intersects_net()
-                || landing[0] < COURT_LENGTH_M / 2.
-                || landing[0] > COURT_LENGTH_M + 4.
-                || (out && !allow_error)
-            {
-                return None;
-            }
-            let rebound = trace_arc(
-                aero,
-                Point {
-                    time_s: bounce.time_s,
-                    state: ground.bounce(bounce.state),
-                },
-                bounce.time_s + MAX_INCOMING_S,
-                clock,
-                next_frame(clock, bounce.time_s),
-            );
-            if !rebound.ends_at_contact || rebound.intersects_net() {
-                return None;
-            }
-            let mut intercept = None;
-            if shot + 1 < hits {
-                let arc = if volley { &incoming } else { &rebound };
-                let reachable: Vec<_> = arc
-                    .points
-                    .windows(2)
-                    .filter(|w| {
-                        w.iter().all(|p| {
-                            let [x, y, z] = if far {
-                                p.state.position_m
-                            } else {
-                                mirror(p.state.position_m)
-                            };
-                            (COURT_LENGTH_M / 2. + 1.0..=COURT_LENGTH_M + 3.0).contains(&x)
-                                && (-1.0..=COURT_WIDTH_M + 1.0).contains(&y)
-                                && (0.55..=2.15).contains(&z)
-                        })
-                    })
-                    .collect();
-                let pair = reachable.choose(rng)?;
-                let dt = (pair[1].time_s - pair[0].time_s) * rng.random_range(0.02..0.98);
-                intercept = Some(Point {
-                    time_s: pair[0].time_s + dt,
-                    state: aero.integrate(pair[0].state, dt),
+                let mut vel = vel;
+                if net_error {
+                    // Aim low on the last shot, accepting only actual cord/mesh intersections.
+                    let dt = 1.13 * (COURT_LENGTH_M / 2. - pos[0]) / vel[0];
+                    vel[2] = (rng.random_range(0.25..0.9) - pos[2]) / dt + 0.5 * GRAVITY_M_S2 * dt;
+                }
+                let launch = Point {
+                    time_s: racket.map_or(opening_time, |p| p.time_s),
+                    state: FlightState {
+                        position_m: pos,
+                        velocity_m_s: vel,
+                        spin_rad_s: world_spin(vel, spin),
+                    },
+                };
+                let incoming = trace_arc(
+                    aero,
+                    launch,
+                    launch.time_s + MAX_INCOMING_S,
+                    clock,
+                    next_frame(clock, launch.time_s),
+                );
+                let far = vel[0] > 0.;
+                if net_error {
+                    let (before, drop) = timeline::net_drop(incoming, aero, clock)?;
+                    return Some((launch, before, drop, None, None, far, true));
+                }
+                let bounce = incoming.end();
+                let landing = if far {
+                    bounce.state.position_m
+                } else {
+                    mirror(bounce.state.position_m)
+                };
+                let out = landing[0] > COURT_LENGTH_M
+                    || (landing[1] - COURT_WIDTH_M / 2.).abs() > SINGLES_WIDTH_M / 2.
+                    || (profile.is_serve() && !serve_landed_in_box(pos, bounce.state.position_m));
+                if !incoming.ends_at_contact
+                    || incoming.intersects_net()
+                    || landing[0] < COURT_LENGTH_M / 2.
+                    || landing[0] > COURT_LENGTH_M + 4.
+                    || (out && !allow_error)
+                {
+                    return None;
+                }
+                let rebound = trace_arc(
+                    aero,
+                    Point {
+                        time_s: bounce.time_s,
+                        state: ground.bounce(bounce.state),
+                    },
+                    bounce.time_s + MAX_INCOMING_S,
+                    clock,
+                    next_frame(clock, bounce.time_s),
+                );
+                if !rebound.ends_at_contact || rebound.intersects_net() {
+                    return None;
+                }
+                let extra = delayed.then(|| {
+                    let second = rebound.end();
+                    trace_arc(
+                        aero,
+                        Point {
+                            time_s: second.time_s,
+                            state: ground.bounce(second.state),
+                        },
+                        second.time_s + MAX_INCOMING_S,
+                        clock,
+                        next_frame(clock, second.time_s),
+                    )
                 });
-            }
-            Some((launch, incoming, rebound, intercept, far, out))
-        })?;
+                let mut intercept = None;
+                if shot + 1 < hits {
+                    let arc = if volley {
+                        &incoming
+                    } else {
+                        extra.as_ref().unwrap_or(&rebound)
+                    };
+                    let reachable: Vec<_> = arc
+                        .points
+                        .windows(2)
+                        .filter(|w| {
+                            w.iter().all(|p| {
+                                let [x, y, z] = if far {
+                                    p.state.position_m
+                                } else {
+                                    mirror(p.state.position_m)
+                                };
+                                (COURT_LENGTH_M / 2. + 1.0..=COURT_LENGTH_M + 3.0).contains(&x)
+                                    && (-1.0..=COURT_WIDTH_M + 1.0).contains(&y)
+                                    && (if delayed { 0.22 } else { 0.55 }..=2.15).contains(&z)
+                            })
+                        })
+                        .collect();
+                    let pair = reachable.choose(rng)?;
+                    let dt = (pair[1].time_s - pair[0].time_s) * rng.random_range(0.02..0.98);
+                    intercept = Some(Point {
+                        time_s: pair[0].time_s + dt,
+                        state: aero.integrate(pair[0].state, dt),
+                    });
+                }
+                Some((launch, incoming, rebound, extra, intercept, far, out))
+            })?;
         if shot == 0 && opener.is_serve() {
             let mut state = launch.state;
             state.velocity_m_s = [
@@ -339,7 +376,32 @@ fn rally(
                 if net_error { "net" } else { "bounce" },
             ));
         }
+        if let Some(arc) = extra {
+            let second = rebound.end();
+            events.push(Event::at(second, "bounce"));
+            states.push((second.time_s, "delayed_return"));
+            states.push((end, "rally"));
+            let mut visible = Vec::new();
+            let n = arc.exposures().partition_point(|p| p.time_s < end);
+            append_samples(
+                &mut visible,
+                &arc.exposures()[..n],
+                camera,
+                if to_far {
+                    "rebound_to_far"
+                } else {
+                    "rebound_to_near"
+                },
+                rng,
+            );
+            noise.corrupt(&mut visible, camera, fps, rng);
+            samples.extend(visible);
+        }
         if intercept.is_none() {
+            if activities {
+                let stop = if out { incoming.end() } else { rebound.end() };
+                states.push((stop.time_s, "loose"));
+            }
             let second = rebound.end();
             events.push(Event::at(second, "bounce"));
             let tail = trace_arc(
@@ -383,7 +445,7 @@ fn rally(
     }
     assign_onsets(&events, &mut samples);
     // Crop after labeling so a flight already in progress cannot acquire a new onset.
-    if hits > 1 && rng.random_bool(0.25) {
+    if !activities && hits > 1 && rng.random_bool(0.25) {
         let start = rng.random_range(0.0..contacts.last()?.time_s);
         samples.retain(|s| f64::from(s.time_s) >= start);
         events.retain(|e| e.time_s >= start);
@@ -399,7 +461,7 @@ fn rally(
             e.time_s -= start;
         }
     }
-    Some((events, samples))
+    Some((events, samples, states))
 }
 
 pub fn generate(args: Args) -> Result<()> {
@@ -413,6 +475,12 @@ pub fn generate(args: Args) -> Result<()> {
     // Keep the seeded ball tracks byte-for-byte independent of this augmentation.
     let mut pose_rng = ChaCha8Rng::seed_from_u64(args.seed ^ 0x927b_043c_137e_7921);
     for id in 0..args.rallies {
+        if args.activities {
+            let row = timeline::session(id, &noise, &mut rng)
+                .with_context(|| format!("could not generate activity session {id}"))?;
+            write_line(&mut writer, &row)?;
+            continue;
+        }
         let (camera, fps, events, mut samples) =
             timeline::generate(args.timelines, &noise, &mut rng)
                 .with_context(|| format!("could not generate timeline {id}"))?;
