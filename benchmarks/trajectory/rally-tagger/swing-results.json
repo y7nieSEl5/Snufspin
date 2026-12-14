@@ -1,0 +1,70 @@
+{
+  "matched": {
+    "forehand": 148,
+    "unknown": 35,
+    "backhand": 54
+  },
+  "spin": {
+    "flat": 30,
+    "unknown": 190,
+    "topspin": 44,
+    "backspin": 2
+  },
+  "source": {
+    "cleaned trajectory": 29,
+    "unknown": 144,
+    "trajectory": 47,
+    "swing + trajectory network": 44,
+    "conflicting estimates": 2
+  },
+  "matched_spin": {
+    "flat": 29,
+    "unknown": 123,
+    "tentative topspin": 43,
+    "topspin": 40,
+    "backspin": 2
+  },
+  "receive": {
+    "unknown": 154,
+    "after_bounce": 112
+  },
+  "unmatched": {
+    "unknown": 22,
+    "forehand": 7
+  },
+  "unmatched_spin": {
+    "unknown": 23,
+    "topspin": 4,
+    "flat": 1,
+    "tentative topspin": 1
+  },
+  "unmatched_changes": {
+    "added": 2,
+    "withheld": 5
+  },
+  "reference": {
+    "classified": 209,
+    "overlap": 209,
+    "same_stroke_and_player": 209
+  },
+  "earlier": {
+    "classified": 165,
+    "overlap": 162,
+    "same_stroke_and_player": 162
+  },
+  "later": {
+    "classified": 211,
+    "overlap": 192,
+    "same_stroke_and_player": 192
+  },
+  "matched_changes": {
+    "added": 13,
+    "withheld": 3,
+    "swapped": 1
+  },
+  "sparse": {
+    "classified": 118,
+    "overlap": 113,
+    "same_stroke_and_player": 113
+  }
+}

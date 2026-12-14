@@ -8,6 +8,8 @@ from pathlib import Path
 from score import index, match_pairs, read_rows
 from shot_attributes import single
 from stroke_motion import evidence, profiles, stroke
+from swing_path import path as wrist_path
+from swing_path import revise
 
 
 def check(review, predictions):
@@ -30,6 +32,20 @@ def check(review, predictions):
             key = "matched" if i in matched else "unmatched"
             stats[key][s["stroke"] or "unknown"] += 1
             stats["spin"][s["spin"] or "unknown"] += 1
+            if "spin_source" in s:
+                stats["source"][s["spin_source"] or "unknown"] += 1
+                stats[key + "_spin"][
+                    s["spin"] or ("tentative " + s["spin_hint"] if s["spin_hint"] else "unknown")
+                ] += 1
+                prev = s["previous_stroke"]
+                if prev != s["stroke"]:
+                    stats[key + "_changes"][
+                        "swapped"
+                        if prev and s["stroke"]
+                        else "added"
+                        if s["stroke"]
+                        else "withheld"
+                    ] += 1
             stats["receive"][s["receive"] or "unknown"] += 1
         for name, pose, offset in [
             ("reference", dense, 0),
@@ -40,7 +56,10 @@ def check(review, predictions):
             records = evidence(track, pose, [t + offset for t in times])
             hands, _ = profiles(records)
             for s, r in zip(shots, records, strict=True):
-                pred = stroke(r, hands.get(r["track_id"]) if r else None)
+                hand = hands.get(r["track_id"]) if r else None
+                pred = stroke(r, hand)
+                if row.get("swing_path"):
+                    pred = revise(pred, wrist_path(pose, s["time_s"] + offset, r, hand))
                 if name == "reference" and pred != s["stroke"]:
                     raise ValueError("Could not replay dense stroke")
                 if pred:

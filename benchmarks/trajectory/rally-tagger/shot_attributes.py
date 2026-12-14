@@ -7,9 +7,12 @@ from pathlib import Path
 import numpy as np
 
 from contact_sequence import predict
+from flight_retry import clean
 from score import index, read_rows
 from shot_flights import assess, windows
 from stroke_motion import evidence, profiles, stroke
+from swing_path import path as wrist_path
+from swing_path import revise, spin_evidence
 from volley import features
 
 
@@ -36,7 +39,20 @@ def receive(previous, current, flight, probability, span):
     return None
 
 
-def classify(track, calls, players=None, signal=None, model=None, fits=None, hands=None):
+def classify(
+    track,
+    calls,
+    players=None,
+    signal=None,
+    model=None,
+    fits=None,
+    hands=None,
+    *,
+    swing_path=False,
+    retry_fits=None,
+):
+    if retry_fits is not None and fits is None:
+        raise ValueError("Retries require original physics windows")
     times = [hit["time_s"] for hit in calls["hits"]]
     shots = list(windows(track, calls))
     if (signal is None) != (model is None):
@@ -99,8 +115,56 @@ def classify(track, calls, players=None, signal=None, model=None, fits=None, han
                 },
             }
         )
+        if swing_path or retry_fits is not None:
+            motion = wrist_path(players, t, item, hand) if swing_path else {}
+            result = strokes[-1]
+            result["previous_stroke"] = result["stroke"]
+            result["stroke"] = revise(result["stroke"], motion)
+            if motion.get("unclear"):
+                result.update(
+                    camera_side=None,
+                    track_id=None,
+                    racket_hand=None,
+                    hand_source=None,
+                    receive=None,
+                )
+            retry = {}
+            neural = None
+            raw = {}
+            if shot and fits is not None:
+                raw = fits[shot["id"]]
+                points = shot["input"]["detections"]
+                if (
+                    raw.get("neural_spin_rad_s")
+                    and len(points) >= 10
+                    and points[0]["time_s"] <= 0.20
+                    and points[-1]["time_s"] - points[0]["time_s"] >= 0.35
+                ):
+                    neural = raw["neural_spin_rad_s"][0]
+                if retry_fits is not None and (window := clean(shot)):
+                    if window["id"] not in retry_fits:
+                        raise ValueError("Missing fit for cleaned window")
+                    retry = assess(window, retry_fits[window["id"]])
+            fitted, hint, source = spin_evidence(outgoing, retry, neural, result["stroke"], motion)
+            result.update(
+                spin=fitted,
+                spin_hint=hint,
+                spin_source=source,
+                slice_candidate=fitted == "backspin" if fitted else None,
+            )
+            result["evidence"].update(
+                path_vote=motion.get("path_vote"),
+                wrist_lift=motion.get("lift"),
+                wrist_sweep=motion.get("sweep"),
+                swing_unclear=motion.get("unclear"),
+                retry_rms_px=retry.get("rms_px"),
+                original_spin=spin,
+                retry_spin=retry.get("spin"),
+                fit_reason=raw.get("reason"),
+            )
         incoming = outgoing
     return {
+        **({"swing_path": True} if swing_path else {}),
         "id": track["id"],
         "video_sha256": track["video_sha256"],
         "hand_votes": dict(votes),
@@ -119,6 +183,12 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     for name in ("players", "frames", "volley", "fits", "hands"):
         parser.add_argument("--" + name, type=Path)
+    parser.add_argument(
+        "--swing-path", action="store_true", help="use the playing wrist through the finish"
+    )
+    parser.add_argument(
+        "--retry-fits", type=Path, help="Stage 2 results for flight_retry.py windows"
+    )
     a = parser.parse_args()
     result = classify(
         single(a.track),
@@ -128,6 +198,8 @@ if __name__ == "__main__":
         json.loads(a.volley.read_text())["model"] if a.volley else None,
         index(read_rows(a.fits)) if a.fits else None,
         json.loads(a.hands.read_text()) if a.hands else None,
+        swing_path=a.swing_path,
+        retry_fits=index(read_rows(a.retry_fits)) if a.retry_fits else None,
     )
     with a.output.open("x") as f:
         print(json.dumps(result, allow_nan=False), file=f)

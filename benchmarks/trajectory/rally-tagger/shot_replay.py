@@ -25,16 +25,21 @@ button small{display:block;color:#b4c8c9}#list button[aria-current=true]{backgro
 #desc{font-size:19px;margin:12px 0}#note{min-height:2em}button:disabled{opacity:.45}
 @media(max-width:820px){.grid{grid-template-columns:1fr}#list{height:36vh}.row,select,button{font-size:14px}}
 </style><main><header><h1>September / Shot explorer</h1><a href="shots.csv" download>Download CSV ↓</a></header>
-<p>Experimental predictions · Stroke and spin have no human labels. Backspin suggests a possible slice. A match means a reviewed hit within 100 ms.</p>
+<p>Spin estimates use 3D fits. Possible topspin uses wrist motion and a trajectory model. Hit matches use a 100 ms tolerance. Stroke and spin are unverified.</p>
 <div class="row" id="filters"><span id="count"></span></div>
 <div class="grid"><section><video controls muted playsinline></video><div id="desc"></div>
 <div class="row"><button id="prev">← Previous</button><button id="loop">Loop at ½ speed</button><button id="seek">Contact</button><button id="next">Next →</button></div>
-<p id="note"></p></section><aside id="list"></aside></div></main>
+<p id="note"></p><p id="detail"></p></section><aside id="list"></aside></div></main>
 <script>
 const shots=__SHOTS__, files=__VIDEOS__, $=s=>document.querySelector(s), video=$('video');
 let rows=[],idx=0,clip=null,looping=false;
 const nice=x=>x?x.replaceAll('_',' '):'unknown';
-const fields={clip:'Clip',camera_side:'Player',stroke:'Stroke',spin:'Outgoing spin',receive:'Incoming ball',review:'Hit review'};
+const spinLabel=r=>r.spin_hint?'possible '+r.spin_hint:r.spin||'unknown';
+for(const r of shots){
+ r.spin=spinLabel(r);
+ r.change=r.previous_stroke===undefined||r.previous_stroke===r.stroke?'unchanged':!r.stroke?'withheld':!r.previous_stroke?'added':'swapped';
+}
+const fields={clip:'Clip',camera_side:'Player',stroke:'Stroke',spin:'Outgoing spin',change:'Stroke change',review:'Hit review'};
 for(const [key,name] of Object.entries(fields)){
  const s=document.createElement('select');s.id=key;s.setAttribute('aria-label',name);s.add(new Option(name,''));
  for(const v of [...new Set(shots.map(r=>nice(r[key])))].sort())s.add(new Option(nice(v),v));
@@ -45,10 +50,15 @@ function choose(i){
  stopLoop();idx=i;const r=rows[i];video.pause();
  $('#prev').disabled=i<=0;$('#next').disabled=i>=rows.length-1;
  for(const id of ['#loop','#seek'])$(id).disabled=!r;
- if(!r){$('#desc').textContent='No matching shots';$('#note').textContent='';video.hidden=true;video.style.display='none';return}
+ if(!r){$('#desc').textContent='No matching shots';$('#note').textContent='';$('#detail').textContent='';video.hidden=true;video.style.display='none';return}
  video.hidden=false;video.style.display='block';
- $('#desc').textContent=stamp(r)+'   /   '+nice(r.camera_side)+' player · '+nice(r.stroke)+' · '+nice(r.spin)+' spin';
- $('#note').textContent='Incoming ball — '+nice(r.receive)+'   /   Racket hand — '+nice(r.racket_hand)+' ('+nice(r.hand_source)+')   /   '+r.review;
+ $('#desc').textContent=stamp(r)+'   /   '+nice(r.camera_side)+' player · '+nice(r.stroke)+' · '+nice(r.spin);
+ const why={no_bounce_detected:'no bounce located',reprojection_support:'poor track alignment',no_finite_fit:'fit failed',insufficient_rebound_support:'short rebound'};
+ const reason=r.spin_source||why[r.fit_reason]||'insufficient trajectory evidence';
+ $('#note').textContent='Spin evidence — '+reason+'   /   Racket hand — '+nice(r.racket_hand)+'   /   '+r.review;
+ const before=r.change==='unchanged'?'':'Previous stroke — '+nice(r.previous_stroke)+'   /   ';
+ const lift=r.wrist_lift==null?'':('   /   Wrist lift '+Math.round(r.wrist_lift*100)+'% of body height');
+ $('#detail').textContent=before+'Incoming ball — '+nice(r.receive)+lift;
  if(r.clip!==clip){clip=r.clip;video.src=files[clip]}
  video.onloadedmetadata=()=>{if(rows[idx])video.currentTime=rows[idx].time_s};
  if(video.readyState>=1)video.currentTime=r.time_s;
@@ -62,7 +72,7 @@ function refresh(){
  $('#list').replaceChildren(...rows.map((r,i)=>{
  const button=document.createElement('button'),sub=document.createElement('small');
  button.textContent=stamp(r)+' · '+nice(r.stroke);
- sub.textContent=nice(r.camera_side)+' player / '+nice(r.spin)+' spin';button.append(sub);button.onclick=()=>choose(i);return button
+ sub.textContent=nice(r.camera_side)+' player / '+nice(r.spin);button.append(sub);button.onclick=()=>choose(i);return button
  }));choose(0);
 }
 function stopLoop(){looping=false;video.playbackRate=1;$('#loop').textContent='Loop at ½ speed'}
@@ -75,6 +85,8 @@ $('#loop').onclick=()=>{
 };
 video.ontimeupdate=()=>{if(looping && video.currentTime>=Math.min(video.duration-.04,rows[idx].time_s+.7))video.currentTime=Math.max(0,rows[idx].time_s-.7)};
 refresh();
+const swap=rows.findIndex(r=>r.change==='swapped');
+if(swap>=0)choose(swap);
 </script></html>"""
 
 

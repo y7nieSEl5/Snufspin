@@ -77,3 +77,30 @@ python3 "$b/volley_check.py" "$activity" "$out/new-volley.json" --fits "$out/sim
 ~~~
 
 Use the [activity simulation](activity.md) train, dev and check splits with their corresponding ball inputs and event score files. The pose, video and per-contact outputs stay private.
+
+## Follow-up after replay feedback
+
+The first version sometimes followed the free hand, or attributed the ball to a stationary player hiding the other hitter. Timestamp stability alone missed these failures. This follow-up used the same footage to develop the rules and inspect their effects. It cannot establish generalization. The user reports that the clips contain no meaningful volley examples. Exclude them from volley recall evaluation.
+
+At T2 134.735 s the near player's playing wrist sweeps across her body on a forehand. The first version selected backhand using the opposite wrist near the projected ball. At T2 61.645 and 220.971 s the near player is waiting while the far player swings. The new pass withholds the ambiguous attribution in both cases. It does not automatically transfer the label to the other player.
+
+* With `--swing-path`, compare median torso-relative playing wrist positions from 190–40 ms before the prediction to 120–310 ms after it. Mirror both camera side and playing hand. A clear starting side and lateral swing can fill in missing strokes. Overriding the old call requires a sweep over 24% and a rise over 14% of body height. Little movement at contact or a high preparation that is still descending can cause abstention. This can also suppress short strokes and slices. The hand profile and hit calls remain fixed during revision.
+* Retry Stage 2 after splitting the ball observations at jumps or gaps and reconnecting fragments with compatible endpoint velocities. The retry uses a subset of the original detections. It may select a distractor, particularly when the main ball disappears. Require a supported two-arc result with RMS at most four pixels for a new estimate. Low reprojection error alone cannot verify spin.
+* Store tentative topspin separately in `spin_hint` when there is no supported fitted class, the playing wrist rises at least 16% of body height and the original trajectory network's transverse spin exceeds 300 rpm. If a paired backhand hides the playing wrist at the finish, the supporting wrist can supply the rise. Require at least ten detections spanning 350 ms with the first within 200 ms of contact. Keep the fitted class null on conflicting fits or a backspin estimate contradicted by both rising motion and positive network evidence. A rising wrist alone cannot measure spin. The network and fit share input evidence.
+
+[Revised counts](swing-results.json) cover the same 266 calls with unchanged hit times. Of 237 matched hits, the first version assigned 192 strokes and the revision assigned 202. It filled 13, withheld three and switched one backhand to forehand. Another seven labels were attached to unmatched calls. Of the decisions made both before and after a 50 ms shift in either direction, 162/162 earlier and 192/192 later retained the same stroke and player. We checked these shifts during development.
+
+Of 217 previously unknown spins, 186 lacked a two-arc solution, nine had an abstaining two-arc model and 22 failed the additional reprojection check despite a class. Of 198 attempted retries, 29 supplied new estimates. Two prior backspin calls were withheld. The final 76 fitted classes comprise 44 topspin, 30 flat and two backspin. There were another 44 tentative topspin calls and 146 without either. For just the 237 matched hits the corresponding counts were 71 fitted, 43 tentative and 123 unresolved. These are coverage counts. No independent spin or stroke labels were available.
+
+To reproduce, use the original windows and fit outputs above. Use a fresh destination. For each clip run the following before exporting the updated replay. The two physics files may also each contain a batch of clips with distinct window IDs.
+
+~~~bash
+python3 "$b/flight_retry.py" "$out/$k-windows.jsonl" "$v2/$k-retry.jsonl"
+target/release/snufspin-shot --gpu 1 infer-real-physics "$physics" \
+  "$v2/$k-retry.jsonl" "$v2/$k-retry-fits.jsonl" --adaptive-bounce-gaps
+python3 "$b/shot_attributes.py" "$t/gap-only.jsonl" "$out/$k-hits.jsonl" "$v2/$k.jsonl" \
+  --players "$out/$k-pose.jsonl" --frames "$t/pred/frames.jsonl" --swing-path \
+  --volley "$b/volley-model.json" --fits "$out/$k-fits.jsonl" --retry-fits "$v2/$k-retry-fits.jsonl"
+~~~
+
+Run `shot_replay.py` and `stroke_check.py` with the new destination. The stroke-change filter compares the two pose methods. The video opens on the first switched stroke. Neither hit marks nor source video are modified.
