@@ -23,7 +23,7 @@ def overlap(interval,cuts):
     return sum(max(0.,min(b,y)-max(a,x)) for x,y in cuts)
 
 
-def plan(row,hits,proposals,guard=True):
+def plan(row,hits,proposals,guard=True,*,motion=True,weak=True):
     clock = row['frame_times_s']
     end = 2*clock[-1]-clock[-2]
     protected = []
@@ -35,10 +35,11 @@ def plan(row,hits,proposals,guard=True):
     # Detector outages cannot distinguish a dead ball from missing video evidence.
     if len(samples)<8 or not hits and not proposals:
         protected.append([0,end])
-    if guard:
+    if guard and weak:
         for h in proposals:
             if h['score']>=.4 or h['observation_s'] is not None:
                 keep(h['time_s'],1.5)
+    if guard and motion:
         width = row['camera']['image_size_px'][0]
         for a,b,c in zip(samples,samples[1:],samples[2:]):
             dt = c['time_s']-a['time_s']
