@@ -4,6 +4,8 @@ The detector and cut policies were fixed at `6c7f9eac2f1e198ed23b8a2d69474739221
 
 The frozen export for 37,224 frames has SHA-256 `03e702aec8e4102dc53dc4e34ad0c6508a5d8d4a6d8ea841823fd66cf446af2a`. All local proxy timestamps matched the input clocks exactly. The weak-peak pass reproduced all original WASB candidates. The draft includes 254 hit suggestions and 80 state marks. These counts describe review workload only. The results below use the completed review.
 
+The [stroke and trajectory experiment](shot-attributes.md) uses these same contact marks to measure coverage and compare optional pose inputs.
+
 ## Frozen scores
 
 All three clips were marked finished at revision 176. The immutable local snapshot used here has SHA-256 `76b824e982a30bb6bdef1c6ce65c8aa687bc486c36f0ee22d060bf625f91ddd1`. There were 304 hit marks with no uncertain or excluded intervals. [Aggregate scores](september-results.json) retain the review as submitted.

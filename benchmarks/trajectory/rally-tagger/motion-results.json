@@ -1,0 +1,104 @@
+{
+  "development": {
+    "context": {
+      "matched": 242,
+      "calls": 270,
+      "labels": 338,
+      "f1": 0.7960526315789473,
+      "bounce_overlaps": 4
+    },
+    "pose": {
+      "matched": 243,
+      "calls": 271,
+      "labels": 338,
+      "f1": 0.7980295566502463,
+      "bounce_overlaps": 4
+    },
+    "racket": {
+      "matched": 246,
+      "calls": 275,
+      "labels": 338,
+      "f1": 0.802610114192496,
+      "bounce_overlaps": 5
+    },
+    "both": {
+      "matched": 243,
+      "calls": 271,
+      "labels": 338,
+      "f1": 0.7980295566502463,
+      "bounce_overlaps": 4
+    }
+  },
+  "with_pose": {
+    "context": {
+      "matched": 145,
+      "calls": 154,
+      "labels": 211,
+      "f1": 0.7945205479452054,
+      "bounce_overlaps": 4
+    },
+    "pose": {
+      "matched": 146,
+      "calls": 155,
+      "labels": 211,
+      "f1": 0.7978142076502732,
+      "bounce_overlaps": 4
+    },
+    "racket": {
+      "matched": 149,
+      "calls": 159,
+      "labels": 211,
+      "f1": 0.8054054054054054,
+      "bounce_overlaps": 5
+    },
+    "both": {
+      "matched": 146,
+      "calls": 155,
+      "labels": 211,
+      "f1": 0.7978142076502732,
+      "bounce_overlaps": 4
+    }
+  },
+  "assisted": {
+    "context": {
+      "matched": 229,
+      "calls": 250,
+      "labels": 304,
+      "f1": 0.8267148014440433,
+      "bounce_overlaps": null,
+      "adjacent": 156,
+      "within_live": 274,
+      "median_ms": 0.0
+    },
+    "pose": {
+      "matched": 237,
+      "calls": 266,
+      "labels": 304,
+      "f1": 0.8315789473684211,
+      "bounce_overlaps": null,
+      "adjacent": 166,
+      "within_live": 274,
+      "median_ms": 0.0
+    },
+    "racket": {
+      "matched": 235,
+      "calls": 267,
+      "labels": 304,
+      "f1": 0.8231173380035026,
+      "bounce_overlaps": null,
+      "adjacent": 161,
+      "within_live": 274,
+      "median_ms": 0.0
+    },
+    "both": {
+      "matched": 231,
+      "calls": 256,
+      "labels": 304,
+      "f1": 0.825,
+      "bounce_overlaps": null,
+      "adjacent": 159,
+      "within_live": 274,
+      "median_ms": 0.0
+    }
+  }
+}

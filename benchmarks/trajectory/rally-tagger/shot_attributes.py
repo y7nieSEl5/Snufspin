@@ -1,0 +1,133 @@
+"""Classify existing offline contacts. No predictions or edits feed back to detection."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from contact_sequence import predict
+from score import index, read_rows
+from shot_flights import assess, windows
+from stroke_motion import evidence, profiles, stroke
+from volley import features
+
+
+def receive(previous, current, flight, probability, span):
+    """Contact type concerns the incoming interval. Null means insufficient evidence."""
+    if not 0.28 <= span <= 2.5:
+        return None
+    if previous and current and previous["side"] == current["side"]:
+        return None
+    if flight.get("bounce_s") is not None:
+        if probability is not None and probability >= 0.8:
+            return None
+        return "after_bounce"
+    if probability is None:
+        return None
+    if probability <= 0.2:
+        return "after_bounce" if not flight.get("airborne") else None
+    if probability >= 0.8:
+        crossed = (
+            flight.get("airborne") and flight["last_s"] >= span - 0.15 and flight.get("crossed")
+        )
+        if crossed:
+            return "volley"
+    return None
+
+
+def classify(track, calls, players=None, signal=None, model=None, fits=None, hands=None):
+    times = [hit["time_s"] for hit in calls["hits"]]
+    shots = list(windows(track, calls))
+    if (signal is None) != (model is None):
+        raise ValueError("Supply both event scores and volley weights")
+    if signal is not None:
+        t = signal["frame_times_s"]
+        if (
+            signal["id"] != track["id"]
+            or signal["classes"] != ["hit", "bounce", "net"]
+            or len(signal["probabilities"]) != len(t)
+            or len(t) != len(track["frame_times_s"])
+            or not np.allclose(t, track["frame_times_s"], rtol=0, atol=1e-4)
+        ):
+            raise ValueError("Incompatible event scores")
+    records = evidence(track, players, times) if players else [None] * len(times)
+    inferred, votes = profiles(records)
+    hands = hands or {}
+    if not set(hands.values()) <= {"left", "right"} or not hands.keys() <= {
+        p["track_id"] for p in records if p
+    }:
+        raise ValueError("Expected a known track and left or right racket hand")
+    strokes = []
+    incoming = {}
+    for i, (t, item, shot) in enumerate(zip(times, records, shots, strict=True)):
+        outgoing = {}
+        if fits is not None and shot:
+            if shot["id"] not in fits:
+                raise ValueError("Missing fit for this contact sequence")
+            outgoing = assess(shot, fits[shot["id"]])
+        p = None
+        kind = None
+        if i:
+            if model is not None:
+                x = features(track, signal, times[i - 1], t)
+                if x is not None:
+                    p = predict([(t, x)], model)[0][1]
+            kind = receive(records[i - 1], item, incoming, p, t - times[i - 1])
+        player = item["track_id"] if item else None
+        hand = hands.get(player, inferred.get(player))
+        spin = outgoing.get("spin")
+        strokes.append(
+            {
+                "time_s": t,
+                "track_id": player,
+                "camera_side": item["side"] if item else None,
+                "racket_hand": hand,
+                "hand_source": ("provided" if player in hands else "inferred") if hand else None,
+                "stroke": stroke(item, hand),
+                "receive": kind,
+                "spin": "backspin" if spin == "slice" else spin,
+                "slice_candidate": spin == "slice" if spin else None,
+                "evidence": {
+                    "contact_side": item["contact_side"] if item else None,
+                    "volley_score": p,
+                    "incoming_bounce_s": times[i - 1] + incoming["bounce_s"]
+                    if incoming.get("bounce_s") is not None
+                    else None,
+                    "outgoing_fit": outgoing.get("method"),
+                    "outgoing_rms_px": outgoing.get("rms_px"),
+                },
+            }
+        )
+        incoming = outgoing
+    return {
+        "id": track["id"],
+        "video_sha256": track["video_sha256"],
+        "hand_votes": dict(votes),
+        "shots": strokes,
+    }
+
+
+def single(path):
+    (row,) = read_rows(path)
+    return row
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("track", "hits", "output"):
+        parser.add_argument(name, type=Path)
+    for name in ("players", "frames", "volley", "fits", "hands"):
+        parser.add_argument("--" + name, type=Path)
+    a = parser.parse_args()
+    result = classify(
+        single(a.track),
+        single(a.hits),
+        single(a.players) if a.players else None,
+        single(a.frames) if a.frames else None,
+        json.loads(a.volley.read_text())["model"] if a.volley else None,
+        index(read_rows(a.fits)) if a.fits else None,
+        json.loads(a.hands.read_text()) if a.hands else None,
+    )
+    with a.output.open("x") as f:
+        print(json.dumps(result, allow_nan=False), file=f)

@@ -1,0 +1,63 @@
+{
+  "model": {
+    "intercept": 7.298275392697362,
+    "weights": [
+      -2.892178940659477,
+      -14.092195671854867,
+      -15.229709495952173,
+      1.5213465844997516,
+      5.4436598202664666,
+      4.6270168654403,
+      -5.941602943788879,
+      -1.3686139085618398,
+      3.2693387922860313,
+      0.8047959952482765,
+      4.1624553923614345,
+      0.6958786317703587
+    ]
+  },
+  "results": {
+    "train": {
+      "intervals": 22533,
+      "volleys": 2981,
+      "eligible": 12203,
+      "eligible_volleys": 1884
+    },
+    "dev": {
+      "intervals": 2313,
+      "volleys": 302,
+      "eligible": 1251,
+      "eligible_volleys": 185,
+      "volley": {
+        "calls": 145,
+        "actual_volleys": 145
+      },
+      "bounced": {
+        "calls": 1052,
+        "actual_volleys": 9
+      },
+      "unclear": {
+        "calls": 54,
+        "actual_volleys": 31
+      }
+    },
+    "check": {
+      "intervals": 2049,
+      "volleys": 284,
+      "eligible": 1070,
+      "eligible_volleys": 176,
+      "volley": {
+        "calls": 149,
+        "actual_volleys": 148
+      },
+      "bounced": {
+        "calls": 878,
+        "actual_volleys": 7
+      },
+      "unclear": {
+        "calls": 43,
+        "actual_volleys": 21
+      }
+    }
+  }
+}

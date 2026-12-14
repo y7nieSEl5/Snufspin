@@ -1,0 +1,41 @@
+{
+  "matched": {
+    "forehand": 138,
+    "unknown": 45,
+    "backhand": 54
+  },
+  "spin": {
+    "unknown": 217,
+    "flat": 16,
+    "backspin": 4,
+    "topspin": 29
+  },
+  "receive": {
+    "unknown": 150,
+    "after_bounce": 116
+  },
+  "unmatched": {
+    "unknown": 19,
+    "forehand": 10
+  },
+  "reference": {
+    "classified": 202,
+    "overlap": 202,
+    "same_stroke_and_player": 202
+  },
+  "earlier": {
+    "classified": 168,
+    "overlap": 159,
+    "same_stroke_and_player": 159
+  },
+  "later": {
+    "classified": 183,
+    "overlap": 169,
+    "same_stroke_and_player": 169
+  },
+  "sparse": {
+    "classified": 120,
+    "overlap": 114,
+    "same_stroke_and_player": 114
+  }
+}

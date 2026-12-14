@@ -8,6 +8,7 @@ import numpy as np
 
 from frame_score import peaks
 from score import read_rows
+from stroke_motion import racket_support
 from swing_support import boost, swings
 
 FLOOR = 0.2
@@ -128,14 +129,16 @@ def select(items, threshold=0.5, gap=0.0):
     return sorted(calls)
 
 
-def contacts(track, signal, model, players=None):
+def contacts(track, signal, model, players=None, racket_players=None):
     items = candidates(track, signal)
     ratings = predict(items, model)
+    if players is not None and racket_players is not None:
+        raise ValueError("Choose one player motion model")
     if players is not None:
         if players["id"] != track["id"]:
             raise ValueError("Wrong player clip")
         ratings = support(ratings, swings(players, track))
-    return select(ratings)
+    return select(racket_support(ratings, track, racket_players))
 
 
 def support(ratings, arm):
@@ -147,9 +150,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("track", "frames", "model", "output"):
         parser.add_argument(name, type=Path)
-    parser.add_argument(
-        "--players", type=Path, help="optional one-row 10 Hz pose report"
+    pose = parser.add_mutually_exclusive_group()
+    pose.add_argument(
+        "--racket-players",
+        type=Path,
+        help="optional dense pose report for wrist and ball proximity",
     )
+    pose.add_argument("--players", type=Path, help="optional one-row 10 Hz pose report")
     args = parser.parse_args()
     (track,) = read_rows(args.track)
     (signal,) = read_rows(args.frames)
@@ -157,7 +164,10 @@ if __name__ == "__main__":
     players = None
     if args.players:
         (players,) = read_rows(args.players)
-    picks = contacts(track, signal, model, players)
+    dense = None
+    if args.racket_players:
+        (dense,) = read_rows(args.racket_players)
+    picks = contacts(track, signal, model, players, dense)
     with args.output.open("x") as f:
         print(
             json.dumps(

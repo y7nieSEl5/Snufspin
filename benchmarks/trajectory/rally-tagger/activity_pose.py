@@ -37,7 +37,9 @@ def motion_times(report):
     return sorted(set(cues))
 
 
-def extract(folder, weights, dest, *, keys=None, include_players=False, zoom=False):
+def extract(
+    folder, weights, dest, *, keys=None, include_players=False, zoom=False, hz=10, image_size=1280
+):
     import cv2
     from snufspin.calibration import Calibration, Camera, CourtMapping, Intrinsics
     from snufspin.players import player_report
@@ -53,7 +55,7 @@ def extract(folder, weights, dest, *, keys=None, include_players=False, zoom=Fal
     from fresh_batch import PLAN, ROOT, SOURCES
     from lens import Lens
 
-    detector = PoseDetector(weights, "cuda", 1280, 16)
+    detector = PoseDetector(weights, "cuda", image_size, 16)
     cv2.setNumThreads(2)
     with dest.open("x") as out:
         for row in read_rows(folder / "reference/tracks.jsonl"):
@@ -67,7 +69,7 @@ def extract(folder, weights, dest, *, keys=None, include_players=False, zoom=Fal
             camera = Camera(Intrinsics(lens.k), rot, -rot @ c["position_m"])
             mapping = Calibration(CourtMapping.from_camera(camera), {}, camera)
             t = np.array(row["frame_times_s"])
-            indices = np.unique(np.searchsorted(t, np.arange(0, t[-1], 0.1)))
+            indices = np.unique(np.searchsorted(t, np.arange(0, t[-1], 1 / hz)))
             path = folder / key / "clip.mp4"
             video = Video(path, *map(int, lens.size), tuple(t[indices].tolist()))
 
@@ -112,10 +114,19 @@ def extract(folder, weights, dest, *, keys=None, include_players=False, zoom=Fal
             report = player_report(video, mapping, digest, "auto", poses(), detector.source)
             if report["video_sha256"] != row["video_sha256"]:
                 raise ValueError("Unmatched player source")
+            # Keep the existing motion veto on its original 10 Hz grid.
+            veto_report = report
+            if hz != 10:
+                # Sparse or variable-rate video can deduplicate requested frames.
+                desired = np.unique(np.searchsorted(t, np.arange(0, t[-1], 0.1)))
+                positions = np.unique(np.searchsorted(indices, desired).clip(max=len(indices) - 1))
+                veto_report = {
+                    k: [report[k][i] for i in positions] for k in ("timestamps_s", "frames")
+                }
             info = {
                 "id": key,
                 "video_sha256": row["video_sha256"],
-                "motion_s": motion_times(report),
+                "motion_s": motion_times(veto_report),
             }
             if zoom:
                 info["distant_crop"] = crop
@@ -132,4 +143,6 @@ if __name__ == "__main__":
     p.add_argument("--keys", nargs="+")
     p.add_argument("--include-players", action="store_true")
     p.add_argument("--zoom", action="store_true")
+    p.add_argument("--hz", type=int, choices=[10, 20, 30], default=10)
+    p.add_argument("--image-size", type=int, choices=[1280, 1536, 1920], default=1280)
     extract(**vars(p.parse_args()))
