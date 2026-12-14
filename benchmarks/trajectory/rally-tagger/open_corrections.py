@@ -15,7 +15,10 @@ SCRIPT = "benchmarks/trajectory/rally-tagger/open_corrections.py"
 
 
 def asset(name):
-    return name == "review.json" or re.fullmatch(r"images/[a-z0-9]+-[0-9]+\.jpg", name) is not None
+    return (
+        name in ("review.json", "motion.json")
+        or re.fullmatch(r"images/[a-z0-9]+-[0-9]+\.jpg", name) is not None
+    )
 
 
 def transmit():
@@ -43,10 +46,11 @@ def get_asset(connection, name):
     return body
 
 
-def serve(port):
+def serve(port, motion=False):
     prefix = "/" + secrets.token_urlsafe(24) + "/"
     url = f"http://127.0.0.1:{port}{prefix}"
     html = Path(__file__).with_name("correction_review.html").read_bytes()
+    manifest = "motion.json" if motion else "review.json"
 
     class Viewer(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -60,7 +64,7 @@ def serve(port):
             if name == "":
                 data, kind = html, "text/html"
             elif asset(name):
-                data = get_asset(connection, name)
+                data = get_asset(connection, manifest if name == "review.json" else name)
                 kind = "application/json" if name.endswith(".json") else "image/jpeg"
             else:
                 self.send_error(404)
@@ -84,7 +88,7 @@ def serve(port):
             ["ssh", "-T", "sc4", command], stdin=subprocess.PIPE, stdout=subprocess.PIPE
         ) as connection,
     ):
-        get_asset(connection, "review.json")
+        get_asset(connection, manifest)
         print("Private review available at", url, flush=True)
         webbrowser.open(url)
         try:
@@ -97,8 +101,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--transmit", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--port", type=int, default=8774)
+    p.add_argument("--motion", action="store_true", help="Use motion proposals in a separate draft")
     args = p.parse_args()
     if args.transmit:
         transmit()
     else:
-        serve(args.port)
+        serve(args.port, args.motion)
