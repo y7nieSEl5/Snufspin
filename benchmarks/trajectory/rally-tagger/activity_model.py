@@ -158,7 +158,7 @@ def segments(ids, duration):
     ]
 
 
-def predict(model, row, frame):
+def predict(model, row, frame, *, include_scores=False):
     x, end = features(row, frame)
     with torch.no_grad():
         inputs = torch.as_tensor(x, device=next(model.parameters()).device)[None]
@@ -169,6 +169,7 @@ def predict(model, row, frame):
         "video_sha256": row.get("video_sha256"),
         "duration_s": end,
         "observations": len(row["samples"]),
+        **({"state_scores": scores} if include_scores else {}),
         "states": segments(scores.argmax(1), end),
         "live": scores[:, LIVE:].sum(1).tolist(),
     }

@@ -17,7 +17,7 @@ def audit():
         rows = index(read_rows(base / "tracks.jsonl"))
         scores = index(read_rows(base / "combined/v5b-real/B/frames.jsonl"))
         for name in ("activity", "joint-real"):
-            predictions = index(read_rows(Path(f"report-801/{suite}-{name}.jsonl")))
+            predictions = index(read_rows(Path(f"replay-801/{suite}-{name}.jsonl")))
             for key in keys:
                 x, _duration = features(rows[key], scores[key])
                 t = (np.arange(len(x)) + 0.5) / HZ

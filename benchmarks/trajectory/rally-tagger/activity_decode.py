@@ -46,7 +46,7 @@ def decode(row, frame, events, pred, quiet, method, linked=None):
     credible = np.array([e["time_s"] for e in events["hits"]])
     if method == "model":
         keep = live >= 0.5
-    elif method == "flight":
+    elif method in ("flight", "flight-guarded"):
         keep = flight >= 0.35
     elif method in ("agreement", "guarded"):
         keep = (flight >= 0.35) | (live >= 0.5)
@@ -55,7 +55,7 @@ def decode(row, frame, events, pred, quiet, method, linked=None):
     # Require sustained track support in the clip before trusting low motion.
     # This abstention leaves the frozen quiet policy intact on sparse clips.
     reliable = (flight > 0.55).sum() >= 5 * HZ and len(credible) >= 2
-    if method == "guarded":
+    if method in ("guarded", "flight-guarded"):
         if (
             not linked
             or linked["id"] != row["id"]
@@ -71,7 +71,7 @@ def decode(row, frame, events, pred, quiet, method, linked=None):
         events,
         quiet["stalled_s"],
         threshold=0.5,
-        margin=2.5 if method == "guarded" else 1.5,
+        margin=2.5 if method in ("guarded", "flight-guarded") else 1.5,
     )
     extra = (
         []
@@ -157,14 +157,14 @@ def audit(dest, folders, with_pose):
             }
             if name == "binary":
                 score("quiet", {k: dict(preds[k], **quiet[k]) for k in tracks})
-            for method in ("flight", "model", "agreement", "guarded"):
-                if method == "flight" and name != "binary":
+            for method in ("flight", "flight-guarded", "model", "agreement", "guarded"):
+                if method.startswith("flight") and name != "binary":
                     continue
                 rows = {
                     k: decode(r, frames[k], hits[k], preds[k], quiet[k], method, other[k])
                     for k, r in tracks.items()
                 }
-                tag = method if method == "flight" else name + "-" + method
+                tag = method if method.startswith("flight") else name + "-" + method
                 score(tag, rows)
                 if poses:
                     score(tag + "-pose", {k: protect_motion(r, poses[k]) for k, r in rows.items()})
