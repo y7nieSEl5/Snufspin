@@ -35,13 +35,18 @@ def report(root):
             result['pretrain'] = json.loads((root/(name+'-pre')/'tagger.json').read_text())
             result['finetune'] = json.loads((root/name/'tagger.json').read_text())
         events = index(read_rows(base/name/'detected/events.jsonl'))
+        proposals = index(read_rows(base/name/'detected/proposals.jsonl'))
         for split,rows in truth.items():
             old,_ = compare_hits(rows,original)
             new,clips = compare_hits(rows,events)
             metrics = m[split]
             if len(new)!=metrics['hit']['100ms']['matched']:
                 raise ValueError('Contact counts differ')
-            result[split] = dict(hits=metrics['hit'],intervals=metrics['shot_intervals'],
+            # Proposal coverage is an upper bound for this unshifted peak set only.
+            peak_coverage = sum(len(match_pairs(reference(row,'hit'),
+                [h['peak_s'] for h in proposals[k]['proposals'] if reviewed(row,'hit',h['peak_s'])],.1))
+                for k,row in rows.items())
+            result[split] = dict(raw_peak_matches=peak_coverage,hits=metrics['hit'],intervals=metrics['shot_intervals'],
                 downtime=metrics['downtime_hit_calls'],matched_reconstruction=metrics['matched_methods'],
                 matched_without_detection=metrics['matched_hits_without_observation'],
                 frame_hits=m[split+'_frame']['hit']['100ms'],
