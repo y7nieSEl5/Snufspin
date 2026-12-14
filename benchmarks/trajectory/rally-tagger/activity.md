@@ -1,5 +1,7 @@
 # Offline tennis activity sequences
 
+See the [joint frame experiment](joint-frames.md) for the follow-up architecture, court coverage, WASB error replay and optional guarded comparison.
+
 The conservative eight-state experiment recovered 16.4 seconds of downtime in 300.16 seconds of tripod footage while preserving all 16 reviewed live intervals. The equally trained binary control recovered 15.5 seconds. Keep both for comparison. This is a post-review experiment on reused dates. The September T1–T3 test remains sealed.
 
 ## What changed
