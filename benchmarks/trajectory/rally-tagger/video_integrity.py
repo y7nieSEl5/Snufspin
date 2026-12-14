@@ -6,7 +6,7 @@ import numpy as np
 def frame_changes(video):
     # Decode at the native cadence. Use a thumbnail so codec noise averages out.
     raw = subprocess.check_output(['ffmpeg','-nostdin','-loglevel','error','-threads','4',
-        '-i',str(video),'-an','-vf','scale=160:90,format=gray','-fps_mode','passthrough','-f','rawvideo','-'])
+        '-i',str(video),'-an','-vf','scale=160:90,format=gray','-fps_mode','passthrough','-enc_time_base','-1','-f','rawvideo','-'])
     frames = np.frombuffer(raw,dtype=np.uint8).reshape(-1,160*90)
     # Limit peak memory when taking differences.
     return np.concatenate([np.abs(np.diff(frames[i:i+257].astype(np.int16),axis=0)).max(axis=1)
