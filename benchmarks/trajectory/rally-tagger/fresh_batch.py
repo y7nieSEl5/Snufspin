@@ -84,27 +84,33 @@ def prepare(folder,key):
     return video,cal,info
 
 
-def track(folder,key):
-    video,cal,info = prepare(folder,key)
-    dest = folder/key
-    if (dest/'input.jsonl').exists():
-        return
+def candidates(video,info,target,spacing=1):
     upstream = Path.home()/'Projects/snufspin-tracker-benchmark/upstream'
     frames = []
     def collect(f,blobs):
         assert f==len(frames)
         frames.append([[float(x) for x in (*b['xy'],b['score'])] for b in blobs])
     track = run_wasb(probe_video(video),upstream/'wasb',upstream/'fpfilter/pretrained_weights/wasb_tennis_best.pth.tar',
-                     'cuda',candidate_sink=collect)
+                     'cuda',candidate_sink=collect,spacing=spacing)
     times = track['timestamps_s']
     assert list(times)==info['times'] and track['video_sha256']==info['video_sha256']
     size = [track['width'],track['height']]
-    scale = [track[k]/cal['image_shape'][k] for k in ('width','height')]
+
+    selected = {d['frame']:[d['x_px'],d['y_px']] for d in track['ball_track'] if d['provenance']=='measured'}
+    target.write_text(json.dumps(dict(selected=selected,blobs=frames,spacing=spacing,video_sha256=info['video_sha256'])))
+    return times, size, frames, selected
+
+
+def track(folder,key):
+    video,cal,info = prepare(folder,key)
+    dest = folder/key
+    if (dest/'input.jsonl').exists():
+        return
+    times, size, frames, selected = candidates(video,info,dest/'candidates.json')
+    scale = [v/cal['image_shape'][k] for v,k in zip(size,('width','height'))]
     camera = dict(position_m=cal['t_c2w'],world_to_camera=cal['R_w2c'],image_size_px=size,
                   focal_px=[cal['K'][j][j]*s for j,s in enumerate(scale)],
                   principal_px=[(cal['K'][j][2]+.5)*s-.5 for j,s in enumerate(scale)])
-    selected = {d['frame']:[d['x_px'],d['y_px']] for d in track['ball_track'] if d['provenance']=='measured'}
-    (dest/'candidates.json').write_text(json.dumps(dict(selected=selected,blobs=frames,video_sha256=info['video_sha256'])))
     path = associate(times,frames,selected,size)
     cap = cv2.VideoCapture(str(video))
     images = []

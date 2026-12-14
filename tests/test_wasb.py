@@ -41,3 +41,14 @@ class WasbWindowTest(unittest.TestCase):
         self.assertEqual(seen, dict(rows))
         self.assertEqual(seen[1], [(1, 0), (1, 1)])
         self.assertEqual(seen[3], [(3, 1)])
+
+    def test_spaced_windows_keep_native_clock(self):
+        def detect(window):
+            return [[(window[0],i)] for i in window]
+        rows = list(_selected_frames(range(8),3,detect,CandidateRecorder(),spacing=2))
+        self.assertEqual([i for i,_ in rows],list(range(8)))
+        self.assertEqual(rows[4][1],[(0,4),(2,4)])
+        self.assertEqual(rows[7][1],[(3,7)])
+        self.assertTrue(all(i==j for i,events in rows for _,j in events))
+        with self.assertRaises(ValueError):
+            list(_selected_frames(range(3),3,detect,CandidateRecorder(),spacing=0))

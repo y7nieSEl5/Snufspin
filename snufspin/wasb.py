@@ -14,7 +14,7 @@ REVISION = "923462cacdeb3353b84ddebdedb3f4b7a8553b0f"
 WEIGHTS_SHA256 = "9d391239ab10c733f8e5bfadf16ab72838e7a8ebc88e8ae2038501c03d42b4bb"
 
 
-def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None):
+def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None, spacing=1):
     """Select each frame after all stride-1 windows that include it have run."""
     def select(frame):
         candidates = pending.pop(frame, [])
@@ -22,19 +22,23 @@ def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None):
             candidate_sink(frame, candidates)
         return tracker.update(candidates)
 
-    window = deque(maxlen=window_size)
+    if type(spacing) is not int or spacing < 1:
+        raise ValueError("Frame spacing must be a positive integer")
+    # Advance one source frame per window, even when inputs span multiple ticks.
+    span = (window_size - 1) * spacing + 1
+    window = deque(maxlen=span)
     pending = defaultdict(list)
     next_frame = 0
     frame_count = 0
     for frame in frames:
         window.append(frame)
         frame_count += 1
-        if len(window) < window_size:
+        if len(window) < span:
             continue
         # The upstream Tennis loader assigns the oldest output to the first
         # frame of the window when frames_in == frames_out.
-        for offset, candidates in enumerate(detect(window)):
-            pending[next_frame + offset].extend(candidates)
+        for offset, candidates in enumerate(detect(list(window)[::spacing])):
+            pending[next_frame + offset * spacing].extend(candidates)
         yield next_frame, select(next_frame)
         next_frame += 1
     for frame_index in range(next_frame, frame_count):
@@ -42,7 +46,7 @@ def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None):
 
 
 def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4,
-             *, candidate_sink=None, heatmap_sink=None) -> dict:
+             *, candidate_sink=None, heatmap_sink=None, spacing=1) -> dict:
     if threads < 1:
         raise ValueError("--threads must be positive")
     try:
@@ -117,7 +121,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         for offset in range(cfg["model"]["frames_out"]):
             heatmap = outputs[offset][0]
             if heatmap_sink is not None:
-                heatmap_sink(window_start + offset, heatmap["hm"], heatmap["trans"])
+                heatmap_sink(window_start + offset * spacing, heatmap["hm"], heatmap["trans"])
             yield [
                 {"xy": xy, "score": score, "scale": 0}
                 for xy, score in zip(heatmap["xys"], heatmap["scores"])
@@ -132,7 +136,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         np.Inf = np.inf
     try:
         with torch.inference_mode(), closing(decode_bgr_frames(video)) as frames:
-            for frame_index, result in _selected_frames(map(prepare, frames), window_size, detect, tracker, candidate_sink):
+            for frame_index, result in _selected_frames(map(prepare, frames), window_size, detect, tracker, candidate_sink, spacing):
                 x, y = float(result["x"]), float(result["y"])
                 if result["visi"] and 0 <= x < video.width and 0 <= y < video.height:
                     points.append(BallPoint(frame_index, x, y, "measured"))
@@ -147,6 +151,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         "input_width": input_wh[0],
         "input_height": input_wh[1],
         "stride": 1,
+        **({"frame_spacing": spacing} if spacing != 1 else {}),
         "frames_in": window_size,
         "frames_out": cfg["model"]["frames_out"],
         "batch_size": 1,
