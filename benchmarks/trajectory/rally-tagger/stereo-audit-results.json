@@ -1,0 +1,1014 @@
+{
+  "development": {
+    "8": {
+      "all": {
+        "supported": 8815,
+        "no_candidate": 994,
+        "rejected": 58,
+        "tracked": 7763,
+        "greedy": 7440
+      },
+      "primary": {
+        "supported": 3814,
+        "no_candidate": 427,
+        "rejected": 15,
+        "tracked": 3372,
+        "greedy": 3202,
+        "weak_only": 129
+      },
+      "external": {
+        "supported": 49,
+        "no_candidate": 44,
+        "rejected": 1,
+        "tracked": 4,
+        "greedy": 4,
+        "weak_only": 11
+      },
+      "bridge": {
+        "tracked": 3469
+      },
+      "extend": {
+        "tracked": 3479
+      },
+      "external_extend": {
+        "tracked": 6
+      }
+    },
+    "12": {
+      "all": {
+        "supported": 8815,
+        "no_candidate": 793,
+        "rejected": 22,
+        "tracked": 8000,
+        "greedy": 7665
+      },
+      "primary": {
+        "supported": 3814,
+        "no_candidate": 352,
+        "rejected": 10,
+        "tracked": 3452,
+        "greedy": 3280,
+        "weak_only": 156
+      },
+      "external": {
+        "supported": 49,
+        "no_candidate": 37,
+        "rejected": 0,
+        "tracked": 12,
+        "greedy": 12,
+        "weak_only": 16
+      },
+      "bridge": {
+        "tracked": 3560
+      },
+      "extend": {
+        "tracked": 3577
+      },
+      "external_extend": {
+        "tracked": 17
+      }
+    },
+    "20": {
+      "all": {
+        "supported": 8815,
+        "no_candidate": 627,
+        "rejected": 19,
+        "tracked": 8169,
+        "greedy": 7826
+      },
+      "primary": {
+        "supported": 3814,
+        "no_candidate": 290,
+        "rejected": 4,
+        "tracked": 3520,
+        "greedy": 3345,
+        "weak_only": 169
+      },
+      "external": {
+        "supported": 49,
+        "no_candidate": 25,
+        "rejected": 0,
+        "tracked": 24,
+        "greedy": 24,
+        "weak_only": 15
+      },
+      "bridge": {
+        "tracked": 3632
+      },
+      "extend": {
+        "tracked": 3652
+      },
+      "external_extend": {
+        "tracked": 32
+      }
+    },
+    "hit": {
+      "original": {
+        "matched": 43,
+        "calls": 53,
+        "total": 60,
+        "gain": 0,
+        "loss": 0,
+        "f1": 0.7611
+      },
+      "candidate": {
+        "matched": 43,
+        "calls": 53,
+        "total": 60,
+        "gain": 0,
+        "loss": 0,
+        "f1": 0.7611
+      },
+      "projected": {
+        "matched": 43,
+        "calls": 52,
+        "total": 60,
+        "gain": 0,
+        "loss": 0,
+        "f1": 0.7679
+      },
+      "external": {
+        "matched": 43,
+        "calls": 53,
+        "total": 60,
+        "gain": 0,
+        "loss": 0,
+        "f1": 0.7611
+      },
+      "bridge": {
+        "matched": 45,
+        "calls": 52,
+        "total": 60,
+        "gain": 2,
+        "loss": 0,
+        "f1": 0.8036
+      },
+      "extend": {
+        "matched": 44,
+        "calls": 53,
+        "total": 60,
+        "gain": 3,
+        "loss": 2,
+        "f1": 0.7788
+      }
+    },
+    "hit_support": {
+      "insufficient": 49,
+      "insufficient_missed": 15,
+      "tracked_both": 9,
+      "tracked_both_missed": 1,
+      "sparse_track": 2,
+      "sparse_track_missed": 1
+    },
+    "bounce": {
+      "original": {
+        "matched": 39,
+        "calls": 61,
+        "total": 49,
+        "gain": 0,
+        "loss": 0,
+        "f1": 0.7091
+      },
+      "candidate": {
+        "matched": 39,
+        "calls": 61,
+        "total": 49,
+        "gain": 0,
+        "loss": 0,
+        "f1": 0.7091
+      },
+      "projected": {
+        "matched": 40,
+        "calls": 61,
+        "total": 49,
+        "gain": 2,
+        "loss": 1,
+        "f1": 0.7273
+      },
+      "external": {
+        "matched": 39,
+        "calls": 61,
+        "total": 49,
+        "gain": 0,
+        "loss": 0,
+        "f1": 0.7091
+      },
+      "bridge": {
+        "matched": 37,
+        "calls": 59,
+        "total": 49,
+        "gain": 0,
+        "loss": 2,
+        "f1": 0.6852
+      },
+      "extend": {
+        "matched": 42,
+        "calls": 62,
+        "total": 49,
+        "gain": 5,
+        "loss": 2,
+        "f1": 0.7568
+      }
+    },
+    "bounce_support": {
+      "tracked_both": 10,
+      "tracked_both_missed": 2,
+      "insufficient": 36,
+      "insufficient_missed": 8,
+      "sparse_track": 3,
+      "sparse_track_missed": 0
+    }
+  },
+  "reviewed": {
+    "tripod": {
+      "hits": {
+        "original": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "greedy": {
+          "matched": 89,
+          "calls": 115,
+          "total": 105,
+          "gain": 4,
+          "loss": 9,
+          "f1": 0.8091
+        },
+        "association": {
+          "matched": 94,
+          "calls": 114,
+          "total": 105,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8584
+        },
+        "bridge": {
+          "matched": 95,
+          "calls": 113,
+          "total": 105,
+          "gain": 1,
+          "loss": 0,
+          "f1": 0.8716
+        },
+        "extend": {
+          "matched": 96,
+          "calls": 109,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.8972
+        },
+        "linked": {
+          "matched": 90,
+          "calls": 96,
+          "total": 105,
+          "gain": 5,
+          "loss": 9,
+          "f1": 0.8955
+        },
+        "mean_weak": {
+          "matched": 95,
+          "calls": 109,
+          "total": 105,
+          "gain": 2,
+          "loss": 1,
+          "f1": 0.8879
+        },
+        "weak_linked": {
+          "matched": 96,
+          "calls": 102,
+          "total": 105,
+          "gain": 4,
+          "loss": 2,
+          "f1": 0.9275
+        },
+        "fusion_original": {
+          "matched": 93,
+          "calls": 121,
+          "total": 105,
+          "gain": 3,
+          "loss": 4,
+          "f1": 0.823
+        },
+        "fusion_bridge": {
+          "matched": 94,
+          "calls": 117,
+          "total": 105,
+          "gain": 3,
+          "loss": 3,
+          "f1": 0.8468
+        },
+        "fusion_extend": {
+          "matched": 96,
+          "calls": 115,
+          "total": 105,
+          "gain": 4,
+          "loss": 2,
+          "f1": 0.8727
+        },
+        "fusion_mean_weak": {
+          "matched": 94,
+          "calls": 113,
+          "total": 105,
+          "gain": 3,
+          "loss": 3,
+          "f1": 0.8624
+        },
+        "agree_linked": {
+          "matched": 96,
+          "calls": 106,
+          "total": 105,
+          "gain": 3,
+          "loss": 1,
+          "f1": 0.91
+        },
+        "combined": {
+          "matched": 93,
+          "calls": 121,
+          "total": 105,
+          "gain": 3,
+          "loss": 4,
+          "f1": 0.823
+        },
+        "lower": {
+          "matched": 96,
+          "calls": 172,
+          "total": 105,
+          "gain": 2,
+          "loss": 0,
+          "f1": 0.6931
+        }
+      },
+      "recovery": {
+        "track_only": 2,
+        "decision_only": 0,
+        "both": 4,
+        "unresolved": 5,
+        "association": 6,
+        "association_exclusive": 1,
+        "extra_exclusive": 0,
+        "extra_candidates": 3,
+        "two_or_more": 5,
+        "lower_only_test": 2,
+        "combined_only_test": 3
+      },
+      "bounces": {
+        "original": {
+          "matched": 98,
+          "calls": 118,
+          "total": 104,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8829
+        },
+        "greedy": {
+          "matched": 90,
+          "calls": 113,
+          "total": 104,
+          "gain": 0,
+          "loss": 8,
+          "f1": 0.8295
+        },
+        "association": {
+          "matched": 98,
+          "calls": 118,
+          "total": 104,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8829
+        },
+        "bridge": {
+          "matched": 98,
+          "calls": 116,
+          "total": 104,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8909
+        },
+        "extend": {
+          "matched": 97,
+          "calls": 117,
+          "total": 104,
+          "gain": 0,
+          "loss": 1,
+          "f1": 0.8778
+        },
+        "linked": {
+          "matched": 91,
+          "calls": 107,
+          "total": 104,
+          "gain": 1,
+          "loss": 8,
+          "f1": 0.8626
+        },
+        "mean_weak": {
+          "matched": 98,
+          "calls": 118,
+          "total": 104,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.8829
+        }
+      }
+    },
+    "validation": {
+      "hits": {
+        "original": {
+          "matched": 26,
+          "calls": 47,
+          "total": 106,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.3399
+        },
+        "greedy": {
+          "matched": 25,
+          "calls": 63,
+          "total": 106,
+          "gain": 3,
+          "loss": 4,
+          "f1": 0.2959
+        },
+        "association": {
+          "matched": 25,
+          "calls": 47,
+          "total": 106,
+          "gain": 0,
+          "loss": 1,
+          "f1": 0.3268
+        },
+        "bridge": {
+          "matched": 26,
+          "calls": 45,
+          "total": 106,
+          "gain": 1,
+          "loss": 1,
+          "f1": 0.3444
+        },
+        "extend": {
+          "matched": 32,
+          "calls": 54,
+          "total": 106,
+          "gain": 9,
+          "loss": 3,
+          "f1": 0.4
+        },
+        "spacing2": {
+          "matched": 25,
+          "calls": 41,
+          "total": 106,
+          "gain": 9,
+          "loss": 10,
+          "f1": 0.3401
+        },
+        "dual": {
+          "matched": 29,
+          "calls": 54,
+          "total": 106,
+          "gain": 9,
+          "loss": 6,
+          "f1": 0.3625
+        },
+        "dual_filter": {
+          "matched": 20,
+          "calls": 33,
+          "total": 106,
+          "gain": 3,
+          "loss": 9,
+          "f1": 0.2878
+        },
+        "rescue": {
+          "matched": 28,
+          "calls": 50,
+          "total": 106,
+          "gain": 6,
+          "loss": 4,
+          "f1": 0.359
+        },
+        "linked": {
+          "matched": 22,
+          "calls": 23,
+          "total": 106,
+          "gain": 2,
+          "loss": 6,
+          "f1": 0.3411
+        },
+        "mean_spacing2": {
+          "matched": 21,
+          "calls": 28,
+          "total": 106,
+          "gain": 2,
+          "loss": 7,
+          "f1": 0.3134
+        },
+        "mean_dual_filter": {
+          "matched": 20,
+          "calls": 20,
+          "total": 106,
+          "gain": 2,
+          "loss": 8,
+          "f1": 0.3175
+        },
+        "mean_weak": {
+          "matched": 27,
+          "calls": 41,
+          "total": 106,
+          "gain": 5,
+          "loss": 4,
+          "f1": 0.3673
+        },
+        "weak_linked": {
+          "matched": 28,
+          "calls": 42,
+          "total": 106,
+          "gain": 6,
+          "loss": 4,
+          "f1": 0.3784
+        },
+        "fusion_original": {
+          "matched": 33,
+          "calls": 67,
+          "total": 106,
+          "gain": 7,
+          "loss": 0,
+          "f1": 0.3815
+        },
+        "fusion_bridge": {
+          "matched": 33,
+          "calls": 64,
+          "total": 106,
+          "gain": 7,
+          "loss": 0,
+          "f1": 0.3882
+        },
+        "fusion_extend": {
+          "matched": 36,
+          "calls": 66,
+          "total": 106,
+          "gain": 12,
+          "loss": 2,
+          "f1": 0.4186
+        },
+        "fusion_mean_weak": {
+          "matched": 34,
+          "calls": 64,
+          "total": 106,
+          "gain": 8,
+          "loss": 0,
+          "f1": 0.4
+        },
+        "fusion_dual": {
+          "matched": 34,
+          "calls": 63,
+          "total": 106,
+          "gain": 12,
+          "loss": 4,
+          "f1": 0.4024
+        },
+        "fusion_mean_dual_filter": {
+          "matched": 22,
+          "calls": 30,
+          "total": 106,
+          "gain": 3,
+          "loss": 7,
+          "f1": 0.3235
+        },
+        "fusion_rescue": {
+          "matched": 33,
+          "calls": 70,
+          "total": 106,
+          "gain": 10,
+          "loss": 3,
+          "f1": 0.375
+        },
+        "agree_linked": {
+          "matched": 29,
+          "calls": 40,
+          "total": 106,
+          "gain": 7,
+          "loss": 4,
+          "f1": 0.3973
+        },
+        "agree_dual_filter": {
+          "matched": 25,
+          "calls": 49,
+          "total": 106,
+          "gain": 4,
+          "loss": 5,
+          "f1": 0.3226
+        },
+        "combined": {
+          "matched": 33,
+          "calls": 67,
+          "total": 106,
+          "gain": 7,
+          "loss": 0,
+          "f1": 0.3815
+        },
+        "lower": {
+          "matched": 45,
+          "calls": 171,
+          "total": 106,
+          "gain": 19,
+          "loss": 0,
+          "f1": 0.3249
+        }
+      },
+      "recovery": {
+        "track_only": 7,
+        "decision_only": 10,
+        "both": 10,
+        "unresolved": 53,
+        "association": 4,
+        "association_exclusive": 0,
+        "extra_exclusive": 6,
+        "extra_candidates": 16,
+        "two_or_more": 11,
+        "lower_only_test": 19,
+        "combined_only_test": 7
+      },
+      "bounces": {
+        "original": {
+          "matched": 23,
+          "calls": 59,
+          "total": 97,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.2949
+        },
+        "greedy": {
+          "matched": 24,
+          "calls": 91,
+          "total": 97,
+          "gain": 7,
+          "loss": 6,
+          "f1": 0.2553
+        },
+        "association": {
+          "matched": 23,
+          "calls": 56,
+          "total": 97,
+          "gain": 1,
+          "loss": 1,
+          "f1": 0.3007
+        },
+        "bridge": {
+          "matched": 22,
+          "calls": 60,
+          "total": 97,
+          "gain": 0,
+          "loss": 1,
+          "f1": 0.2803
+        },
+        "extend": {
+          "matched": 27,
+          "calls": 61,
+          "total": 97,
+          "gain": 5,
+          "loss": 1,
+          "f1": 0.3418
+        },
+        "spacing2": {
+          "matched": 32,
+          "calls": 81,
+          "total": 97,
+          "gain": 12,
+          "loss": 3,
+          "f1": 0.3596
+        },
+        "dual": {
+          "matched": 29,
+          "calls": 56,
+          "total": 97,
+          "gain": 8,
+          "loss": 2,
+          "f1": 0.3791
+        },
+        "dual_filter": {
+          "matched": 23,
+          "calls": 33,
+          "total": 97,
+          "gain": 7,
+          "loss": 7,
+          "f1": 0.3538
+        },
+        "rescue": {
+          "matched": 28,
+          "calls": 72,
+          "total": 97,
+          "gain": 5,
+          "loss": 0,
+          "f1": 0.3314
+        },
+        "linked": {
+          "matched": 21,
+          "calls": 37,
+          "total": 97,
+          "gain": 6,
+          "loss": 8,
+          "f1": 0.3134
+        },
+        "mean_spacing2": {
+          "matched": 25,
+          "calls": 39,
+          "total": 97,
+          "gain": 5,
+          "loss": 3,
+          "f1": 0.3676
+        },
+        "mean_dual_filter": {
+          "matched": 24,
+          "calls": 32,
+          "total": 97,
+          "gain": 4,
+          "loss": 3,
+          "f1": 0.3721
+        },
+        "mean_weak": {
+          "matched": 24,
+          "calls": 48,
+          "total": 97,
+          "gain": 2,
+          "loss": 1,
+          "f1": 0.331
+        }
+      }
+    },
+    "historical": {
+      "hits": {
+        "original": {
+          "matched": 95,
+          "calls": 119,
+          "total": 127,
+          "gain": 0,
+          "loss": 0,
+          "f1": 0.7724
+        },
+        "bridge": {
+          "matched": 97,
+          "calls": 119,
+          "total": 127,
+          "gain": 2,
+          "loss": 0,
+          "f1": 0.7886
+        },
+        "extend": {
+          "matched": 96,
+          "calls": 134,
+          "total": 127,
+          "gain": 5,
+          "loss": 4,
+          "f1": 0.7356
+        },
+        "linked": {
+          "matched": 87,
+          "calls": 105,
+          "total": 127,
+          "gain": 7,
+          "loss": 15,
+          "f1": 0.75
+        },
+        "mean_weak": {
+          "matched": 96,
+          "calls": 122,
+          "total": 127,
+          "gain": 4,
+          "loss": 3,
+          "f1": 0.7711
+        },
+        "weak_linked": {
+          "matched": 95,
+          "calls": 137,
+          "total": 127,
+          "gain": 10,
+          "loss": 10,
+          "f1": 0.7197
+        },
+        "fusion_original": {
+          "matched": 104,
+          "calls": 132,
+          "total": 127,
+          "gain": 9,
+          "loss": 0,
+          "f1": 0.8031
+        },
+        "fusion_bridge": {
+          "matched": 103,
+          "calls": 130,
+          "total": 127,
+          "gain": 8,
+          "loss": 0,
+          "f1": 0.8016
+        },
+        "fusion_extend": {
+          "matched": 100,
+          "calls": 140,
+          "total": 127,
+          "gain": 8,
+          "loss": 3,
+          "f1": 0.7491
+        },
+        "fusion_mean_weak": {
+          "matched": 101,
+          "calls": 132,
+          "total": 127,
+          "gain": 8,
+          "loss": 2,
+          "f1": 0.7799
+        },
+        "agree_linked": {
+          "matched": 98,
+          "calls": 135,
+          "total": 127,
+          "gain": 8,
+          "loss": 5,
+          "f1": 0.7481
+        },
+        "combined": {
+          "matched": 104,
+          "calls": 132,
+          "total": 127,
+          "gain": 9,
+          "loss": 0,
+          "f1": 0.8031
+        },
+        "lower": {
+          "matched": 106,
+          "calls": 212,
+          "total": 127,
+          "gain": 11,
+          "loss": 0,
+          "f1": 0.6254
+        }
+      },
+      "recovery": {
+        "track_only": 4,
+        "decision_only": 6,
+        "both": 8,
+        "unresolved": 14,
+        "association": 7,
+        "association_exclusive": 3,
+        "extra_exclusive": 1,
+        "extra_candidates": 5,
+        "two_or_more": 8,
+        "lower_only_test": 11,
+        "combined_only_test": 9
+      },
+      "bounces": {}
+    }
+  },
+  "views": {
+    "train1": {
+      "camera_frames": 43167,
+      "accepted_pairs": 6,
+      "tested_pairs": 6,
+      "external_after_filter": 0,
+      "per_view": [
+        {
+          "supported": 192,
+          "no_candidate": 24,
+          "rejected": 1,
+          "tracked": 167,
+          "greedy": 167
+        },
+        {
+          "supported": 195,
+          "no_candidate": 26,
+          "rejected": 0,
+          "tracked": 169,
+          "greedy": 169
+        },
+        {
+          "supported": 111,
+          "no_candidate": 14,
+          "rejected": 0,
+          "tracked": 97,
+          "greedy": 88
+        },
+        {
+          "supported": 110,
+          "no_candidate": 11,
+          "rejected": 1,
+          "tracked": 98,
+          "greedy": 98
+        }
+      ],
+      "external_before_filter": 86
+    },
+    "train2": {
+      "camera_frames": 43166,
+      "accepted_pairs": 6,
+      "tested_pairs": 6,
+      "external_after_filter": 49,
+      "per_view": [
+        {
+          "supported": 791,
+          "no_candidate": 77,
+          "rejected": 1,
+          "tracked": 713,
+          "greedy": 713
+        },
+        {
+          "supported": 720,
+          "no_candidate": 64,
+          "rejected": 0,
+          "tracked": 656,
+          "greedy": 648
+        },
+        {
+          "supported": 188,
+          "no_candidate": 6,
+          "rejected": 2,
+          "tracked": 180,
+          "greedy": 181
+        },
+        {
+          "supported": 141,
+          "no_candidate": 8,
+          "rejected": 0,
+          "tracked": 133,
+          "greedy": 133
+        }
+      ],
+      "external_before_filter": 112
+    },
+    "train3": {
+      "camera_frames": 43167,
+      "accepted_pairs": 4,
+      "tested_pairs": 6,
+      "external_after_filter": 0,
+      "per_view": [
+        {
+          "supported": 1161,
+          "no_candidate": 128,
+          "rejected": 3,
+          "tracked": 1030,
+          "greedy": 954
+        },
+        {
+          "supported": 1216,
+          "no_candidate": 83,
+          "rejected": 1,
+          "tracked": 1132,
+          "greedy": 1094
+        },
+        {
+          "supported": 69,
+          "no_candidate": 18,
+          "rejected": 0,
+          "tracked": 51,
+          "greedy": 43
+        },
+        {
+          "supported": 267,
+          "no_candidate": 44,
+          "rejected": 2,
+          "tracked": 221,
+          "greedy": 213
+        }
+      ],
+      "external_before_filter": 245
+    },
+    "train4": {
+      "camera_frames": 43166,
+      "accepted_pairs": 4,
+      "tested_pairs": 6,
+      "external_after_filter": 0,
+      "per_view": [
+        {
+          "supported": 1670,
+          "no_candidate": 123,
+          "rejected": 5,
+          "tracked": 1542,
+          "greedy": 1446
+        },
+        {
+          "supported": 1426,
+          "no_candidate": 106,
+          "rejected": 5,
+          "tracked": 1315,
+          "greedy": 1275
+        },
+        {
+          "supported": 59,
+          "no_candidate": 4,
+          "rejected": 0,
+          "tracked": 55,
+          "greedy": 49
+        },
+        {
+          "supported": 499,
+          "no_candidate": 57,
+          "rejected": 1,
+          "tracked": 441,
+          "greedy": 394
+        }
+      ],
+      "external_before_filter": 122
+    }
+  }
+}

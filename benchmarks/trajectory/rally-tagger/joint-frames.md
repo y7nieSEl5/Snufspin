@@ -2,6 +2,8 @@
 
 The [first activity model](activity.md) implements the staged part of v6. It pools frozen v5b-real scores at 10 Hz and leaves timestamp detection to Combined. This experiment tests a shared representation from scratch. It keeps the old models, edit guards and default command intact. The strongest follow-up candidate uses the new model for activities only, with the original training mix and no component score at inference.
 
+The [follow-up stereo audit](stereo-audit.md) measures detection and association errors and tests motion-supported weak-peak recovery.
+
 ## How the comparison works
 
 The new offline model sees calibrated rays, camera-plane position, signed motion before and after an observation, temporal gaps and an optional WASB component mass. The nearest measurement supplies features up to 100 ms away, with its signed time offset. A 60 Hz grid gives common timing across cameras. It cannot reconstruct unobserved frames. Five noncausal residual blocks feed a second stack at 10 Hz. The event readout joins local and pooled features for hit, bounce and net probabilities. The slow branch predicts the same eight activities as the staged model. An auxiliary classifier distinguishes distractors and the five clean ball phases. This replaces the v5b local fits and encoder. It does not fine-tune the v5b checkpoint. No pose, depth solution or ground truth enters prediction.
