@@ -3,6 +3,7 @@
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const video = $('video');
+const assisted = () => Boolean(clips?.[id]?.assisted);
 const independent = () => Boolean(clips?.[id]?.independent);
 const names = {unknown:'Unsure',live:'Live play', dead:'Downtime', hit:'Hit', bounce:'Bounce', net:'Net', note:'Note'};
 const isPhase = k => k === 'live' || k === 'dead' || k === 'unknown';
@@ -77,7 +78,7 @@ $('#keys').onclick = () => modal('Keyboard shortcuts', [
   ['Play / pause','Space'], ['Step one frame','←','→'], ['Jump one second','Shift','← / →'],
   independent() ? ['Unsure until next state','U'] : ['Next WASB detection / confirm first clean after hit','J','V'],
   ['Previous / next mark','[',']'], ['Live play / downtime','L','D'], ['Hit · unknown / near / far','H','1','2'],
-  ['Bounce / net / note','B','N','M'], ['Zoom in or reset','Z'], ['Delete selected mark','Delete'],
+  ...(assisted() ? [['Move selected mark here','Enter'],['Note','M']] : [['Bounce / net / note','B','N','M']]), ['Zoom in or reset','Z'], ['Delete selected mark','Delete'],
   ['Undo / redo','⌘ Z','⇧ ⌘ Z'], ['Close details','Esc']
 ].map(([title,...keys]) => '<div class="shortcut"><span>'+title+'</span>'+keys.map(k => '<kbd>'+k+'</kbd>').join('')+'</div>').join('') +
   '<p style="margin-top:15px">Click the video to zoom toward the ball. Drag to pan. Type a frame number and press Enter to jump.</p>');
@@ -156,6 +157,10 @@ function drawFrame(f) {
   const kind = phase(frame);
   $('#badge').dataset.kind = kind || '';
   $('#badge span').textContent = names[kind] || 'Unmarked';
+  if (assisted()) {
+    const near = hits().find(m => times[frame] >= times[m.frame] && times[frame]-times[m.frame] < .18);
+    if (near) $('#badge span').textContent += ' · Hit #' + near.frame;
+  }
   $('#needle').style.left = percent(times[frame]);
   $('#timeline').setAttribute('aria-valuenow',frame);
   $('#move').hidden = !selected || frame === selected.frame;
@@ -206,7 +211,8 @@ $('#frame').onkeydown = e => {
 };
 $('#expand').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 function jump(direction) {
-  const list = marks().filter(m => (m.frame-frame)*direction > 0);
+  const list = marks().filter(m => (m.frame-frame)*direction > 0 &&
+    (!assisted() || filter === 'all' || filter === m.kind || (filter === 'phase' && isPhase(m.kind))));
   const m = direction === 1 ? list[0] : list.at(-1);
   if (m) select(m);
   else seek(direction === 1 ? times.length-1 : 0);
@@ -346,6 +352,12 @@ function openClip(key) {
   id = key;
   document.body.classList.toggle('independent',independent());
   $('.tools [data-kind=unknown]').hidden = !independent();
+  if (assisted()) {
+    $('.brand').lastChild.textContent = 'Assisted review';
+    $$('.tools [data-kind=bounce], .tools [data-kind=net]').forEach(b => b.hidden = true);
+    $('#move').title = 'Move selected mark to this frame (Enter)';
+    $('.rail-head h1').textContent = 'Corrections';
+  }
   times = clips[id].times;
   duration = times.at(-1)*2-times.at(-2);
   selected = null;
@@ -539,7 +551,8 @@ $('#finish').onclick = () => {
   const conflict = hits().find(m => phase(m.frame) !== 'live' && phase(m.frame) !== 'unknown');
   if (conflict) { select(conflict); return toast('This hit falls in downtime. Set Live play here or move the mark.'); }
   modal('Finish '+clips[id].title+'?', '<p>'+$('#hits').textContent+' · '+$('#downtime').textContent+
-    '</p><p>Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. '+(independent() ? 'Approximate hits are saved but excluded from timing scores.' : 'Approximate hits still count.')+'</p>',
+    '</p><p>'+(assisted() ? 'Confirm you watched the entire clip, corrected hits and play states, and added missing hits. ' :
+      'Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. ')+(independent() ? 'Approximate hits are saved but excluded from timing scores.' : 'Approximate hits still count.')+'</p>',
     [['Keep editing',()=>{}],['Confirm full clip',() => {
       draft().done = true;
       selected = null;
@@ -583,6 +596,11 @@ document.addEventListener('keydown', e => {
     delete:()=>$('#remove').click(),backspace:()=>$('#remove').click(),escape:()=>$('#closeEdit').click(),
     '?':()=>$('#keys').click()
   };
+  if (assisted()) {
+    delete actions.b;
+    delete actions.n;
+    if (selected && !draft().done && selected.frame !== frame) actions.enter = () => $('#move').click();
+  }
   if (Object.hasOwn(actions,key)) { e.preventDefault(); actions[key](); }
 });
 async function init() {
@@ -591,5 +609,7 @@ async function init() {
   const last = localStorage.getItem('rally.clip');
   openClip(Object.hasOwn(clips,last) ? last : Object.keys(clips)[0]);
   status('Saved');
+  if (assisted() && !state.clips[id].done && state.revision === 1)
+    toast('Check hits and play states. Use [ and ] to jump, arrows to step and Enter to move a mark.');
 }
 init().catch(e => { $('#loading').textContent = 'Could not open session. '+e.message; });

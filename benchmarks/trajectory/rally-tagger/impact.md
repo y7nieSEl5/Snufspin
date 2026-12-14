@@ -2,7 +2,7 @@
 
 **Recommendation.** Use the two rankers together for an opt-in contact path. Keep the tagger frozen. Use the separate gap-only path when pixel accuracy matters. The original production pipeline and detector weights remain unchanged. The new guard exports proposed intervals and never edits a source video.
 
-See the [prior detector experiment](wasb-adapt.md), [original stereo audit](stereo-audit.md) and [aggregate measurements](impact-results.json). This experiment requires no new manual annotations, audio at inference or player pose. We did not use the sealed September footage.
+See the [prior detector experiment](wasb-adapt.md), [original stereo audit](stereo-audit.md) and [aggregate measurements](impact-results.json). This experiment requires no new manual annotations, audio at inference or player pose. We did not use the September footage during development. The subsequent [September evaluation](september.md) uses the frozen configuration from this report.
 
 ## Contacts
 

@@ -194,9 +194,16 @@ class Session:
         self.state = (json.loads(self.path.read_text()) if self.path.exists() else
                       dict(revision=0, videos=self.videos,
                            clips={k: dict(done=False, marks=[]) for k in clips}))
+        if not self.path.exists() and self.assistance:
+            self.state["assisted"] = self.assistance
         self.reviews(self.state)
 
+    @property
+    def assistance(self):
+        return {k: c["assisted"] for k, c in self.clips.items() if c.get("assisted")}
+
     def reviews(self, state):
+        require(state.get("assisted", {}) == self.assistance, "Wrong review mode or prediction file")
         require(state["videos"] == self.videos and state["clips"].keys() == self.clips.keys(),
                 "Session does not match these videos")
         return {k: review(k, state["clips"][k], c) for k, c in self.clips.items()}
@@ -211,6 +218,9 @@ class Session:
                 rows = [reviewed_labels(k, r, self.clips[k]["times"]) for k, r in reviews.items()]
                 for row in rows:
                     k = row["id"]
+                    if k in self.assistance:
+                        reviews[k]["assisted"] = row["assisted"] = self.assistance[k]
+                        reviews[k]["scope"] = row["scope"] = ["hits", "play_states"]
                     if self.clips[k].get("independent"):
                         times = self.clips[k]["times"]
                         for phase in ("live","unknown"):
@@ -370,6 +380,7 @@ def serve_players(manifest, port, open_browser, prepare_only):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
+    source.add_argument("--september", type=Path, help="frozen September hit and play correction folder")
     source.add_argument("--blind",type=Path,help="independent states and contacts in validation, tripod or test")
     source.add_argument("--batch", type=Path)
     source.add_argument("--pilot", type=Path)
@@ -382,7 +393,12 @@ def main():
     if args.player_manifest:
         serve_players(args.player_manifest, args.port, args.open, args.prepare_only)
         return
-    if args.blind:
+    session = None
+    if args.september:
+        from september import prepare as prepare_september
+        session, videos, _ = prepare_september(args.september)
+        clips, args.output = session.clips, session.directory
+    elif args.blind:
         args.output.mkdir(parents=True, exist_ok=True)
         clips, videos = blind_batch(args.blind)
     elif args.batch:
@@ -405,7 +421,7 @@ def main():
                 return
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.videos = videos
-        server.session = Session(args.output, clips)
+        server.session = session or Session(args.output, clips)
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Rally review at {url}\nSaving to {args.output}", flush=True)
         if args.open:
