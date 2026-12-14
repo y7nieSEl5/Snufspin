@@ -95,3 +95,5 @@ root=../validation
 ~~~
 
 For a new tracking replay, run fresh_batch.py spacing2 on V1–V5 using lowercase IDs, then tracklet_trial.py with the root, spacing (1 or 2), mode (baseline, filter, link) and output tracks.jsonl in a directory named like 1-link. The 1-baseline mode verifies exact equality to frozen samples. For each remaining arm use detect_contacts.py with the same binary and weights into combined, retention.py predict on combined/detected, then review_audit.py with that arm as reference and its audit subdirectory as destination. The stall veto receives only video frames and timestamps. No labels feed the prediction pipeline.
+
+See [tripod validation and lens order](tripod.md) for the new primary split and the separate elevated camera stress test.
