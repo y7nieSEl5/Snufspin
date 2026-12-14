@@ -62,3 +62,53 @@ Use a separate calibration for each physical lens, export mode, crop and resolut
 ~~~
 
 The pose JSON needs position_m and world_to_camera in the existing court convention. Checkerboards estimate lens geometry alone. Candidate caches must match the video hash. The WASB runner uses the sc4 upstream checkout and existing weights. Fit and projection tests use simulated boards. No real GO 3S calibration or accuracy claim is available yet.
+
+## Completed tripod review, revision 312
+
+All three reviews were complete and matched the frozen video hashes and clocks. No frames or approximate contacts were masked. All nine pre-review prediction checksums passed. The September test remains sealed.
+
+The predeclared three-clip score for Combined was 83/107 matched from 168 calls at ±50 ms (49.4% precision, 77.6% recall) and 95/107 at ±100 ms (56.5%, 88.8%). P1 was explicitly flagged as simultaneous two-ball activity. Both of its marked hits matched at ±100 ms, with 47 calls. The other 45 calls cannot be assumed to be mistakes without exhaustive labels for both balls. Keep the full score for provenance. The following breakdown separates P1 after review. P2 and P3 are two excerpts from **one camera in one session**.
+
+| Combined | Marked hits | Calls | Matched ±50 ms | Matched ±100 ms | Calls in downtime |
+|---|---:|---:|---:|---:|---:|
+| P1, multi-ball | 2 | 47 | 1 | 2 | 0 |
+| P2 | 50 | 64 | 40 | 45 | 7 |
+| P3 | 55 | 57 | 42 | 48 | 1 |
+
+| P2 and P3 | Labels | Calls | Matches ±50 / ±100 ms | Precision / recall ±50 ms | Precision / recall ±100 ms |
+|---|---:|---:|---:|---:|---:|
+| v3 hits | 105 | 180 | 82 / 93 | 45.6% / 78.1% | 51.7% / 88.6% |
+| v5b-real hits | 105 | 114 | 83 / 94 | 72.8% / 79.0% | 82.5% / 89.5% |
+| Combined hits | 105 | 121 | 82 / 93 | 67.8% / 78.1% | 76.9% / 88.6% |
+| v5b-real bounces | 104 | 118 | 90 / 98 | 76.3% / 86.5% | 83.1% / 94.2% |
+| v5b-real nets | 7 | 8 | 3 / 4 | 37.5% / 42.9% | 50.0% / 57.1% |
+
+The v5b-real hit head had eight fewer unmatched calls and one more match than Combined at ±100 ms. This warrants a paired comparison on a new date before changing the reference. Combined's median absolute error among the 93 matches was 15.6 ms. Of 12 misses, six had an unmatched call within 150 ms and two more had a weak peak within 100 ms. Two misses were opening hits, one was a closing hit and nine were internal. Of the 28 unmatched calls, eight were during downtime, two within 100 ms of a marked net contact and two within 100 ms of a bounce. These are descriptive checks, not new tolerances.
+
+### Downtime
+
+Both frozen policies retained all 266.90 live seconds, all 32 labeled endpoints and all 17 live intervals across P1–P3. They removed zero of 153.38 downtime seconds. Every clip included live time. There were no stall vetoes. P2 and P3 account for 187.37 live seconds and 112.79 dead seconds. The two frozen policies and the post-review diagnostics below all use the same hit predictions.
+
+| P2 and P3 | Downtime removed (s) | Live lost (s) | Whole intervals lost |
+|---|---:|---:|---:|
+| Hit padding only | 67.37 | 4.79 | 1 |
+| Padding plus weak proposals | 8.97 | 0 | 0 |
+| Padding plus short motion | 1.72 | 0.88 | 0 |
+| Both guards, frozen | 0 | 0 | 0 |
+| Two-path quiet policy, frozen | 0 | 0 | 0 |
+| Experimental bounded event gaps | 28.78 | 0 | 0 |
+
+Padding alone lost the last 2.78 s live interval on P3, which contained no marked hit. Counting removed hits alone would miss this failure. Short motion and weak proposals independently protect most downtime.
+
+The exploratory rule adds cuts only between accepted hits when both paths have detections and calls. It protects five seconds around Combined hits and v5b-real hits, bounces and nets on either path, keeps the 2.5 s minimum cut and honors the stall veto. It left P1 unchanged and preserved all 16 P2/P3 intervals and 30 endpoints, removing 25.5% of their downtime. On the historical five clips, active-clip downtime removal rose from 13.2% to 30.9% with zero measured live loss. Those clips lack stall masks and some boundaries were inferred.
+
+**Do not promote the rule.** On V4 it lost 9.62 live seconds and seven hits including two endpoints. It also removed 28.48 unscored seconds from the V3 multi-ball clip. Missing event evidence can coincide with ongoing play. The experiment remains isolated in the audit. No thresholds or checkpoints were updated.
+
+Reproduce from the experiment checkout on sc4 with the same environment as above. The first command reports all clips. The second replays both frozen policies and the diagnostics, including the historical and elevated camera comparisons. The private review snapshot stays outside Git.
+
+~~~sh
+root=../tripod/batch
+session=../tripod/review-312/session.json
+"$py" "$b/tripod_score.py" "$root" "$session"
+"$py" "$b/tripod_audit.py" "$root" "$session" ../validation
+~~~
