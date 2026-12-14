@@ -4,6 +4,8 @@ Keep the pinned model as the default. Adapting the detector improved the ball tr
 
 See the [original stereo audit](stereo-audit.md) for the conditional proxy, matching rules and miss inventory. The [aggregate results](wasb-adapt-results.json) include all tested variants. Checkpoints, frames and review records stay on sc4. No September test footage was used. These trials measure contacts and bounces, with no evaluation or changes to cut timing.
 
+[The next experiment](impact.md) adds native ball motion to the pinned detector and separates contact, trajectory and downtime proposals.
+
 ## Detector experiment
 
 Use the target camera from February 27 train1 and train2 only. The stereo audit contributed 192 and 791 projected exposures, respectively. Each can appear on any of three output planes, giving 228 and 911 distinct overlapping windows. Alternate clips equally for 240 AdamW updates of eight windows. Mirror a batch with probability 0.5. Update stage4 at 0.000025 and final_layers at 0.0002 with normalization in evaluation mode. Preserve the teacher as a floor within four heatmap pixels of supported centers. Penalize the 32 largest squared probability changes per output plane outside those disks. Missing stereo evidence supplies no negative labels.

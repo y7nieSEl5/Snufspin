@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from impact_ablation import variants
 from impact_apply import use_motion
 from impact_fusion import fill
 from impact_guard import cautious
@@ -112,6 +113,10 @@ class ImpactTest(unittest.TestCase):
         }
         b = dict(a, samples=[{"time_s": 0.0, "pixel": [8, 2]}, {"time_s": 0.1, "pixel": [3, 5]}])
         self.assertEqual([p["pixel"] for p in fill(a, b)["samples"]], [[1, 2], [3, 5]])
+        cases = variants(a, b)
+        self.assertEqual(cases["add"], {0: [1, 2], 1: [3, 5]})
+        self.assertEqual(cases["reselect"], {0: [8, 2]})
+        self.assertEqual(cases["drop"], {0: [1, 2]})
         with self.assertRaises(ValueError):
             fill(a, dict(b, video_sha256="b"))
         with self.assertRaises(ValueError):

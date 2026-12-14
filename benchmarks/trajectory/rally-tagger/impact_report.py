@@ -44,6 +44,7 @@ def run():
         for name in (
             "sync",
             "hard/proxy",
+            "ablation/proxy",
             "guard",
             "review",
             "external",
@@ -60,6 +61,7 @@ def run():
         "native-eval",
         "hard-eval",
         "fusion-eval",
+        "ablation-eval",
     ):
         data = load(DEST / (experiment + ".json"))
         for suite, d in data.items():

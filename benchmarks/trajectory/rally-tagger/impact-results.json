@@ -1,0 +1,826 @@
+{
+  "sync": {
+    "0-1": {
+      "active": [
+        2,
+        3
+      ],
+      "lag": 6.151000000000001,
+      "blocks": [
+        6.15,
+        6.316666666666666
+      ],
+      "ratio": [
+        22.92,
+        14.84
+      ],
+      "support": [
+        370.1,
+        360.3
+      ],
+      "accepted": true
+    },
+    "0-2": {
+      "active": [],
+      "lag": 6.917666666666667,
+      "blocks": [
+        6.633333333333334,
+        6.916666666666667
+      ],
+      "ratio": [
+        19.19,
+        11.38
+      ],
+      "support": [
+        316.4,
+        447.5
+      ],
+      "accepted": false
+    },
+    "1-2": {
+      "active": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "lag": 0.5863333333333334,
+      "blocks": [
+        0.55,
+        0.5833333333333334
+      ],
+      "ratio": [
+        12.98,
+        10.11
+      ],
+      "support": [
+        518.6,
+        754.1
+      ],
+      "accepted": true
+    },
+    "closure_ms": 180.33,
+    "local": {
+      "screened": 484,
+      "blocks": 17,
+      "all_lags": 10,
+      "closed": 10,
+      "external": 602,
+      "shared": 434,
+      "error_p50_p90": [
+        3.24,
+        8.54
+      ]
+    }
+  },
+  "hard/proxy": {
+    "train3": {
+      "pinned": {"supported":1161,"within8":1012,"within12":1030,"within20":1036,"gain":0,"loss":0},
+      "pinned_available": {"supported":1161,"within8":1017,"within12":1033,"within20":1039,"gain":3,"loss":0},
+      "tuned": {"supported":1161,"within8":1043,"within12":1061,"within20":1069,"gain":33,"loss":2},
+      "tuned_available": {"supported":1161,"within8":1047,"within12":1063,"within20":1070,"gain":33,"loss":0},
+      "hard": {"supported":1161,"within8":1031,"within12":1050,"within20":1057,"gain":23,"loss":3},
+      "hard_available": {"supported":1161,"within8":1038,"within12":1054,"within20":1059,"gain":25,"loss":1},
+      "r15": {"supported":1161,"within8":1015,"within12":1028,"within20":1034,"gain":34,"loss":36},
+      "rx15": {"supported":1161,"within8":1037,"within12":1056,"within20":1063,"gain":60,"loss":34},
+      "r50": {"supported":1161,"within8":1010,"within12":1022,"within20":1028,"gain":31,"loss":39},
+      "rx50": {"supported":1161,"within8":1039,"within12":1057,"within20":1064,"gain":61,"loss":34},
+      "r85": {"supported":1161,"within8":1001,"within12":1013,"within20":1018,"gain":26,"loss":43},
+      "rx85": {"supported":1161,"within8":1033,"within12":1051,"within20":1057,"gain":58,"loss":37},
+      "m15": {"supported":1161,"within8":907,"within12":916,"within20":918,"gain":50,"loss":164},
+      "m50": {"supported":1161,"within8":878,"within12":887,"within20":889,"gain":44,"loss":187},
+      "union50": {"supported":1161,"within8":1041,"within12":1059,"within20":1066,"gain":63,"loss":34},
+      "plain": {"supported":1161,"within8":787,"within12":789,"within20":791,"gain":25,"loss":266},
+      "m85": {"supported":1161,"within8":833,"within12":838,"within20":840,"gain":42,"loss":234},
+      "union85": {"supported":1161,"within8":1041,"within12":1059,"within20":1066,"gain":63,"loss":34},
+      "union15": {"supported":1161,"within8":1042,"within12":1060,"within20":1067,"gain":64,"loss":34},
+      "rev15": {"supported":1161,"within8":970,"within12":982,"within20":988,"gain":57,"loss":105},
+      "rev50": {"supported":1161,"within8":979,"within12":992,"within20":998,"gain":57,"loss":95},
+      "plus": {"supported":1161,"within8":1040,"within12":1059,"within20":1066,"gain":63,"loss":34},
+      "precise": {"supported":1161,"within8":1036,"within12":1054,"within20":1060,"gain":61,"loss":37},
+      "boost": {"supported":1161,"within8":1044,"within12":1062,"within20":1069,"gain":66,"loss":34},
+      "fast": {"supported":1161,"within8":1010,"within12":1027,"within20":1034,"gain":42,"loss":45},
+      "clean": {"supported":1161,"within8":1013,"within12":1031,"within20":1036,"gain":50,"loss":49}
+    },
+    "train4": {
+      "pinned": {"supported":1670,"within8":1488,"within12":1542,"within20":1588,"gain":0,"loss":0},
+      "pinned_available": {"supported":1670,"within8":1498,"within12":1547,"within20":1588,"gain":5,"loss":0},
+      "tuned": {"supported":1670,"within8":1487,"within12":1541,"within20":1588,"gain":15,"loss":16},
+      "tuned_available": {"supported":1670,"within8":1513,"within12":1561,"within20":1606,"gain":20,"loss":1},
+      "hard": {"supported":1670,"within8":1461,"within12":1510,"within20":1557,"gain":4,"loss":36},
+      "hard_available": {"supported":1670,"within8":1503,"within12":1549,"within20":1593,"gain":8,"loss":1},
+      "r15": {"supported":1670,"within8":1312,"within12":1385,"within20":1432,"gain":14,"loss":171},
+      "rx15": {"supported":1670,"within8":1330,"within12":1406,"within20":1454,"gain":28,"loss":164},
+      "r50": {"supported":1670,"within8":1306,"within12":1379,"within20":1426,"gain":13,"loss":176},
+      "rx50": {"supported":1670,"within8":1327,"within12":1402,"within20":1450,"gain":27,"loss":167},
+      "r85": {"supported":1670,"within8":1304,"within12":1377,"within20":1425,"gain":13,"loss":178},
+      "rx85": {"supported":1670,"within8":1327,"within12":1402,"within20":1452,"gain":27,"loss":167},
+      "m15": {"supported":1670,"within8":1308,"within12":1384,"within20":1426,"gain":26,"loss":184},
+      "m50": {"supported":1670,"within8":1306,"within12":1377,"within20":1414,"gain":24,"loss":189},
+      "union50": {"supported":1670,"within8":1329,"within12":1404,"within20":1452,"gain":27,"loss":165},
+      "plain": {"supported":1670,"within8":1273,"within12":1339,"within20":1370,"gain":16,"loss":219},
+      "m85": {"supported":1670,"within8":1309,"within12":1380,"within20":1416,"gain":24,"loss":186},
+      "union85": {"supported":1670,"within8":1329,"within12":1404,"within20":1452,"gain":27,"loss":165},
+      "union15": {"supported":1670,"within8":1331,"within12":1407,"within20":1455,"gain":28,"loss":163},
+      "rev15": {"supported":1670,"within8":1318,"within12":1395,"within20":1442,"gain":27,"loss":174},
+      "rev50": {"supported":1670,"within8":1324,"within12":1397,"within20":1439,"gain":26,"loss":171},
+      "plus": {"supported":1670,"within8":1332,"within12":1408,"within20":1456,"gain":28,"loss":162},
+      "precise": {"supported":1670,"within8":1329,"within12":1405,"within20":1455,"gain":28,"loss":165},
+      "boost": {"supported":1670,"within8":1328,"within12":1403,"within20":1451,"gain":27,"loss":166},
+      "fast": {"supported":1670,"within8":1261,"within12":1327,"within20":1372,"gain":23,"loss":238},
+      "clean": {"supported":1670,"within8":1281,"within12":1348,"within20":1393,"gain":25,"loss":219}
+    }
+  },
+  "ablation/proxy": {
+    "train3": {"add":1086,"reselect":937,"drop":1029,"preserve":1086},
+    "train4": {"add":1566,"reselect":1376,"drop":1539,"preserve":1566}
+  },
+  "guard": {
+    "tripod": {
+      "original": {"dead_s":112.79166599999999,"removed_dead_s":26.284407806396494,"live_s":187.36833199999998,"removed_live_s":0,"removed_hits":0,"dead_removed":0.23303501702330115,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0},
+      "rank": {"dead_s":112.79166599999999,"removed_dead_s":41.68440780639651,"live_s":187.36833199999998,"removed_live_s":0,"removed_hits":0,"dead_removed":0.3695699273242095,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0},
+      "guard": {"dead_s":112.79166599999999,"removed_dead_s":41.68440780639651,"live_s":187.36833199999998,"removed_live_s":0,"removed_hits":0,"dead_removed":0.3695699273242095,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0},
+      "extra": {"dead_s":112.79166599999999,"removed_dead_s":42.884407806396496,"live_s":187.36833199999998,"removed_live_s":0,"removed_hits":0,"dead_removed":0.38020901124376066,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0},
+      "padded": {"dead_s":112.79166599999999,"removed_dead_s":38.384407806396496,"live_s":187.36833199999998,"removed_live_s":0,"removed_hits":0,"dead_removed":0.34031244654544335,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0}
+    },
+    "validation": {
+      "original": {"dead_s":146.205059,"removed_dead_s":26.934966679199228,"live_s":194.30758900000006,"removed_live_s":0,"removed_hits":0,"dead_removed":0.1842273233458989,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0},
+      "rank": {"dead_s":146.205059,"removed_dead_s":47.23375500000001,"live_s":194.30758900000006,"removed_live_s":5.5210830776367175,"removed_hits":3,"dead_removed":0.323065120475756,"endpoints":30,"retained_endpoints":27,"removed_unknown_s":0},
+      "guard": {"dead_s":146.205059,"removed_dead_s":11.121615904296874,"live_s":194.30758900000006,"removed_live_s":0.5423439999999999,"removed_hits":0,"dead_removed":0.07606861199171551,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0},
+      "extra": {"dead_s":146.205059,"removed_dead_s":28.39262267919922,"live_s":194.30758900000006,"removed_live_s":0.5423439999999999,"removed_hits":0,"dead_removed":0.19419726563086454,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0},
+      "padded": {"dead_s":146.205059,"removed_dead_s":27.534966679199222,"live_s":194.30758900000006,"removed_live_s":0,"removed_hits":0,"dead_removed":0.18833114850833732,"endpoints":30,"retained_endpoints":30,"removed_unknown_s":0}
+    },
+    "historical": {
+      "original": {"dead_s":101.23589799999999,"removed_dead_s":28.940691470031727,"live_s":228.75075800000002,"removed_live_s":0,"removed_hits":0,"dead_removed":0.28587380604883583,"endpoints":26,"retained_endpoints":26,"removed_unknown_s":0},
+      "rank": {"dead_s":101.23589799999999,"removed_dead_s":29.07833038330077,"live_s":228.75075800000002,"removed_live_s":0,"removed_hits":0,"dead_removed":0.2872333920848983,"endpoints":26,"retained_endpoints":26,"removed_unknown_s":0},
+      "guard": {"dead_s":101.23589799999999,"removed_dead_s":29.07833038330077,"live_s":228.75075800000002,"removed_live_s":0,"removed_hits":0,"dead_removed":0.2872333920848983,"endpoints":26,"retained_endpoints":26,"removed_unknown_s":0},
+      "extra": {"dead_s":101.23589799999999,"removed_dead_s":34.878330383300764,"live_s":228.75075800000002,"removed_live_s":0,"removed_hits":0,"dead_removed":0.34452532226563315,"endpoints":26,"retained_endpoints":26,"removed_unknown_s":0},
+      "padded": {"dead_s":101.23589799999999,"removed_dead_s":32.878330383300764,"live_s":228.75075800000002,"removed_live_s":0,"removed_hits":0,"dead_removed":0.3247694842722763,"endpoints":26,"retained_endpoints":26,"removed_unknown_s":0}
+    }
+  },
+  "review": {
+    "mar4": {"frames":27,"new_track":19,"added":8,"changed":4,"proposed":19,"center":2},
+    "mar9": {"frames":72,"new_track":31,"added":4,"changed":7,"proposed":40,"center":5},
+    "oct2": {"frames":9,"new_track":0,"added":0,"changed":0,"proposed":0,"center":0},
+    "p3": {"frames":45,"new_track":38,"added":4,"changed":17,"proposed":42,"center":5},
+    "test1": {"frames":18,"new_track":12,"added":3,"changed":0,"proposed":13,"center":1},
+    "v4": {"frames":414,"new_track":111,"added":11,"changed":50,"proposed":291,"center":30},
+    "v5": {"frames":63,"new_track":19,"added":6,"changed":1,"proposed":31,"center":1}
+  },
+  "external": {
+    "all": {
+      "original": {"total":602,"within8":380,"within12":455,"within20":513,"gain":0,"loss":0},
+      "extend": {"total":602,"within8":406,"within12":485,"within20":550,"gain":30,"loss":0},
+      "ranked": {"total":602,"within8":364,"within12":467,"within20":539,"gain":47,"loss":35},
+      "rev50": {"total":602,"within8":360,"within12":462,"within20":533,"gain":53,"loss":46},
+      "union50": {"total":602,"within8":369,"within12":473,"within20":546,"gain":53,"loss":35},
+      "add": {"total":602,"within8":410,"within12":492,"within20":553,"gain":37,"loss":0},
+      "reselect": {"total":602,"within8":337,"within12":434,"within20":504,"gain":16,"loss":37},
+      "drop": {"total":602,"within8":373,"within12":446,"within20":502,"gain":0,"loss":9},
+      "preserve": {"total":602,"within8":410,"within12":491,"within20":552,"gain":37,"loss":1},
+      "fast": {"total":602,"within8":304,"within12":388,"within20":448,"gain":40,"loss":107},
+      "clean": {"total":602,"within8":325,"within12":418,"within20":480,"gain":45,"loss":82}
+    },
+    "screened": {
+      "original": {"total":484,"within8":299,"within12":355,"within20":403,"gain":0,"loss":0},
+      "extend": {"total":484,"within8":319,"within12":378,"within20":433,"gain":23,"loss":0},
+      "ranked": {"total":484,"within8":291,"within12":366,"within20":424,"gain":38,"loss":27},
+      "rev50": {"total":484,"within8":288,"within12":363,"within20":422,"gain":44,"loss":36},
+      "union50": {"total":484,"within8":296,"within12":372,"within20":431,"gain":44,"loss":27},
+      "add": {"total":484,"within8":324,"within12":385,"within20":436,"gain":30,"loss":0},
+      "reselect": {"total":484,"within8":270,"within12":342,"within20":400,"gain":14,"loss":27},
+      "drop": {"total":484,"within8":292,"within12":346,"within20":392,"gain":0,"loss":9},
+      "preserve": {"total":484,"within8":324,"within12":385,"within20":435,"gain":30,"loss":0},
+      "fast": {"total":484,"within8":237,"within12":298,"within20":347,"gain":32,"loss":89},
+      "clean": {"total":484,"within8":254,"within12":320,"within20":371,"gain":37,"loss":72}
+    }
+  },
+  "rank/activity": {
+    "tripod": {
+      "original": {"matched":94,"calls":123,"total":105,"f1":0.8245614035087719,"ap":0.8736588606348699,"dead_removed":0.23303501702330115,"removed_live_s":0,"removed_hits":0},
+      "r15": {"matched":89,"calls":108,"total":105,"f1":0.8356807511737089,"ap":0.8748521231775586,"dead_removed":0.3810956015703899,"removed_live_s":0,"removed_hits":0},
+      "rx15": {"matched":89,"calls":111,"total":105,"f1":0.8240740740740741,"ap":0.8733947710256443,"dead_removed":0.3677967466709509,"removed_live_s":0,"removed_hits":0},
+      "r50": {"matched":89,"calls":109,"total":105,"f1":0.8317757009345794,"ap":0.8695926443070783,"dead_removed":0.3802090112437605,"removed_live_s":0,"removed_hits":0},
+      "rx50": {"matched":89,"calls":108,"total":105,"f1":0.8356807511737089,"ap":0.8751660897052715,"dead_removed":0.3695699273242095,"removed_live_s":0,"removed_hits":0},
+      "r85": {"matched":90,"calls":107,"total":105,"f1":0.8490566037735849,"ap":0.881704779525542,"dead_removed":0.3784358305905019,"removed_live_s":0,"removed_hits":0},
+      "rx85": {"matched":89,"calls":105,"total":105,"f1":0.8476190476190476,"ap":0.8700520697357849,"dead_removed":0.372229698304097,"removed_live_s":0,"removed_hits":0}
+    },
+    "validation": {
+      "original": {"matched":28,"calls":96,"total":106,"f1":0.27722772277227725,"ap":0.28017507937249736,"dead_removed":0.1842273233458989,"removed_live_s":0,"removed_hits":0},
+      "r15": {"matched":35,"calls":143,"total":106,"f1":0.28112449799196787,"ap":0.32307745864687937,"dead_removed":0.14900870244557238,"removed_live_s":0.7513333341064481,"removed_hits":0},
+      "rx15": {"matched":39,"calls":150,"total":106,"f1":0.3046875,"ap":0.3400732698085286,"dead_removed":0.1455888481435403,"removed_live_s":0.5423439999999999,"removed_hits":0},
+      "r50": {"matched":28,"calls":61,"total":106,"f1":0.33532934131736525,"ap":0.3123089820155904,"dead_removed":0.3401489068856366,"removed_live_s":9.932336411743158,"removed_hits":4},
+      "rx50": {"matched":31,"calls":62,"total":106,"f1":0.36904761904761907,"ap":0.33635818456641114,"dead_removed":0.323065120475756,"removed_live_s":5.5210830776367175,"removed_hits":3},
+      "r85": {"matched":24,"calls":48,"total":106,"f1":0.3116883116883117,"ap":0.31055939586872977,"dead_removed":0.21830176139320104,"removed_live_s":4.056127334106449,"removed_hits":0},
+      "rx85": {"matched":27,"calls":46,"total":106,"f1":0.35526315789473684,"ap":0.3149536258665667,"dead_removed":0.3689084725857537,"removed_live_s":6.218553077636713,"removed_hits":3}
+    },
+    "historical": {
+      "original": {"matched":91,"calls":141,"total":127,"f1":0.6791044776119403,"ap":0.7159813931202214,"dead_removed":0.28587380604883583,"removed_live_s":0,"removed_hits":0},
+      "r15": {"matched":84,"calls":111,"total":127,"f1":0.7058823529411765,"ap":0.7478898346104373,"dead_removed":0.2951357272822411,"removed_live_s":0,"removed_hits":0},
+      "rx15": {"matched":90,"calls":128,"total":127,"f1":0.7058823529411765,"ap":0.7368635372865175,"dead_removed":0.2852578082855627,"removed_live_s":0,"removed_hits":0},
+      "r50": {"matched":84,"calls":116,"total":127,"f1":0.691358024691358,"ap":0.7238775388836415,"dead_removed":0.3277377882413554,"removed_live_s":2.2383449999999954,"removed_hits":0},
+      "rx50": {"matched":87,"calls":122,"total":127,"f1":0.6987951807228916,"ap":0.7194873864565866,"dead_removed":0.2872333920848983,"removed_live_s":0,"removed_hits":0},
+      "r85": {"matched":82,"calls":118,"total":127,"f1":0.6693877551020408,"ap":0.722322561268533,"dead_removed":0.3277328599712799,"removed_live_s":0,"removed_hits":0},
+      "rx85": {"matched":87,"calls":125,"total":127,"f1":0.6904761904761905,"ap":0.7279996373255461,"dead_removed":0.29316014348290537,"removed_live_s":0,"removed_hits":0}
+    }
+  },
+  "native/activity": {
+    "tripod": {
+      "original": {"matched":94,"calls":123,"total":105,"f1":0.8245614035087719,"ap":0.8736588606348699,"dead_removed":0.23303501702330115,"removed_live_s":0,"removed_hits":0},
+      "m15": {"matched":90,"calls":104,"total":105,"f1":0.861244019138756,"ap":0.8484544899973958,"dead_removed":0.303962243153643,"removed_live_s":0,"removed_hits":0},
+      "m50": {"matched":78,"calls":94,"total":105,"f1":0.7839195979899497,"ap":0.7936181417757283,"dead_removed":0.41389944365567294,"removed_live_s":0,"removed_hits":0},
+      "union50": {"matched":90,"calls":113,"total":105,"f1":0.8256880733944955,"ap":0.853135913023848,"dead_removed":0.3589308434046582,"removed_live_s":0,"removed_hits":0},
+      "plain": {"matched":64,"calls":81,"total":105,"f1":0.6881720430107527,"ap":0.7570521889360341,"dead_removed":0.47169942806999343,"removed_live_s":0,"removed_hits":0},
+      "m85": {"matched":62,"calls":75,"total":105,"f1":0.6888888888888889,"ap":0.743188185916912,"dead_removed":0.43074564742714816,"removed_live_s":0,"removed_hits":0},
+      "union85": {"matched":89,"calls":108,"total":105,"f1":0.8356807511737089,"ap":0.8589372264996886,"dead_removed":0.3660235660176923,"removed_live_s":0,"removed_hits":0}
+    },
+    "validation": {
+      "original": {"matched":28,"calls":96,"total":106,"f1":0.27722772277227725,"ap":0.28017507937249736,"dead_removed":0.1842273233458989,"removed_live_s":0,"removed_hits":0},
+      "m15": {"matched":36,"calls":105,"total":106,"f1":0.3412322274881517,"ap":0.34219985236569617,"dead_removed":0.2233316464883176,"removed_live_s":3.338284334106447,"removed_hits":1},
+      "m50": {"matched":25,"calls":66,"total":106,"f1":0.29069767441860467,"ap":0.2532839749311812,"dead_removed":0.20168259332044366,"removed_live_s":0.6423440000000014,"removed_hits":0},
+      "union50": {"matched":39,"calls":93,"total":106,"f1":0.39195979899497485,"ap":0.40380695786446075,"dead_removed":0.21475433880097364,"removed_live_s":0.5423439999999999,"removed_hits":0},
+      "plain": {"matched":17,"calls":49,"total":106,"f1":0.21935483870967742,"ap":0.1779385476886439,"dead_removed":0.10146544335766351,"removed_live_s":0,"removed_hits":0},
+      "m85": {"matched":10,"calls":22,"total":106,"f1":0.15625,"ap":0.176366765318236,"dead_removed":0.10146544335766351,"removed_live_s":0,"removed_hits":0},
+      "union85": {"matched":36,"calls":73,"total":106,"f1":0.4022346368715084,"ap":0.377030377004361,"dead_removed":0.26350342483636174,"removed_live_s":3.7003110776367194,"removed_hits":3}
+    },
+    "historical": {
+      "original": {"matched":91,"calls":141,"total":127,"f1":0.6791044776119403,"ap":0.7159813931202214,"dead_removed":0.28587380604883583,"removed_live_s":0,"removed_hits":0},
+      "m15": {"matched":101,"calls":182,"total":127,"f1":0.6537216828478964,"ap":0.7419470635367382,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0},
+      "m50": {"matched":96,"calls":146,"total":127,"f1":0.7032967032967034,"ap":0.778504013398264,"dead_removed":0.19313710738672915,"removed_live_s":0,"removed_hits":0},
+      "union50": {"matched":96,"calls":150,"total":127,"f1":0.6931407942238267,"ap":0.7551148134019807,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0},
+      "plain": {"matched":85,"calls":132,"total":127,"f1":0.6563706563706564,"ap":0.735275269412682,"dead_removed":0.24019853527339688,"removed_live_s":0.17333299999999952,"removed_hits":0},
+      "m85": {"matched":83,"calls":122,"total":127,"f1":0.6666666666666666,"ap":0.7170136139019477,"dead_removed":0.25012608826397104,"removed_live_s":0,"removed_hits":0},
+      "union85": {"matched":92,"calls":136,"total":127,"f1":0.6996197718631179,"ap":0.7402047416345588,"dead_removed":0.1785762831214356,"removed_live_s":0,"removed_hits":0}
+    }
+  },
+  "fusion/activity": {
+    "tripod": {
+      "original": {"matched":94,"calls":123,"total":105,"f1":0.8245614035087719,"ap":0.8736588606348699,"dead_removed":0.23303501702330115,"removed_live_s":0,"removed_hits":0},
+      "union15": {"matched":91,"calls":111,"total":105,"f1":0.8425925925925926,"ap":0.8618475697385125,"dead_removed":0.27470476237487695,"removed_live_s":0,"removed_hits":0},
+      "rev15": {"matched":91,"calls":114,"total":105,"f1":0.8310502283105022,"ap":0.8647743939915129,"dead_removed":0.2588843753757481,"removed_live_s":0,"removed_hits":0},
+      "rev50": {"matched":92,"calls":116,"total":105,"f1":0.832579185520362,"ap":0.868606286253321,"dead_removed":0.3544978917715118,"removed_live_s":0,"removed_hits":0},
+      "plus": {"matched":92,"calls":120,"total":105,"f1":0.8177777777777778,"ap":0.8679008528281971,"dead_removed":0.14628740389383027,"removed_live_s":0,"removed_hits":0},
+      "precise": {"matched":92,"calls":108,"total":105,"f1":0.863849765258216,"ap":0.8706831518197906,"dead_removed":0.28357066564116973,"removed_live_s":0,"removed_hits":0},
+      "boost": {"matched":92,"calls":112,"total":105,"f1":0.847926267281106,"ap":0.921004232855962,"dead_removed":0.14792234566689083,"removed_live_s":0,"removed_hits":0}
+    },
+    "validation": {
+      "original": {"matched":28,"calls":96,"total":106,"f1":0.27722772277227725,"ap":0.28017507937249736,"dead_removed":0.1842273233458989,"removed_live_s":0,"removed_hits":0},
+      "union15": {"matched":47,"calls":127,"total":106,"f1":0.4034334763948498,"ap":0.45412634359995296,"dead_removed":0.17167130775686235,"removed_live_s":0.5423439999999999,"removed_hits":0},
+      "rev15": {"matched":47,"calls":129,"total":106,"f1":0.4,"ap":0.45208694802234106,"dead_removed":0.17059298665717998,"removed_live_s":0,"removed_hits":0},
+      "rev50": {"matched":38,"calls":94,"total":106,"f1":0.38,"ap":0.40607036702526167,"dead_removed":0.21201845535934796,"removed_live_s":0.5423439999999999,"removed_hits":0},
+      "plus": {"matched":53,"calls":192,"total":106,"f1":0.35570469798657717,"ap":0.4587671307723524,"dead_removed":0.1223789194091317,"removed_live_s":0.5423439999999999,"removed_hits":0},
+      "precise": {"matched":44,"calls":112,"total":106,"f1":0.4036697247706422,"ap":0.44523061990213875,"dead_removed":0.19770014781022266,"removed_live_s":0.5423439999999999,"removed_hits":0},
+      "boost": {"matched":40,"calls":149,"total":106,"f1":0.3137254901960784,"ap":0.35363548389398813,"dead_removed":0.10146544335766351,"removed_live_s":0,"removed_hits":0}
+    },
+    "historical": {
+      "original": {"matched":91,"calls":141,"total":127,"f1":0.6791044776119403,"ap":0.7159813931202214,"dead_removed":0.28587380604883583,"removed_live_s":0,"removed_hits":0},
+      "union15": {"matched":98,"calls":178,"total":127,"f1":0.6426229508196721,"ap":0.7520863927362877,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0},
+      "rev15": {"matched":99,"calls":188,"total":127,"f1":0.6285714285714286,"ap":0.7560779708940443,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0},
+      "rev50": {"matched":101,"calls":170,"total":127,"f1":0.6801346801346801,"ap":0.7820161222551837,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0},
+      "plus": {"matched":101,"calls":182,"total":127,"f1":0.6537216828478964,"ap":0.7635838587543827,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0},
+      "precise": {"matched":99,"calls":185,"total":127,"f1":0.6346153846153846,"ap":0.7488406631976952,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0},
+      "boost": {"matched":95,"calls":170,"total":127,"f1":0.6397306397306397,"ap":0.6964381841486967,"dead_removed":0.13177826970065232,"removed_live_s":0,"removed_hits":0}
+    }
+  },
+  "hits": {
+    "tripod": {
+      "512": {"matched":91,"calls":114,"total":105,"gain":3,"loss":6,"f1":0.8311,"recovered":1},
+      "768": {"matched":92,"calls":107,"total":105,"gain":6,"loss":8,"f1":0.8679,"recovered":1},
+      "1024": {"matched":81,"calls":106,"total":105,"gain":6,"loss":19,"f1":0.7678,"recovered":2},
+      "original": {"matched":94,"calls":114,"total":105,"gain":0,"loss":0,"f1":0.8584,"recovered":0},
+      "v3_original": {"matched":93,"calls":121,"total":105,"gain":3,"loss":4,"f1":0.823,"recovered":0},
+      "extend": {"matched":96,"calls":109,"total":105,"gain":3,"loss":1,"f1":0.8972,"recovered":0},
+      "v3_extend": {"matched":96,"calls":115,"total":105,"gain":4,"loss":2,"f1":0.8727,"recovered":0},
+      "tuned": {"matched":95,"calls":109,"total":105,"gain":3,"loss":2,"f1":0.8879,"recovered":0},
+      "v3_tuned": {"matched":95,"calls":120,"total":105,"gain":4,"loss":3,"f1":0.8444,"recovered":0},
+      "v3_512": {"matched":98,"calls":119,"total":105,"gain":5,"loss":1,"f1":0.875,"recovered":1},
+      "x512": {"matched":94,"calls":115,"total":105,"gain":3,"loss":3,"f1":0.8545,"recovered":1},
+      "v3_x512": {"matched":95,"calls":118,"total":105,"gain":5,"loss":4,"f1":0.852,"recovered":1},
+      "v3_768": {"matched":93,"calls":106,"total":105,"gain":6,"loss":7,"f1":0.8815,"recovered":1},
+      "x768": {"matched":95,"calls":110,"total":105,"gain":8,"loss":7,"f1":0.8837,"recovered":2},
+      "v3_x768": {"matched":97,"calls":109,"total":105,"gain":8,"loss":5,"f1":0.9065,"recovered":2},
+      "v3_1024": {"matched":90,"calls":110,"total":105,"gain":6,"loss":10,"f1":0.8372,"recovered":2},
+      "x1024": {"matched":82,"calls":110,"total":105,"gain":5,"loss":17,"f1":0.7628,"recovered":2},
+      "v3_x1024": {"matched":90,"calls":112,"total":105,"gain":6,"loss":10,"f1":0.8295,"recovered":2},
+      "all": {"matched":89,"calls":109,"total":105,"gain":5,"loss":10,"f1":0.8318,"recovered":1},
+      "v3_all": {"matched":94,"calls":113,"total":105,"gain":5,"loss":5,"f1":0.8624,"recovered":1},
+      "xall": {"matched":91,"calls":111,"total":105,"gain":5,"loss":8,"f1":0.8426,"recovered":1},
+      "v3_xall": {"matched":94,"calls":119,"total":105,"gain":5,"loss":5,"f1":0.8393,"recovered":1},
+      "filter": {"matched":83,"calls":96,"total":105,"gain":3,"loss":14,"f1":0.8259,"recovered":0},
+      "v3_filter": {"matched":91,"calls":103,"total":105,"gain":5,"loss":8,"f1":0.875,"recovered":0},
+      "xfilt": {"matched":82,"calls":99,"total":105,"gain":4,"loss":16,"f1":0.8039,"recovered":0},
+      "v3_xfilt": {"matched":90,"calls":105,"total":105,"gain":5,"loss":9,"f1":0.8571,"recovered":0},
+      "link": {"matched":81,"calls":95,"total":105,"gain":6,"loss":19,"f1":0.81,"recovered":3},
+      "v3_link": {"matched":89,"calls":98,"total":105,"gain":7,"loss":12,"f1":0.8768,"recovered":3},
+      "xlink": {"matched":81,"calls":94,"total":105,"gain":6,"loss":19,"f1":0.8141,"recovered":3},
+      "v3_xlink": {"matched":92,"calls":99,"total":105,"gain":8,"loss":10,"f1":0.902,"recovered":3},
+      "prev": {"matched":94,"calls":104,"total":105,"gain":3,"loss":3,"f1":0.8995,"recovered":0},
+      "v3_prev": {"matched":96,"calls":114,"total":105,"gain":4,"loss":2,"f1":0.8767,"recovered":0},
+      "prev+xall": {"matched":88,"calls":95,"total":105,"gain":1,"loss":7,"f1":0.88,"recovered":0},
+      "v3_prev+xall": {"matched":96,"calls":108,"total":105,"gain":4,"loss":2,"f1":0.9014,"recovered":0},
+      "r15": {"matched":92,"calls":104,"total":105,"gain":6,"loss":8,"f1":0.8804,"recovered":3},
+      "v3_r15": {"matched":97,"calls":106,"total":105,"gain":7,"loss":4,"f1":0.9194,"recovered":3},
+      "rx15": {"matched":95,"calls":103,"total":105,"gain":7,"loss":6,"f1":0.9135,"recovered":3},
+      "v3_rx15": {"matched":100,"calls":106,"total":105,"gain":7,"loss":1,"f1":0.9479,"recovered":3},
+      "r50": {"matched":96,"calls":103,"total":105,"gain":7,"loss":5,"f1":0.9231,"recovered":2},
+      "v3_r50": {"matched":99,"calls":106,"total":105,"gain":8,"loss":3,"f1":0.9384,"recovered":3},
+      "rx50": {"matched":98,"calls":104,"total":105,"gain":8,"loss":4,"f1":0.9378,"recovered":3},
+      "v3_rx50": {"matched":100,"calls":107,"total":105,"gain":7,"loss":1,"f1":0.9434,"recovered":3},
+      "r85": {"matched":94,"calls":101,"total":105,"gain":7,"loss":7,"f1":0.9126,"recovered":2},
+      "v3_r85": {"matched":100,"calls":107,"total":105,"gain":8,"loss":2,"f1":0.9434,"recovered":3},
+      "rx85": {"matched":98,"calls":106,"total":105,"gain":7,"loss":3,"f1":0.9289,"recovered":2},
+      "v3_rx85": {"matched":100,"calls":107,"total":105,"gain":7,"loss":1,"f1":0.9434,"recovered":3},
+      "fast": {"matched":58,"calls":110,"total":105,"gain":5,"loss":41,"f1":0.5395,"recovered":1},
+      "v3_fast": {"matched":73,"calls":114,"total":105,"gain":6,"loss":27,"f1":0.6667,"recovered":2},
+      "clean": {"matched":77,"calls":101,"total":105,"gain":6,"loss":23,"f1":0.7476,"recovered":2},
+      "v3_clean": {"matched":87,"calls":103,"total":105,"gain":5,"loss":12,"f1":0.8365,"recovered":2},
+      "rx50+fast": {"matched":68,"calls":72,"total":105,"gain":5,"loss":31,"f1":0.7684,"recovered":1},
+      "v3_rx50+fast": {"matched":84,"calls":89,"total":105,"gain":6,"loss":16,"f1":0.866,"recovered":2},
+      "rx50+clean": {"matched":83,"calls":88,"total":105,"gain":6,"loss":17,"f1":0.8601,"recovered":2},
+      "v3_rx50+clean": {"matched":95,"calls":100,"total":105,"gain":6,"loss":5,"f1":0.9268,"recovered":2},
+      "m15": {"matched":89,"calls":95,"total":105,"gain":8,"loss":13,"f1":0.89,"recovered":3},
+      "v3_m15": {"matched":96,"calls":102,"total":105,"gain":8,"loss":6,"f1":0.9275,"recovered":3},
+      "m50": {"matched":82,"calls":92,"total":105,"gain":7,"loss":19,"f1":0.8325,"recovered":2},
+      "v3_m50": {"matched":89,"calls":97,"total":105,"gain":7,"loss":12,"f1":0.8812,"recovered":2},
+      "union50": {"matched":96,"calls":104,"total":105,"gain":8,"loss":6,"f1":0.9187,"recovered":3},
+      "v3_union50": {"matched":99,"calls":106,"total":105,"gain":7,"loss":2,"f1":0.9384,"recovered":3},
+      "plain": {"matched":79,"calls":92,"total":105,"gain":7,"loss":22,"f1":0.802,"recovered":2},
+      "v3_plain": {"matched":84,"calls":95,"total":105,"gain":7,"loss":17,"f1":0.84,"recovered":2},
+      "m85": {"matched":77,"calls":87,"total":105,"gain":6,"loss":23,"f1":0.8021,"recovered":1},
+      "v3_m85": {"matched":86,"calls":94,"total":105,"gain":6,"loss":14,"f1":0.8643,"recovered":1},
+      "union85": {"matched":96,"calls":103,"total":105,"gain":8,"loss":6,"f1":0.9231,"recovered":3},
+      "v3_union85": {"matched":100,"calls":106,"total":105,"gain":7,"loss":1,"f1":0.9479,"recovered":3},
+      "rx50+m50": {"matched":86,"calls":90,"total":105,"gain":7,"loss":15,"f1":0.8821,"recovered":2},
+      "v3_rx50+m50": {"matched":96,"calls":100,"total":105,"gain":6,"loss":4,"f1":0.9366,"recovered":2},
+      "rx50+m15": {"matched":92,"calls":96,"total":105,"gain":7,"loss":9,"f1":0.9154,"recovered":3},
+      "v3_rx50+m15": {"matched":99,"calls":103,"total":105,"gain":7,"loss":2,"f1":0.9519,"recovered":3},
+      "hard": {"matched":92,"calls":110,"total":105,"gain":2,"loss":4,"f1":0.8558,"recovered":0},
+      "v3_hard": {"matched":94,"calls":117,"total":105,"gain":3,"loss":3,"f1":0.8468,"recovered":0},
+      "union15": {"matched":96,"calls":103,"total":105,"gain":8,"loss":6,"f1":0.9231,"recovered":3},
+      "v3_union15": {"matched":99,"calls":108,"total":105,"gain":7,"loss":2,"f1":0.9296,"recovered":3},
+      "rev15": {"matched":96,"calls":104,"total":105,"gain":8,"loss":6,"f1":0.9187,"recovered":3},
+      "v3_rev15": {"matched":100,"calls":107,"total":105,"gain":8,"loss":2,"f1":0.9434,"recovered":3},
+      "rev50": {"matched":96,"calls":102,"total":105,"gain":8,"loss":6,"f1":0.9275,"recovered":3},
+      "v3_rev50": {"matched":99,"calls":105,"total":105,"gain":7,"loss":2,"f1":0.9429,"recovered":3},
+      "plus": {"matched":95,"calls":106,"total":105,"gain":8,"loss":7,"f1":0.9005,"recovered":3},
+      "v3_plus": {"matched":99,"calls":109,"total":105,"gain":7,"loss":2,"f1":0.9252,"recovered":3},
+      "precise": {"matched":96,"calls":105,"total":105,"gain":8,"loss":6,"f1":0.9143,"recovered":3},
+      "v3_precise": {"matched":99,"calls":109,"total":105,"gain":7,"loss":2,"f1":0.9252,"recovered":3},
+      "boost": {"matched":93,"calls":105,"total":105,"gain":8,"loss":9,"f1":0.8857,"recovered":3},
+      "v3_boost": {"matched":98,"calls":110,"total":105,"gain":7,"loss":3,"f1":0.9116,"recovered":3},
+      "hard+rev50": {"matched":93,"calls":96,"total":105,"gain":3,"loss":4,"f1":0.9254,"recovered":0},
+      "v3_hard+rev50": {"matched":97,"calls":102,"total":105,"gain":4,"loss":1,"f1":0.9372,"recovered":1},
+      "union15+rev15": {"matched":96,"calls":101,"total":105,"gain":8,"loss":6,"f1":0.932,"recovered":3},
+      "v3_union15+rev15": {"matched":99,"calls":105,"total":105,"gain":8,"loss":3,"f1":0.9429,"recovered":3},
+      "add": {"matched":95,"calls":108,"total":105,"gain":2,"loss":1,"f1":0.892,"recovered":0},
+      "v3_add": {"matched":94,"calls":117,"total":105,"gain":3,"loss":3,"f1":0.8468,"recovered":0},
+      "reselect": {"matched":96,"calls":111,"total":105,"gain":5,"loss":3,"f1":0.8889,"recovered":2},
+      "v3_reselect": {"matched":95,"calls":119,"total":105,"gain":7,"loss":6,"f1":0.8482,"recovered":3},
+      "drop": {"matched":92,"calls":107,"total":105,"gain":2,"loss":4,"f1":0.8679,"recovered":0},
+      "v3_drop": {"matched":97,"calls":112,"total":105,"gain":5,"loss":2,"f1":0.894,"recovered":0},
+      "preserve": {"matched":98,"calls":107,"total":105,"gain":4,"loss":0,"f1":0.9245,"recovered":1},
+      "v3_preserve": {"matched":98,"calls":111,"total":105,"gain":6,"loss":2,"f1":0.9074,"recovered":1}
+    },
+    "validation": {
+      "512": {"matched":25,"calls":45,"total":106,"gain":6,"loss":7,"f1":0.3311,"recovered":2},
+      "768": {"matched":16,"calls":28,"total":106,"gain":5,"loss":15,"f1":0.2388,"recovered":2},
+      "1024": {"matched":2,"calls":3,"total":106,"gain":0,"loss":24,"f1":0.0367,"recovered":0},
+      "original": {"matched":26,"calls":47,"total":106,"gain":0,"loss":0,"f1":0.3399,"recovered":0},
+      "v3_original": {"matched":33,"calls":67,"total":106,"gain":7,"loss":0,"f1":0.3815,"recovered":0},
+      "extend": {"matched":32,"calls":54,"total":106,"gain":9,"loss":3,"f1":0.4,"recovered":0},
+      "v3_extend": {"matched":36,"calls":66,"total":106,"gain":12,"loss":2,"f1":0.4186,"recovered":0},
+      "tuned": {"matched":28,"calls":50,"total":106,"gain":8,"loss":6,"f1":0.359,"recovered":2},
+      "v3_tuned": {"matched":36,"calls":70,"total":106,"gain":14,"loss":4,"f1":0.4091,"recovered":2},
+      "v3_512": {"matched":32,"calls":55,"total":106,"gain":9,"loss":3,"f1":0.3975,"recovered":1},
+      "x512": {"matched":31,"calls":56,"total":106,"gain":11,"loss":6,"f1":0.3827,"recovered":4},
+      "v3_x512": {"matched":36,"calls":65,"total":106,"gain":14,"loss":4,"f1":0.4211,"recovered":3},
+      "v3_768": {"matched":23,"calls":34,"total":106,"gain":8,"loss":11,"f1":0.3286,"recovered":1},
+      "x768": {"matched":24,"calls":44,"total":106,"gain":11,"loss":13,"f1":0.32,"recovered":6},
+      "v3_x768": {"matched":30,"calls":50,"total":106,"gain":11,"loss":7,"f1":0.3846,"recovered":4},
+      "v3_1024": {"matched":7,"calls":10,"total":106,"gain":2,"loss":21,"f1":0.1207,"recovered":0},
+      "x1024": {"matched":5,"calls":11,"total":106,"gain":1,"loss":22,"f1":0.0855,"recovered":1},
+      "v3_x1024": {"matched":10,"calls":16,"total":106,"gain":4,"loss":20,"f1":0.1639,"recovered":0},
+      "all": {"matched":32,"calls":54,"total":106,"gain":13,"loss":7,"f1":0.4,"recovered":5},
+      "v3_all": {"matched":33,"calls":61,"total":106,"gain":11,"loss":4,"f1":0.3952,"recovered":2},
+      "xall": {"matched":39,"calls":72,"total":106,"gain":18,"loss":5,"f1":0.4382,"recovered":9},
+      "v3_xall": {"matched":37,"calls":74,"total":106,"gain":15,"loss":4,"f1":0.4111,"recovered":6},
+      "filter": {"matched":20,"calls":22,"total":106,"gain":3,"loss":9,"f1":0.3125,"recovered":1},
+      "v3_filter": {"matched":23,"calls":28,"total":106,"gain":4,"loss":7,"f1":0.3433,"recovered":1},
+      "xfilt": {"matched":23,"calls":28,"total":106,"gain":3,"loss":6,"f1":0.3433,"recovered":1},
+      "v3_xfilt": {"matched":28,"calls":37,"total":106,"gain":7,"loss":5,"f1":0.3916,"recovered":2},
+      "link": {"matched":17,"calls":25,"total":106,"gain":3,"loss":12,"f1":0.2595,"recovered":0},
+      "v3_link": {"matched":20,"calls":30,"total":106,"gain":4,"loss":10,"f1":0.2941,"recovered":0},
+      "xlink": {"matched":18,"calls":27,"total":106,"gain":3,"loss":11,"f1":0.2707,"recovered":0},
+      "v3_xlink": {"matched":23,"calls":35,"total":106,"gain":5,"loss":8,"f1":0.3262,"recovered":0},
+      "prev": {"matched":29,"calls":41,"total":106,"gain":7,"loss":4,"f1":0.3946,"recovered":0},
+      "v3_prev": {"matched":36,"calls":63,"total":106,"gain":11,"loss":1,"f1":0.426,"recovered":0},
+      "prev+xall": {"matched":26,"calls":34,"total":106,"gain":6,"loss":6,"f1":0.3714,"recovered":0},
+      "v3_prev+xall": {"matched":33,"calls":44,"total":106,"gain":11,"loss":4,"f1":0.44,"recovered":0},
+      "transit": {"matched":51,"calls":111,"total":106,"gain":38,"loss":13,"f1":0.47,"recovered":24},
+      "v3_transit": {"matched":58,"calls":106,"total":106,"gain":40,"loss":8,"f1":0.5472,"recovered":22},
+      "fill": {"matched":38,"calls":80,"total":106,"gain":25,"loss":13,"f1":0.4086,"recovered":13},
+      "v3_fill": {"matched":42,"calls":81,"total":106,"gain":25,"loss":9,"f1":0.4492,"recovered":8},
+      "support": {"matched":38,"calls":59,"total":106,"gain":14,"loss":2,"f1":0.4606,"recovered":1},
+      "v3_support": {"matched":40,"calls":72,"total":106,"gain":15,"loss":1,"f1":0.4494,"recovered":2},
+      "strict": {"matched":53,"calls":112,"total":106,"gain":39,"loss":12,"f1":0.4862,"recovered":25},
+      "v3_strict": {"matched":60,"calls":108,"total":106,"gain":42,"loss":8,"f1":0.5607,"recovered":24},
+      "merged": {"matched":54,"calls":120,"total":106,"gain":38,"loss":10,"f1":0.4779,"recovered":24},
+      "v3_merged": {"matched":57,"calls":110,"total":106,"gain":39,"loss":8,"f1":0.5278,"recovered":21},
+      "r15": {"matched":29,"calls":41,"total":106,"gain":11,"loss":8,"f1":0.3946,"recovered":4},
+      "v3_r15": {"matched":33,"calls":47,"total":106,"gain":12,"loss":5,"f1":0.4314,"recovered":3},
+      "rx15": {"matched":31,"calls":52,"total":106,"gain":12,"loss":7,"f1":0.3924,"recovered":4},
+      "v3_rx15": {"matched":35,"calls":57,"total":106,"gain":14,"loss":5,"f1":0.4294,"recovered":3},
+      "r50": {"matched":27,"calls":35,"total":106,"gain":7,"loss":6,"f1":0.383,"recovered":3},
+      "v3_r50": {"matched":34,"calls":47,"total":106,"gain":13,"loss":5,"f1":0.4444,"recovered":3},
+      "rx50": {"matched":32,"calls":42,"total":106,"gain":13,"loss":7,"f1":0.4324,"recovered":5},
+      "v3_rx50": {"matched":38,"calls":51,"total":106,"gain":17,"loss":5,"f1":0.4841,"recovered":5},
+      "r85": {"matched":26,"calls":33,"total":106,"gain":8,"loss":8,"f1":0.3741,"recovered":3},
+      "v3_r85": {"matched":31,"calls":40,"total":106,"gain":10,"loss":5,"f1":0.4247,"recovered":3},
+      "rx85": {"matched":31,"calls":39,"total":106,"gain":13,"loss":8,"f1":0.4276,"recovered":3},
+      "v3_rx85": {"matched":36,"calls":50,"total":106,"gain":16,"loss":6,"f1":0.4615,"recovered":4},
+      "fast": {"matched":52,"calls":118,"total":106,"gain":37,"loss":11,"f1":0.4643,"recovered":25},
+      "v3_fast": {"matched":59,"calls":113,"total":106,"gain":41,"loss":8,"f1":0.5388,"recovered":24},
+      "clean": {"matched":43,"calls":67,"total":106,"gain":27,"loss":10,"f1":0.4971,"recovered":13},
+      "v3_clean": {"matched":49,"calls":77,"total":106,"gain":31,"loss":8,"f1":0.5355,"recovered":13},
+      "rx50+fast": {"matched":28,"calls":36,"total":106,"gain":15,"loss":13,"f1":0.3944,"recovered":9},
+      "v3_rx50+fast": {"matched":39,"calls":48,"total":106,"gain":20,"loss":7,"f1":0.5065,"recovered":8},
+      "rx50+clean": {"matched":30,"calls":35,"total":106,"gain":14,"loss":10,"f1":0.4255,"recovered":7},
+      "v3_rx50+clean": {"matched":42,"calls":52,"total":106,"gain":21,"loss":5,"f1":0.5316,"recovered":8},
+      "m15": {"matched":35,"calls":45,"total":106,"gain":17,"loss":8,"f1":0.4636,"recovered":9},
+      "v3_m15": {"matched":39,"calls":51,"total":106,"gain":18,"loss":5,"f1":0.4968,"recovered":9},
+      "m50": {"matched":25,"calls":31,"total":106,"gain":10,"loss":11,"f1":0.365,"recovered":6},
+      "v3_m50": {"matched":31,"calls":39,"total":106,"gain":12,"loss":7,"f1":0.4276,"recovered":6},
+      "union50": {"matched":45,"calls":54,"total":106,"gain":22,"loss":3,"f1":0.5625,"recovered":9},
+      "v3_union50": {"matched":45,"calls":60,"total":106,"gain":21,"loss":2,"f1":0.5422,"recovered":7},
+      "plain": {"matched":12,"calls":15,"total":106,"gain":1,"loss":15,"f1":0.1983,"recovered":0},
+      "v3_plain": {"matched":16,"calls":21,"total":106,"gain":3,"loss":13,"f1":0.252,"recovered":0},
+      "m85": {"matched":7,"calls":11,"total":106,"gain":1,"loss":20,"f1":0.1197,"recovered":0},
+      "v3_m85": {"matched":18,"calls":20,"total":106,"gain":5,"loss":13,"f1":0.2857,"recovered":1},
+      "union85": {"matched":34,"calls":48,"total":106,"gain":14,"loss":6,"f1":0.4416,"recovered":6},
+      "v3_union85": {"matched":38,"calls":53,"total":106,"gain":17,"loss":5,"f1":0.478,"recovered":6},
+      "rx50+m50": {"matched":28,"calls":30,"total":106,"gain":12,"loss":10,"f1":0.4118,"recovered":6},
+      "v3_rx50+m50": {"matched":32,"calls":36,"total":106,"gain":12,"loss":6,"f1":0.4507,"recovered":5},
+      "rx50+m15": {"matched":31,"calls":36,"total":106,"gain":12,"loss":7,"f1":0.4366,"recovered":6},
+      "v3_rx50+m15": {"matched":36,"calls":43,"total":106,"gain":16,"loss":6,"f1":0.4832,"recovered":7},
+      "hard": {"matched":29,"calls":54,"total":106,"gain":6,"loss":3,"f1":0.3625,"recovered":0},
+      "v3_hard": {"matched":34,"calls":67,"total":106,"gain":11,"loss":3,"f1":0.3931,"recovered":0},
+      "union15": {"matched":45,"calls":56,"total":106,"gain":22,"loss":3,"f1":0.5556,"recovered":9},
+      "v3_union15": {"matched":45,"calls":62,"total":106,"gain":23,"loss":4,"f1":0.5357,"recovered":9},
+      "rev15": {"matched":39,"calls":51,"total":106,"gain":19,"loss":6,"f1":0.4968,"recovered":7},
+      "v3_rev15": {"matched":44,"calls":62,"total":106,"gain":21,"loss":3,"f1":0.5238,"recovered":7},
+      "rev50": {"matched":46,"calls":54,"total":106,"gain":23,"loss":3,"f1":0.575,"recovered":9},
+      "v3_rev50": {"matched":46,"calls":60,"total":106,"gain":22,"loss":2,"f1":0.5542,"recovered":8},
+      "plus": {"matched":40,"calls":66,"total":106,"gain":20,"loss":6,"f1":0.4651,"recovered":8},
+      "v3_plus": {"matched":45,"calls":70,"total":106,"gain":22,"loss":3,"f1":0.5114,"recovered":8},
+      "precise": {"matched":42,"calls":48,"total":106,"gain":21,"loss":5,"f1":0.5455,"recovered":8},
+      "v3_precise": {"matched":43,"calls":55,"total":106,"gain":21,"loss":4,"f1":0.5342,"recovered":7},
+      "boost": {"matched":47,"calls":73,"total":106,"gain":28,"loss":7,"f1":0.5251,"recovered":12},
+      "v3_boost": {"matched":51,"calls":80,"total":106,"gain":29,"loss":4,"f1":0.5484,"recovered":12},
+      "hard+rev50": {"matched":30,"calls":36,"total":106,"gain":8,"loss":4,"f1":0.4225,"recovered":0},
+      "v3_hard+rev50": {"matched":37,"calls":50,"total":106,"gain":13,"loss":2,"f1":0.4744,"recovered":0},
+      "union15+rev15": {"matched":45,"calls":55,"total":106,"gain":22,"loss":3,"f1":0.559,"recovered":9},
+      "v3_union15+rev15": {"matched":46,"calls":63,"total":106,"gain":23,"loss":3,"f1":0.5444,"recovered":9},
+      "add": {"matched":43,"calls":74,"total":106,"gain":19,"loss":2,"f1":0.4778,"recovered":4},
+      "v3_add": {"matched":43,"calls":84,"total":106,"gain":19,"loss":2,"f1":0.4526,"recovered":3},
+      "reselect": {"matched":31,"calls":55,"total":106,"gain":6,"loss":1,"f1":0.3851,"recovered":3},
+      "v3_reselect": {"matched":36,"calls":70,"total":106,"gain":10,"loss":0,"f1":0.4091,"recovered":2},
+      "drop": {"matched":22,"calls":28,"total":106,"gain":4,"loss":8,"f1":0.3284,"recovered":0},
+      "v3_drop": {"matched":28,"calls":36,"total":106,"gain":6,"loss":4,"f1":0.3944,"recovered":1},
+      "preserve": {"matched":43,"calls":60,"total":106,"gain":20,"loss":3,"f1":0.5181,"recovered":3},
+      "v3_preserve": {"matched":44,"calls":71,"total":106,"gain":20,"loss":2,"f1":0.4972,"recovered":3}
+    },
+    "historical": {
+      "original": {"matched":95,"calls":119,"total":127,"gain":0,"loss":0,"f1":0.7724,"recovered":0},
+      "v3_original": {"matched":104,"calls":132,"total":127,"gain":9,"loss":0,"f1":0.8031,"recovered":0},
+      "extend": {"matched":96,"calls":134,"total":127,"gain":5,"loss":4,"f1":0.7356,"recovered":0},
+      "v3_extend": {"matched":100,"calls":140,"total":127,"gain":8,"loss":3,"f1":0.7491,"recovered":0},
+      "tuned": {"matched":97,"calls":124,"total":127,"gain":5,"loss":3,"f1":0.7729,"recovered":0},
+      "v3_tuned": {"matched":104,"calls":135,"total":127,"gain":12,"loss":3,"f1":0.7939,"recovered":0},
+      "r15": {"matched":96,"calls":118,"total":127,"gain":5,"loss":4,"f1":0.7837,"recovered":0},
+      "v3_r15": {"matched":100,"calls":132,"total":127,"gain":8,"loss":3,"f1":0.7722,"recovered":0},
+      "rx15": {"matched":96,"calls":123,"total":127,"gain":6,"loss":5,"f1":0.768,"recovered":0},
+      "v3_rx15": {"matched":99,"calls":138,"total":127,"gain":9,"loss":5,"f1":0.7472,"recovered":0},
+      "r50": {"matched":96,"calls":119,"total":127,"gain":6,"loss":5,"f1":0.7805,"recovered":1},
+      "v3_r50": {"matched":102,"calls":131,"total":127,"gain":10,"loss":3,"f1":0.7907,"recovered":1},
+      "rx50": {"matched":95,"calls":120,"total":127,"gain":5,"loss":5,"f1":0.7692,"recovered":1},
+      "v3_rx50": {"matched":99,"calls":135,"total":127,"gain":9,"loss":5,"f1":0.7557,"recovered":1},
+      "r85": {"matched":96,"calls":116,"total":127,"gain":5,"loss":4,"f1":0.7901,"recovered":1},
+      "v3_r85": {"matched":100,"calls":124,"total":127,"gain":8,"loss":3,"f1":0.7968,"recovered":1},
+      "rx85": {"matched":94,"calls":117,"total":127,"gain":3,"loss":4,"f1":0.7705,"recovered":0},
+      "v3_rx85": {"matched":99,"calls":128,"total":127,"gain":9,"loss":5,"f1":0.7765,"recovered":0},
+      "fast": {"matched":63,"calls":105,"total":127,"gain":12,"loss":44,"f1":0.5431,"recovered":2},
+      "v3_fast": {"matched":77,"calls":116,"total":127,"gain":13,"loss":31,"f1":0.6337,"recovered":2},
+      "clean": {"matched":71,"calls":103,"total":127,"gain":8,"loss":32,"f1":0.6174,"recovered":2},
+      "v3_clean": {"matched":85,"calls":113,"total":127,"gain":12,"loss":22,"f1":0.7083,"recovered":2},
+      "prev": {"matched":96,"calls":122,"total":127,"gain":5,"loss":4,"f1":0.7711,"recovered":0},
+      "v3_prev": {"matched":101,"calls":133,"total":127,"gain":8,"loss":2,"f1":0.7769,"recovered":0},
+      "rx50+fast": {"matched":66,"calls":82,"total":127,"gain":6,"loss":35,"f1":0.6316,"recovered":0},
+      "v3_rx50+fast": {"matched":88,"calls":111,"total":127,"gain":7,"loss":14,"f1":0.7395,"recovered":0},
+      "rx50+clean": {"matched":79,"calls":92,"total":127,"gain":4,"loss":20,"f1":0.7215,"recovered":0},
+      "v3_rx50+clean": {"matched":93,"calls":111,"total":127,"gain":10,"loss":12,"f1":0.7815,"recovered":0},
+      "m15": {"matched":88,"calls":120,"total":127,"gain":10,"loss":17,"f1":0.7126,"recovered":2},
+      "v3_m15": {"matched":100,"calls":131,"total":127,"gain":11,"loss":6,"f1":0.7752,"recovered":2},
+      "m50": {"matched":96,"calls":115,"total":127,"gain":11,"loss":10,"f1":0.7934,"recovered":4},
+      "v3_m50": {"matched":100,"calls":121,"total":127,"gain":13,"loss":8,"f1":0.8065,"recovered":6},
+      "union50": {"matched":98,"calls":128,"total":127,"gain":10,"loss":7,"f1":0.7686,"recovered":2},
+      "v3_union50": {"matched":102,"calls":142,"total":127,"gain":12,"loss":5,"f1":0.7584,"recovered":3},
+      "plain": {"matched":86,"calls":110,"total":127,"gain":7,"loss":16,"f1":0.7257,"recovered":1},
+      "v3_plain": {"matched":98,"calls":122,"total":127,"gain":10,"loss":7,"f1":0.7871,"recovered":3},
+      "m85": {"matched":85,"calls":103,"total":127,"gain":8,"loss":18,"f1":0.7391,"recovered":3},
+      "v3_m85": {"matched":92,"calls":111,"total":127,"gain":9,"loss":12,"f1":0.7731,"recovered":3},
+      "union85": {"matched":96,"calls":126,"total":127,"gain":9,"loss":8,"f1":0.7589,"recovered":2},
+      "v3_union85": {"matched":101,"calls":139,"total":127,"gain":11,"loss":5,"f1":0.7594,"recovered":2},
+      "rx50+m50": {"matched":94,"calls":105,"total":127,"gain":6,"loss":7,"f1":0.8103,"recovered":1},
+      "v3_rx50+m50": {"matched":97,"calls":120,"total":127,"gain":7,"loss":5,"f1":0.7854,"recovered":1},
+      "rx50+m15": {"matched":95,"calls":109,"total":127,"gain":7,"loss":7,"f1":0.8051,"recovered":0},
+      "v3_rx50+m15": {"matched":98,"calls":120,"total":127,"gain":8,"loss":5,"f1":0.7935,"recovered":0},
+      "hard": {"matched":101,"calls":123,"total":127,"gain":8,"loss":2,"f1":0.808,"recovered":1},
+      "v3_hard": {"matched":106,"calls":134,"total":127,"gain":13,"loss":2,"f1":0.8123,"recovered":1},
+      "union15": {"matched":94,"calls":137,"total":127,"gain":12,"loss":13,"f1":0.7121,"recovered":2},
+      "v3_union15": {"matched":104,"calls":146,"total":127,"gain":13,"loss":4,"f1":0.7619,"recovered":2},
+      "rev15": {"matched":94,"calls":140,"total":127,"gain":12,"loss":13,"f1":0.7041,"recovered":3},
+      "v3_rev15": {"matched":104,"calls":143,"total":127,"gain":13,"loss":4,"f1":0.7704,"recovered":3},
+      "rev50": {"matched":98,"calls":128,"total":127,"gain":10,"loss":7,"f1":0.7686,"recovered":2},
+      "v3_rev50": {"matched":101,"calls":139,"total":127,"gain":10,"loss":4,"f1":0.7594,"recovered":2},
+      "plus": {"matched":95,"calls":137,"total":127,"gain":12,"loss":12,"f1":0.7197,"recovered":2},
+      "v3_plus": {"matched":103,"calls":148,"total":127,"gain":13,"loss":5,"f1":0.7491,"recovered":2},
+      "precise": {"matched":93,"calls":136,"total":127,"gain":10,"loss":12,"f1":0.7072,"recovered":2},
+      "v3_precise": {"matched":103,"calls":141,"total":127,"gain":13,"loss":5,"f1":0.7687,"recovered":3},
+      "boost": {"matched":90,"calls":118,"total":127,"gain":8,"loss":13,"f1":0.7347,"recovered":2},
+      "v3_boost": {"matched":102,"calls":128,"total":127,"gain":12,"loss":5,"f1":0.8,"recovered":1},
+      "hard+rev50": {"matched":97,"calls":113,"total":127,"gain":6,"loss":4,"f1":0.8083,"recovered":0},
+      "v3_hard+rev50": {"matched":102,"calls":127,"total":127,"gain":8,"loss":1,"f1":0.8031,"recovered":0},
+      "union15+rev15": {"matched":94,"calls":136,"total":127,"gain":12,"loss":13,"f1":0.7148,"recovered":2},
+      "v3_union15+rev15": {"matched":102,"calls":141,"total":127,"gain":12,"loss":5,"f1":0.7612,"recovered":2},
+      "add": {"matched":95,"calls":132,"total":127,"gain":8,"loss":8,"f1":0.7336,"recovered":1},
+      "v3_add": {"matched":101,"calls":143,"total":127,"gain":9,"loss":3,"f1":0.7481,"recovered":1},
+      "reselect": {"matched":94,"calls":120,"total":127,"gain":4,"loss":5,"f1":0.7611,"recovered":0},
+      "v3_reselect": {"matched":98,"calls":130,"total":127,"gain":7,"loss":4,"f1":0.7626,"recovered":0},
+      "drop": {"matched":92,"calls":112,"total":127,"gain":2,"loss":5,"f1":0.7699,"recovered":1},
+      "v3_drop": {"matched":103,"calls":128,"total":127,"gain":10,"loss":2,"f1":0.8078,"recovered":1},
+      "preserve": {"matched":100,"calls":134,"total":127,"gain":8,"loss":3,"f1":0.7663,"recovered":1},
+      "v3_preserve": {"matched":104,"calls":144,"total":127,"gain":10,"loss":1,"f1":0.7675,"recovered":2}
+    }
+  },
+  "paired": {
+    "tripod": {
+      "original": {
+        "p2": [
+          46,
+          57,
+          0
+        ],
+        "p3": [
+          48,
+          57,
+          0
+        ]
+      },
+      "rev50": {
+        "p2": [
+          47,
+          49,
+          0
+        ],
+        "p3": [
+          49,
+          53,
+          3
+        ]
+      }
+    },
+    "validation": {
+      "original": {
+        "v4": [
+          9,
+          21,
+          0
+        ],
+        "v5": [
+          17,
+          26,
+          0
+        ]
+      },
+      "rev50": {
+        "v4": [
+          15,
+          20,
+          6
+        ],
+        "v5": [
+          31,
+          34,
+          3
+        ]
+      }
+    },
+    "historical": {
+      "original": {
+        "mar4": [
+          6,
+          8,
+          0
+        ],
+        "oct2": [
+          20,
+          26,
+          0
+        ],
+        "mar9": [
+          11,
+          21,
+          0
+        ],
+        "test1": [
+          58,
+          64,
+          0
+        ],
+        "test2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "rev50": {
+        "mar4": [
+          6,
+          9,
+          0
+        ],
+        "oct2": [
+          20,
+          26,
+          0
+        ],
+        "mar9": [
+          13,
+          30,
+          1
+        ],
+        "test1": [
+          59,
+          63,
+          1
+        ],
+        "test2": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "bounces": {
+    "tripod": {
+      "original": {"matched":98,"calls":118,"total":104,"gain":0,"loss":0,"f1":0.8829},
+      "rev50": {"matched":95,"calls":107,"total":104,"gain":2,"loss":5,"f1":0.9005}
+    },
+    "validation": {
+      "original": {"matched":23,"calls":59,"total":97,"gain":0,"loss":0,"f1":0.2949},
+      "rev50": {"matched":39,"calls":57,"total":97,"gain":20,"loss":4,"f1":0.5065}
+    }
+  },
+  "pooled": {
+    "add": {"total":338,"matched":233,"calls":314,"gain":29,"loss":11,"recovered":5,"f1":0.7147},
+    "boost": {"total":338,"matched":230,"calls":296,"gain":44,"loss":29,"recovered":17,"f1":0.7256},
+    "clean": {"total":338,"matched":191,"calls":271,"gain":41,"loss":65,"recovered":17,"f1":0.6273},
+    "drop": {"total":338,"matched":206,"calls":247,"gain":8,"loss":17,"recovered":1,"f1":0.7043},
+    "extend": {"total":338,"matched":224,"calls":297,"gain":17,"loss":8,"recovered":0,"f1":0.7055},
+    "fast": {"total":338,"matched":173,"calls":333,"gain":54,"loss":96,"recovered":28,"f1":0.5156},
+    "hard": {"total":338,"matched":222,"calls":287,"gain":16,"loss":9,"recovered":1,"f1":0.7104},
+    "hard+rev50": {"total":338,"matched":220,"calls":245,"gain":17,"loss":12,"recovered":0,"f1":0.7547},
+    "m15": {"total":338,"matched":212,"calls":260,"gain":35,"loss":38,"recovered":14,"f1":0.709},
+    "m50": {"total":338,"matched":203,"calls":238,"gain":28,"loss":40,"recovered":12,"f1":0.7049},
+    "m85": {"total":338,"matched":169,"calls":201,"gain":15,"loss":61,"recovered":4,"f1":0.6271},
+    "original": {"total":338,"matched":215,"calls":280,"gain":0,"loss":0,"recovered":0,"f1":0.6958},
+    "plain": {"total":338,"matched":177,"calls":217,"gain":15,"loss":53,"recovered":3,"f1":0.6378},
+    "plus": {"total":338,"matched":230,"calls":309,"gain":40,"loss":25,"recovered":13,"f1":0.711},
+    "precise": {"total":338,"matched":231,"calls":289,"gain":39,"loss":23,"recovered":13,"f1":0.7368},
+    "preserve": {"total":338,"matched":241,"calls":301,"gain":32,"loss":6,"recovered":5,"f1":0.7543},
+    "prev": {"total":338,"matched":219,"calls":267,"gain":15,"loss":11,"recovered":0,"f1":0.724},
+    "r15": {"total":338,"matched":217,"calls":263,"gain":22,"loss":20,"recovered":7,"f1":0.7221},
+    "r50": {"total":338,"matched":219,"calls":257,"gain":20,"loss":16,"recovered":6,"f1":0.7361},
+    "r85": {"total":338,"matched":216,"calls":250,"gain":20,"loss":19,"recovered":6,"f1":0.7347},
+    "reselect": {"total":338,"matched":221,"calls":286,"gain":15,"loss":9,"recovered":5,"f1":0.7083},
+    "rev15": {"total":338,"matched":229,"calls":295,"gain":39,"loss":25,"recovered":13,"f1":0.7235},
+    "rev50": {"total":338,"matched":240,"calls":284,"gain":41,"loss":16,"recovered":14,"f1":0.7717},
+    "rx15": {"total":338,"matched":222,"calls":278,"gain":25,"loss":18,"recovered":7,"f1":0.7208},
+    "rx50": {"total":338,"matched":225,"calls":266,"gain":26,"loss":16,"recovered":9,"f1":0.745},
+    "rx50+clean": {"total":338,"matched":192,"calls":215,"gain":24,"loss":47,"recovered":9,"f1":0.6944},
+    "rx50+fast": {"total":338,"matched":162,"calls":190,"gain":26,"loss":79,"recovered":10,"f1":0.6136},
+    "rx50+m15": {"total":338,"matched":218,"calls":241,"gain":26,"loss":23,"recovered":9,"f1":0.753},
+    "rx50+m50": {"total":338,"matched":208,"calls":225,"gain":25,"loss":32,"recovered":9,"f1":0.7389},
+    "rx85": {"total":338,"matched":223,"calls":262,"gain":23,"loss":15,"recovered":5,"f1":0.7433},
+    "tuned": {"total":338,"matched":220,"calls":283,"gain":16,"loss":11,"recovered":2,"f1":0.7085},
+    "union15": {"total":338,"matched":235,"calls":296,"gain":42,"loss":22,"recovered":14,"f1":0.7413},
+    "union15+rev15": {"total":338,"matched":235,"calls":292,"gain":42,"loss":22,"recovered":14,"f1":0.746},
+    "union50": {"total":338,"matched":239,"calls":286,"gain":40,"loss":16,"recovered":14,"f1":0.766},
+    "union85": {"total":338,"matched":226,"calls":277,"gain":31,"loss":20,"recovered":11,"f1":0.735},
+    "v3_add": {"total":338,"matched":238,"calls":344,"gain":31,"loss":8,"recovered":4,"f1":0.6979},
+    "v3_boost": {"total":338,"matched":251,"calls":318,"gain":48,"loss":12,"recovered":16,"f1":0.7652},
+    "v3_clean": {"total":338,"matched":221,"calls":293,"gain":48,"loss":42,"recovered":17,"f1":0.7005},
+    "v3_drop": {"total":338,"matched":228,"calls":276,"gain":21,"loss":8,"recovered":2,"f1":0.7427},
+    "v3_extend": {"total":338,"matched":232,"calls":321,"gain":24,"loss":7,"recovered":0,"f1":0.7041},
+    "v3_fast": {"total":338,"matched":209,"calls":343,"gain":60,"loss":66,"recovered":28,"f1":0.6138},
+    "v3_hard": {"total":338,"matched":234,"calls":318,"gain":27,"loss":8,"recovered":1,"f1":0.7134},
+    "v3_hard+rev50": {"total":338,"matched":236,"calls":279,"gain":25,"loss":4,"recovered":1,"f1":0.765},
+    "v3_m15": {"total":338,"matched":235,"calls":284,"gain":37,"loss":17,"recovered":14,"f1":0.7556},
+    "v3_m50": {"total":338,"matched":220,"calls":257,"gain":32,"loss":27,"recovered":14,"f1":0.7395},
+    "v3_m85": {"total":338,"matched":196,"calls":225,"gain":20,"loss":39,"recovered":5,"f1":0.6963},
+    "v3_original": {"total":338,"matched":230,"calls":320,"gain":19,"loss":4,"recovered":0,"f1":0.6991},
+    "v3_plain": {"total":338,"matched":198,"calls":238,"gain":20,"loss":37,"recovered":5,"f1":0.6875},
+    "v3_plus": {"total":338,"matched":247,"calls":327,"gain":42,"loss":10,"recovered":13,"f1":0.7429},
+    "v3_precise": {"total":338,"matched":245,"calls":305,"gain":41,"loss":11,"recovered":13,"f1":0.7621},
+    "v3_preserve": {"total":338,"matched":246,"calls":326,"gain":36,"loss":5,"recovered":6,"f1":0.741},
+    "v3_prev": {"total":338,"matched":233,"calls":310,"gain":23,"loss":5,"recovered":0,"f1":0.7191},
+    "v3_r15": {"total":338,"matched":230,"calls":285,"gain":27,"loss":12,"recovered":6,"f1":0.7384},
+    "v3_r50": {"total":338,"matched":235,"calls":284,"gain":31,"loss":11,"recovered":7,"f1":0.7556},
+    "v3_r85": {"total":338,"matched":231,"calls":271,"gain":26,"loss":10,"recovered":7,"f1":0.7586},
+    "v3_reselect": {"total":338,"matched":229,"calls":319,"gain":24,"loss":10,"recovered":5,"f1":0.6971},
+    "v3_rev15": {"total":338,"matched":248,"calls":312,"gain":42,"loss":9,"recovered":13,"f1":0.7631},
+    "v3_rev50": {"total":338,"matched":246,"calls":304,"gain":39,"loss":8,"recovered":13,"f1":0.7664},
+    "v3_rx15": {"total":338,"matched":234,"calls":301,"gain":30,"loss":11,"recovered":6,"f1":0.7324},
+    "v3_rx50": {"total":338,"matched":237,"calls":293,"gain":33,"loss":11,"recovered":9,"f1":0.7512},
+    "v3_rx50+clean": {"total":338,"matched":230,"calls":263,"gain":37,"loss":22,"recovered":10,"f1":0.7654},
+    "v3_rx50+fast": {"total":338,"matched":211,"calls":248,"gain":33,"loss":37,"recovered":10,"f1":0.7201},
+    "v3_rx50+m15": {"total":338,"matched":233,"calls":266,"gain":31,"loss":13,"recovered":10,"f1":0.7715},
+    "v3_rx50+m50": {"total":338,"matched":225,"calls":256,"gain":25,"loss":15,"recovered":8,"f1":0.7576},
+    "v3_rx85": {"total":338,"matched":235,"calls":285,"gain":32,"loss":12,"recovered":7,"f1":0.7544},
+    "v3_tuned": {"total":338,"matched":235,"calls":325,"gain":30,"loss":10,"recovered":2,"f1":0.7089},
+    "v3_union15": {"total":338,"matched":248,"calls":316,"gain":43,"loss":10,"recovered":14,"f1":0.7584},
+    "v3_union15+rev15": {"total":338,"matched":247,"calls":309,"gain":43,"loss":11,"recovered":14,"f1":0.7635},
+    "v3_union50": {"total":338,"matched":246,"calls":308,"gain":40,"loss":9,"recovered":13,"f1":0.7616},
+    "v3_union85": {"total":338,"matched":239,"calls":298,"gain":35,"loss":11,"recovered":11,"f1":0.7516}
+  },
+  "scales": {
+    "train3": {
+      "512": {"frames":10790,"nonempty":3610,"available12":1017,"supported":1161},
+      "768": {"frames":10790,"nonempty":4485,"available12":982,"supported":1161},
+      "1024": {"frames":10790,"nonempty":4224,"available12":737,"supported":1161}
+    },
+    "train4": {
+      "512": {"frames":10789,"nonempty":5962,"available12":1558,"supported":1670},
+      "768": {"frames":10789,"nonempty":5281,"available12":1488,"supported":1670},
+      "1024": {"frames":10789,"nonempty":4398,"available12":1036,"supported":1670}
+    },
+    "train1": {
+      "512": {"frames":10790,"nonempty":1531},
+      "768": {"frames":10790,"nonempty":1503},
+      "1024": {"frames":10790,"nonempty":1166}
+    },
+    "train2": {
+      "512": {"frames":10789,"nonempty":2654},
+      "768": {"frames":10789,"nonempty":3197},
+      "1024": {"frames":10789,"nonempty":2713}
+    },
+    "p2": {
+      "512": {"frames":9000,"nonempty":5610},
+      "768": {"frames":9000,"nonempty":6291},
+      "1024": {"frames":9000,"nonempty":6333}
+    },
+    "p3": {
+      "512": {"frames":9000,"nonempty":5627},
+      "768": {"frames":9000,"nonempty":6221},
+      "1024": {"frames":9000,"nonempty":6227}
+    },
+    "v4": {
+      "512": {"frames":10815,"nonempty":3208},
+      "768": {"frames":10815,"nonempty":3580},
+      "1024": {"frames":10815,"nonempty":3794}
+    },
+    "v5": {
+      "512": {"frames":10815,"nonempty":2939},
+      "768": {"frames":10815,"nonempty":3140},
+      "1024": {"frames":10815,"nonempty":3531}
+    },
+    "mar4": {
+      "512": {"frames":3596,"nonempty":1515},
+      "768": {"frames":3596,"nonempty":1479},
+      "1024": {"frames":3596,"nonempty":1201}
+    },
+    "mar9": {
+      "512": {"frames":3596,"nonempty":2164},
+      "768": {"frames":3596,"nonempty":2529},
+      "1024": {"frames":3596,"nonempty":2385}
+    },
+    "oct2": {
+      "512": {"frames":3596,"nonempty":1815},
+      "768": {"frames":3596,"nonempty":1541},
+      "1024": {"frames":3596,"nonempty":986}
+    },
+    "test1": {
+      "512": {"frames":8995,"nonempty":4347},
+      "768": {"frames":8995,"nonempty":4863},
+      "1024": {"frames":8995,"nonempty":4148}
+    },
+    "test2": {
+      "512": {"frames":8991,"nonempty":306},
+      "768": {"frames":8991,"nonempty":344},
+      "1024": {"frames":8991,"nonempty":408}
+    }
+  }
+}

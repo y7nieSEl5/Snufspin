@@ -10,6 +10,7 @@ from snufspin.video import probe_video
 from snufspin.wasb import run_wasb
 
 from adapt_score import raw_path
+from impact_ablation import variants
 from impact_apply import fused_paths
 from impact_fast import paths
 from impact_motion import capture, read
@@ -17,7 +18,7 @@ from impact_overlap import profile, record
 from impact_peaks import DEST
 from impact_rank import load_net
 from motion_support import recover
-from stereo_audit import path_for
+from stereo_audit import path_for, replace
 
 CACHE = DEST / "external-cache.json"
 
@@ -96,6 +97,7 @@ def score():
         "rev50": path_for(chosen),
         "union50": path_for(reverse),
     }
+    tracks.update(variants(replace(row, tracks["original"]), chosen))
     for name, points in paths(row, cache, motion):
         tracks[name] = lens.path(points)
     report = {}

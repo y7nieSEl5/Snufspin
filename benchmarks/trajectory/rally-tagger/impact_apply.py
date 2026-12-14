@@ -9,6 +9,7 @@ from snufspin.video import probe_video
 
 from detect_contacts import select
 from frame_score import peaks
+from impact_ablation import variants as alternatives
 from impact_motion import capture, read
 from impact_rank import features, load_net, rank, scores, variants
 from lens import Lens
@@ -62,6 +63,8 @@ def track(args):
     write(args.output, [result])
     if args.ranked:
         write(args.ranked, [ranked])
+    if args.trajectory:
+        write(args.trajectory, [replace(row, alternatives(row, result)["add"])])
     print("rev50", len(row["samples"]), len(result["samples"]))
 
 
@@ -103,6 +106,9 @@ if __name__ == "__main__":
         first.add_argument(name, type=Path)
     first.add_argument("--ranked", type=Path, help="Auxiliary trajectory for downtime proposals")
     first.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
+    first.add_argument(
+        "--trajectory", type=Path, help="Separate trajectory preserving every original measurement"
+    )
     first.set_defaults(run=track)
     last = sub.add_parser("hits")
     for name in ("track", "frames", "output"):
