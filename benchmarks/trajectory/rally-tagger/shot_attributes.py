@@ -50,6 +50,7 @@ def classify(
     *,
     swing_path=False,
     retry_fits=None,
+    stroke_model=None,
 ):
     if retry_fits is not None and fits is None:
         raise ValueError("Retries require original physics windows")
@@ -67,13 +68,25 @@ def classify(
             or not np.allclose(t, track["frame_times_s"], rtol=0, atol=1e-4)
         ):
             raise ValueError("Incompatible event scores")
-    records = evidence(track, players, times) if players else [None] * len(times)
-    inferred, votes = profiles(records)
+    learned = stroke_model is not None
     hands = hands or {}
-    if not set(hands.values()) <= {"left", "right"} or not hands.keys() <= {
-        p["track_id"] for p in records if p
-    }:
-        raise ValueError("Expected a known track and left or right racket hand")
+    if learned:
+        if swing_path:
+            raise ValueError("Choose either learned or rule-based strokes")
+        from stroke_net import infer, sequences
+
+        rows = sequences(track, players, times) if players else []
+        records, estimates = infer(stroke_model, rows, len(times), hands)
+        inferred = {p: info["hand"] for p, info in estimates.items()}
+        metadata = {"stroke_model": "temporal-v1", "hand_profiles": estimates}
+    else:
+        records = evidence(track, players, times) if players else [None] * len(times)
+        inferred, votes = profiles(records)
+        if not set(hands.values()) <= {"left", "right"} or not hands.keys() <= {
+            p["track_id"] for p in records if p
+        }:
+            raise ValueError("Expected a known track and left or right racket hand")
+        metadata = {"hand_votes": dict(votes)}
     strokes = []
     incoming = {}
     for i, (t, item, shot) in enumerate(zip(times, records, shots, strict=True)):
@@ -100,12 +113,12 @@ def classify(
                 "camera_side": item["side"] if item else None,
                 "racket_hand": hand,
                 "hand_source": ("provided" if player in hands else "inferred") if hand else None,
-                "stroke": stroke(item, hand),
+                "stroke": (item["stroke"] if item else None) if learned else stroke(item, hand),
                 "receive": kind,
                 "spin": "backspin" if spin == "slice" else spin,
                 "slice_candidate": spin == "slice" if spin else None,
                 "evidence": {
-                    "contact_side": item["contact_side"] if item else None,
+                    "contact_side": item.get("contact_side") if item else None,
                     "volley_score": p,
                     "incoming_bounce_s": times[i - 1] + incoming["bounce_s"]
                     if incoming.get("bounce_s") is not None
@@ -115,11 +128,16 @@ def classify(
                 },
             }
         )
-        if swing_path or retry_fits is not None:
-            motion = wrist_path(players, t, item, hand) if swing_path else {}
+        if learned or swing_path or retry_fits is not None:
             result = strokes[-1]
-            result["previous_stroke"] = result["stroke"]
-            result["stroke"] = revise(result["stroke"], motion)
+            if learned:
+                motion = wrist_path(players, t, item, hand, lift_only=True)
+                for key in ("hitter_score", "forehand_score"):
+                    result["evidence"][key] = item[key] if item else None
+            else:
+                motion = wrist_path(players, t, item, hand) if swing_path else {}
+                result["previous_stroke"] = result["stroke"]
+                result["stroke"] = revise(result["stroke"], motion)
             if motion.get("unclear"):
                 result.update(
                     camera_side=None,
@@ -167,7 +185,7 @@ def classify(
         **({"swing_path": True} if swing_path else {}),
         "id": track["id"],
         "video_sha256": track["video_sha256"],
-        "hand_votes": dict(votes),
+        **metadata,
         "shots": strokes,
     }
 
@@ -189,7 +207,15 @@ if __name__ == "__main__":
     parser.add_argument(
         "--retry-fits", type=Path, help="Stage 2 results for flight_retry.py windows"
     )
+    parser.add_argument(
+        "--stroke-model", type=Path, help="temporal model checkpoint trained by train_strokes.py"
+    )
     a = parser.parse_args()
+    network = None
+    if a.stroke_model:
+        from stroke_net import load
+
+        network = load(a.stroke_model)
     result = classify(
         single(a.track),
         single(a.hits),
@@ -199,6 +225,7 @@ if __name__ == "__main__":
         index(read_rows(a.fits)) if a.fits else None,
         json.loads(a.hands.read_text()) if a.hands else None,
         swing_path=a.swing_path,
+        stroke_model=network,
         retry_fits=index(read_rows(a.retry_fits)) if a.retry_fits else None,
     )
     with a.output.open("x") as f:

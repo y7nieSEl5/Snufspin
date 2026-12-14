@@ -58,7 +58,8 @@ function choose(i){
  $('#note').textContent='Spin evidence — '+reason+'   /   Racket hand — '+nice(r.racket_hand)+'   /   '+r.review;
  const before=r.change==='unchanged'?'':'Previous stroke — '+nice(r.previous_stroke)+'   /   ';
  const lift=r.wrist_lift==null?'':('   /   Wrist lift '+Math.round(r.wrist_lift*100)+'% of body height');
- $('#detail').textContent=before+'Incoming ball — '+nice(r.receive)+lift;
+ const approach='hitter_score' in r?'Temporal model · ':'';
+ $('#detail').textContent=approach+before+'Incoming ball — '+nice(r.receive)+lift;
  if(r.clip!==clip){clip=r.clip;video.src=files[clip]}
  video.onloadedmetadata=()=>{if(rows[idx])video.currentTime=rows[idx].time_s};
  if(video.readyState>=1)video.currentTime=r.time_s;
@@ -90,7 +91,7 @@ if(swap>=0)choose(swap);
 </script></html>"""
 
 
-def export(review, dest):
+def export(review, dest, baseline=None):
     rows = []
     files = {}
     for ref in sorted(read_rows(review / "assisted/marks.jsonl"), key=lambda r: r["id"]):
@@ -101,6 +102,16 @@ def export(review, dest):
         if report["id"] != k or report["video_sha256"] != ref["video_sha256"]:
             raise ValueError("Different clip")
         shots = report["shots"]
+        if baseline:
+            before = single(baseline / (k + ".jsonl"))
+            if (
+                before["video_sha256"] != report["video_sha256"]
+                or before["id"] != k
+                or [s["time_s"] for s in before["shots"]] != [s["time_s"] for s in shots]
+            ):
+                raise ValueError("Replay comparison requires identical contacts")
+            for s, prior in zip(shots, before["shots"], strict=True):
+                s["previous_stroke"] = prior["stroke"]
         matched = {j for _, j in match_pairs(ref["hits_s"], [s["time_s"] for s in shots], 0.1)}
         files[k] = quote(os.path.relpath(review / "test" / (k + ".mp4"), dest))
         for i, s in enumerate(shots):
@@ -129,5 +140,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("review", type=Path)
     parser.add_argument("predictions", type=Path)
+    parser.add_argument("--baseline", type=Path)
     args = parser.parse_args()
-    export(args.review, args.predictions)
+    export(args.review, args.predictions, args.baseline)

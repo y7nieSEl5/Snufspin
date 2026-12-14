@@ -7,7 +7,7 @@ import numpy as np
 from stroke_motion import torso
 
 
-def path(report, time, item, hand):
+def path(report, time, item, hand, *, lift_only=False):
     if not item or not hand:
         return {}
     clock = np.asarray(report["timestamps_s"])
@@ -59,6 +59,8 @@ def path(report, time, item, hand):
         lateral = float(start[0] - end[0])
     if paired and finish is not None and lift is None:
         lift = float(finish[1] - support[1])
+    if lift_only:
+        return {"lift": lift, "sweep": lateral}
     vote = None
     if lateral is not None and start[1] < 0.14 and lift >= 0.07:
         if start[0] > 0.12 and lateral > 0.13 and (prep is None or prep[0] > 0.04):

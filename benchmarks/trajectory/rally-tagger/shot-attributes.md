@@ -2,6 +2,8 @@
 
 This offline experiment attaches three independent attributes to each supplied contact. For example, a backhand volley can have outgoing backspin. Missing attributes are null. The classifier preserves the input hit times and order. It does not change production inference or the downtime policy.
 
+For the later [learned stroke and playing-hand model](learned-strokes.md), use the optional `--stroke-model` argument. The following sections document the earlier rule-based comparisons.
+
 ## What worked on September T1–T3
 
 The [assisted review](september.md) contains 304 hit marks and **no stroke, handedness, bounce or spin labels**. These are exploratory results after review. The replay uses the existing 10 Hz arm boost for hit selection and 30 Hz pose with a distant crop for classification. [Aggregate counts and stability checks](stroke-results.json) show coverage. A correct hit timestamp does not verify any attribute.

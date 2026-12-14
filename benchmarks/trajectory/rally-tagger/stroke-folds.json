@@ -1,0 +1,232 @@
+{
+  "t1": {
+    "model": {
+      "total": 34,
+      "f_total": 26,
+      "classified": 33,
+      "correct": 33,
+      "f_correct": 25,
+      "b_total": 8,
+      "b_correct": 8
+    },
+    "rules": {
+      "total": 34,
+      "f_total": 26,
+      "classified": 33,
+      "correct": 33,
+      "f_correct": 25,
+      "b_total": 8,
+      "b_correct": 8
+    },
+    "players": {
+      "far-1": {
+        "hand": "right",
+        "right_score": 0.7284891042444441,
+        "contacts": 18
+      },
+      "near-1": {
+        "hand": "right",
+        "right_score": 0.6417810976505279,
+        "contacts": 15
+      }
+    }
+  },
+  "t2": {
+    "model": {
+      "total": 89,
+      "f_total": 65,
+      "classified": 87,
+      "correct": 87,
+      "f_correct": 65,
+      "b_total": 24,
+      "b_correct": 22
+    },
+    "rules": {
+      "total": 89,
+      "f_total": 65,
+      "classified": 88,
+      "correct": 88,
+      "f_correct": 64,
+      "b_total": 24,
+      "b_correct": 24
+    },
+    "players": {
+      "far-1": {
+        "hand": "right",
+        "right_score": 0.7301358073144346,
+        "contacts": 37
+      },
+      "near-1": {
+        "hand": "right",
+        "right_score": 0.7334079068899154,
+        "contacts": 50
+      }
+    }
+  },
+  "t3": {
+    "model": {
+      "total": 85,
+      "f_total": 63,
+      "classified": 82,
+      "correct": 82,
+      "f_correct": 60,
+      "b_total": 22,
+      "b_correct": 22
+    },
+    "rules": {
+      "total": 85,
+      "f_total": 63,
+      "classified": 84,
+      "correct": 84,
+      "f_correct": 62,
+      "b_total": 22,
+      "b_correct": 22
+    },
+    "players": {
+      "far-1": {
+        "hand": "right",
+        "right_score": 0.749053917825222,
+        "contacts": 44
+      },
+      "near-1": {
+        "hand": "right",
+        "right_score": 0.7641669715705671,
+        "contacts": 38
+      }
+    }
+  },
+  "p2": {
+    "model": {
+      "total": 25,
+      "f_total": 12,
+      "classified": 22,
+      "correct": 22,
+      "f_correct": 11,
+      "b_total": 13,
+      "b_correct": 11
+    },
+    "rules": {
+      "total": 25,
+      "f_total": 12,
+      "classified": 16,
+      "correct": 16,
+      "f_correct": 11,
+      "b_total": 13,
+      "b_correct": 5
+    },
+    "players": {
+      "near-1": {
+        "hand": "right",
+        "right_score": 0.8446260504424572,
+        "contacts": 16
+      },
+      "far-1": {
+        "hand": "right",
+        "right_score": 0.6053976267576218,
+        "contacts": 6
+      }
+    }
+  },
+  "p3": {
+    "model": {
+      "total": 27,
+      "f_total": 18,
+      "classified": 24,
+      "correct": 23,
+      "f_correct": 17,
+      "b_total": 9,
+      "b_correct": 6,
+      "wrong": 1
+    },
+    "rules": {
+      "total": 27,
+      "f_total": 18,
+      "classified": 19,
+      "correct": 19,
+      "f_correct": 14,
+      "b_total": 9,
+      "b_correct": 5
+    },
+    "players": {
+      "near-1": {
+        "hand": "right",
+        "right_score": 0.8547183334827423,
+        "contacts": 20
+      },
+      "far-1": {
+        "hand": "right",
+        "right_score": 0.7658406794071198,
+        "contacts": 4
+      },
+      "far-2": {
+        "hand": null,
+        "right_score": 0.5007480382919312,
+        "contacts": 1
+      }
+    }
+  },
+  "v4": {
+    "model": {
+      "total": 58,
+      "f_total": 45,
+      "classified": 38,
+      "correct": 38,
+      "f_correct": 26,
+      "b_total": 13,
+      "b_correct": 12
+    },
+    "rules": {
+      "total": 58,
+      "f_total": 45,
+      "b_total": 13,
+      "classified": 25,
+      "correct": 25,
+      "b_correct": 6,
+      "f_correct": 19
+    },
+    "players": {
+      "far-1": {
+        "hand": "right",
+        "right_score": 0.5952754616737366,
+        "contacts": 23
+      },
+      "near-1": {
+        "hand": "right",
+        "right_score": 0.6805251101652782,
+        "contacts": 15
+      }
+    }
+  },
+  "v5": {
+    "model": {
+      "total": 26,
+      "f_total": 18,
+      "classified": 19,
+      "correct": 19,
+      "f_correct": 13,
+      "b_total": 8,
+      "b_correct": 6
+    },
+    "rules": {
+      "total": 26,
+      "f_total": 18,
+      "classified": 18,
+      "correct": 18,
+      "f_correct": 14,
+      "b_total": 8,
+      "b_correct": 4
+    },
+    "players": {
+      "near-1": {
+        "hand": "right",
+        "right_score": 0.5910347600777944,
+        "contacts": 15
+      },
+      "far-1": {
+        "hand": "right",
+        "right_score": 0.5672740588585535,
+        "contacts": 6
+      }
+    }
+  }
+}

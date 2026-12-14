@@ -1,0 +1,39 @@
+{
+  "review": {
+    "calls": 266,
+    "matched": 237
+  },
+  "rules": {
+    "selected": {
+      "total": 208,
+      "agreed": 205,
+      "abstained": 3
+    },
+    "challenge": {
+      "total": 31,
+      "agreed": 4,
+      "abstained": 27
+    },
+    "all": {
+      "matched": 202,
+      "unmatched": 7
+    }
+  },
+  "network": {
+    "selected": {
+      "total": 208,
+      "agreed": 202,
+      "abstained": 6
+    },
+    "challenge": {
+      "total": 31,
+      "agreed": 27,
+      "disagreed": 1,
+      "abstained": 3
+    },
+    "all": {
+      "matched": 224,
+      "unmatched": 11
+    }
+  }
+}
