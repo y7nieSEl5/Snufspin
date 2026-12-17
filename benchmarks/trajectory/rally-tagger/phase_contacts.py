@@ -1,0 +1,95 @@
+"""Opt-in continuous hit selection with optional measured gap and restart tracks."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from contact_sequence import contacts
+from score import index, read_rows
+
+
+def extension(track, paths):
+    if not paths:
+        return None
+    tracks, signals = [index(read_rows(path)) for path in paths]
+    k = track["id"]
+    key = k if k in tracks else "new-" + k
+    tr = dict(tracks[key], id=k)
+    if any(tr[j] != track[j] for j in ("video_sha256", "camera", "frame_times_s")):
+        raise ValueError("Different visual source")
+    positions = {s["time_s"]: s["pixel"] for s in tr["samples"]}
+    if any(positions.get(s["time_s"]) != s["pixel"] for s in track["samples"]):
+        raise ValueError("Visual track overwrites observations")
+    return tr, dict(signals[key], id=k)
+
+
+def infer(track, frame, context, players=None, dense=None, *, gap=None, restart=None):
+    if dense is None:
+        if gap or restart:
+            raise ValueError("Visual replay requires dense report")
+        return contacts(track, frame, context, players)
+    from contact_timing import load_timing
+    from phase_model import combine, continuous, features, grid, load_phase, phases
+
+    timing = load_timing(Path(__file__).with_name("timing-ensemble.npz"))
+    net = load_phase(Path(__file__).with_name("phase-earlier.npz"))
+
+    def view(tr, signal):
+        m = continuous(tr, dense, timing)
+        x = features(tr, signal, m)
+        z = phases(net, x)
+        calls = contacts(tr, signal, context, players, timing_players=dense, timing_model=timing)
+        return m, x, z, calls
+
+    return combine(
+        np.asarray(track["frame_times_s"]),
+        grid(track),
+        view(track, frame),
+        view(*gap) if gap else None,
+        view(*restart) if restart else None,
+    )
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("track", "frames", "model", "output"):
+        p.add_argument(name, type=Path)
+    p.add_argument("--players", type=Path)
+    p.add_argument("--timing-players", type=Path)
+    for name in ("--gap", "--restart"):
+        p.add_argument(name, nargs=2, type=Path, metavar=("TRACK", "FRAMES"))
+    args = p.parse_args()
+
+    def one(path):
+        if path:
+            (item,) = read_rows(path)
+            return item
+
+    if args.timing_players:
+        import torch
+
+        torch.set_num_threads(1)
+    track = one(args.track)
+    calls = infer(
+        track,
+        one(args.frames),
+        json.loads(args.model.read_text()),
+        one(args.players),
+        one(args.timing_players),
+        gap=extension(track, args.gap),
+        restart=extension(track, args.restart),
+    )
+    with args.output.open("x") as f:
+        print(
+            json.dumps(
+                {
+                    "id": track["id"],
+                    "video_sha256": track["video_sha256"],
+                    "hits": [{"time_s": t, "score": p} for t, p in calls],
+                },
+                allow_nan=False,
+            ),
+            file=f,
+        )
