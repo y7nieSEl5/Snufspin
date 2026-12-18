@@ -1,0 +1,265 @@
+{
+  "revision": 29,
+  "session_sha256": "90cfee48d31bb037fca3fa9ee71d33f30af8fb5beed5146c9aa1fe900037d664",
+  "frozen_sha256": "382bc92984da5cbb14bd75c08c873fdf06f96daa1d4efba71b12e8c4e206a9f2",
+  "clips": {
+    "u1": {
+      "marks": 6,
+      "sequence": {
+        "matched": 4,
+        "extras": 2,
+        "matched50": 4
+      },
+      "trial": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "gained": 2,
+      "lost": 0,
+      "changes": [
+        [
+          "strike",
+          9.642967224121094,
+          10.543867
+        ],
+        [
+          "strike",
+          20.053367614746094,
+          20.97095
+        ]
+      ]
+    },
+    "u2": {
+      "marks": 4,
+      "sequence": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "trial": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "u3": {
+      "marks": 2,
+      "sequence": {
+        "matched": 1,
+        "extras": 1,
+        "matched50": 1
+      },
+      "trial": {
+        "matched": 1,
+        "extras": 0,
+        "matched50": 1
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": [
+        [
+          "paired",
+          3.486816883087158,
+          null
+        ]
+      ]
+    },
+    "u4": {
+      "marks": 3,
+      "sequence": {
+        "matched": 2,
+        "extras": 2,
+        "matched50": 2
+      },
+      "trial": {
+        "matched": 2,
+        "extras": 1,
+        "matched50": 2
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": [
+        [
+          "paired",
+          8.291617393493652,
+          null
+        ]
+      ]
+    },
+    "u5": {
+      "marks": 6,
+      "sequence": {
+        "matched": 5,
+        "extras": 0,
+        "matched50": 5
+      },
+      "trial": {
+        "matched": 5,
+        "extras": 0,
+        "matched50": 5
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "u6": {
+      "marks": 3,
+      "sequence": {
+        "matched": 1,
+        "extras": 2,
+        "matched50": 1
+      },
+      "trial": {
+        "matched": 1,
+        "extras": 0,
+        "matched50": 1
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": [
+        [
+          "aborted",
+          7.424083232879639,
+          null
+        ],
+        [
+          "aborted",
+          16.70001792907715,
+          null
+        ]
+      ]
+    },
+    "u7": {
+      "marks": 9,
+      "sequence": {
+        "matched": 5,
+        "extras": 1,
+        "matched50": 5
+      },
+      "trial": {
+        "matched": 5,
+        "extras": 1,
+        "matched50": 5
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "p2": {
+      "marks": 50,
+      "sequence": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "trial": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "p3": {
+      "marks": 55,
+      "sequence": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "trial": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "v4": {
+      "marks": 63,
+      "sequence": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "trial": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "v5": {
+      "marks": 43,
+      "sequence": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "trial": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "t1": {
+      "marks": 52,
+      "sequence": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "trial": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "t2": {
+      "marks": 141,
+      "sequence": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "trial": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    },
+    "t3": {
+      "marks": 111,
+      "sequence": {
+        "matched": 106,
+        "extras": 7,
+        "matched50": 97
+      },
+      "trial": {
+        "matched": 106,
+        "extras": 7,
+        "matched50": 97
+      },
+      "gained": 0,
+      "lost": 0,
+      "changes": []
+    }
+  }
+}

@@ -88,6 +88,11 @@ if __name__ == "__main__":
         choices=("timing", "sequence"),
         help="Refine timing and merge competing calls. Sequence also recovers missing exchanges.",
     )
+    p.add_argument(
+        "--serve-toss",
+        action="store_true",
+        help="Experimental offline toss correction on the original track after hit selection.",
+    )
     for name in ("--gap", "--restart"):
         p.add_argument(name, nargs=2, type=Path, metavar=("TRACK", "FRAMES"))
     args = p.parse_args()
@@ -102,9 +107,10 @@ if __name__ == "__main__":
 
         torch.set_num_threads(1)
     track = one(args.track)
+    signal = one(args.frames)
     calls = infer(
         track,
-        one(args.frames),
+        signal,
         json.loads(args.model.read_text()),
         one(args.players),
         one(args.timing_players),
@@ -112,6 +118,10 @@ if __name__ == "__main__":
         gap=extension(track, args.gap),
         restart=extension(track, args.restart),
     )
+    if args.serve_toss:
+        from serve_toss import correct
+
+        calls, _ = correct(track, signal, calls)
     with args.output.open("x") as f:
         print(
             json.dumps(
