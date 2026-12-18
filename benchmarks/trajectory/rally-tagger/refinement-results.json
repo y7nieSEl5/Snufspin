@@ -1,0 +1,750 @@
+{
+  "pooled": {
+    "b": {
+      "marks": 57,
+      "baseline": {
+        "matched": 49,
+        "extras": 4,
+        "matched50": 49,
+        "lost": 0,
+        "moved": 0
+      },
+      "serve": {
+        "matched": 54,
+        "extras": 2,
+        "matched50": 54,
+        "lost": 0,
+        "moved": 0
+      },
+      "timing": {
+        "matched": 50,
+        "extras": 3,
+        "matched50": 50,
+        "lost": 0,
+        "moved": 0
+      },
+      "near": {
+        "matched": 50,
+        "extras": 4,
+        "matched50": 50,
+        "lost": 0,
+        "moved": 0
+      },
+      "add_only": {
+        "matched": 53,
+        "extras": 4,
+        "matched50": 53,
+        "lost": 0,
+        "moved": 0
+      },
+      "full_frame": {
+        "matched": 56,
+        "extras": 1,
+        "matched50": 56,
+        "lost": 0,
+        "moved": 0
+      },
+      "without_added_pose": {
+        "matched": 56,
+        "extras": 1,
+        "matched50": 56,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 56,
+        "extras": 1,
+        "matched50": 56,
+        "lost": 0,
+        "moved": 0
+      }
+    },
+    "u": {
+      "marks": 33,
+      "baseline": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      },
+      "serve": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      },
+      "timing": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      },
+      "near": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      },
+      "add_only": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      },
+      "full_frame": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      },
+      "without_added_pose": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 30,
+        "extras": 2,
+        "matched50": 29,
+        "lost": 0,
+        "moved": 0
+      }
+    },
+    "controls": {
+      "marks": 452,
+      "baseline": {
+        "matched": 415,
+        "extras": 21,
+        "matched50": 361,
+        "lost": 0,
+        "moved": 0,
+        "separated": 332,
+        "intervals": 392
+      },
+      "serve": {
+        "matched": 415,
+        "extras": 21,
+        "matched50": 361,
+        "lost": 0,
+        "moved": 0,
+        "separated": 332,
+        "intervals": 392
+      },
+      "timing": {
+        "matched": 416,
+        "extras": 20,
+        "matched50": 362,
+        "lost": 0,
+        "moved": 0,
+        "separated": 333,
+        "intervals": 392
+      },
+      "near": {
+        "matched": 415,
+        "extras": 21,
+        "matched50": 361,
+        "lost": 0,
+        "moved": 0,
+        "separated": 332,
+        "intervals": 392
+      },
+      "add_only": {
+        "matched": 415,
+        "extras": 21,
+        "matched50": 361,
+        "lost": 0,
+        "moved": 0,
+        "separated": 332,
+        "intervals": 392
+      },
+      "full_frame": {
+        "matched": 416,
+        "extras": 20,
+        "matched50": 362,
+        "lost": 0,
+        "moved": 0,
+        "separated": 333,
+        "intervals": 392
+      },
+      "without_added_pose": {
+        "matched": 416,
+        "extras": 20,
+        "matched50": 362,
+        "lost": 0,
+        "moved": 0,
+        "separated": 333,
+        "intervals": 392
+      },
+      "all": {
+        "matched": 416,
+        "extras": 20,
+        "matched50": 362,
+        "lost": 0,
+        "moved": 0,
+        "separated": 333,
+        "intervals": 392
+      }
+    },
+    "v4": {
+      "marks": 63,
+      "baseline": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "serve": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "timing": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "near": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "add_only": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "full_frame": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "without_added_pose": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "all": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      }
+    }
+  },
+  "clips": {
+    "b1": {
+      "marks": 4,
+      "baseline": {
+        "matched": 3,
+        "extras": 1,
+        "matched50": 3,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": [
+        {
+          "reason": "serve",
+          "time": 9.118333,
+          "previous": 8.846667289733887,
+          "view": "base",
+          "error": 0.029701755595266967,
+          "score": 0.7524853700394419
+        }
+      ]
+    },
+    "b2": {
+      "marks": 8,
+      "baseline": {
+        "matched": 7,
+        "extras": 0,
+        "matched50": 7,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 8,
+        "extras": 0,
+        "matched50": 8,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": [
+        {
+          "reason": "serve",
+          "time": 0.813333,
+          "previous": null,
+          "view": "base",
+          "error": 0.02730054994156499,
+          "score": 0.7724954171536251
+        }
+      ]
+    },
+    "b3": {
+      "marks": 14,
+      "baseline": {
+        "matched": 14,
+        "extras": 0,
+        "matched50": 14,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 14,
+        "extras": 0,
+        "matched50": 14,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "b4": {
+      "marks": 8,
+      "baseline": {
+        "matched": 6,
+        "extras": 1,
+        "matched50": 6,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 8,
+        "extras": 0,
+        "matched50": 8,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": [
+        {
+          "reason": "serve",
+          "time": 3.5,
+          "previous": null,
+          "view": "base",
+          "error": 0.0274901915649744,
+          "score": 0.77091507029188
+        },
+        {
+          "reason": "serve",
+          "time": 29.033333,
+          "previous": 27.816667556762695,
+          "view": "base",
+          "error": 0.030079344094570134,
+          "score": 0.7493387992119156
+        }
+      ]
+    },
+    "b5": {
+      "marks": 17,
+      "baseline": {
+        "matched": 15,
+        "extras": 1,
+        "matched50": 15,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 17,
+        "extras": 0,
+        "matched50": 17,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": [
+        {
+          "reason": "timing",
+          "time": 2.745,
+          "previous": 2.626667022705078,
+          "score": 0.8006693124771118,
+          "phase": 0.9801152944564819,
+          "view": "multi"
+        },
+        {
+          "reason": "near",
+          "time": 30.39,
+          "previous": null,
+          "score": 0.7803289890289307,
+          "phase": 0.9979191422462463,
+          "view": "far"
+        }
+      ]
+    },
+    "b6": {
+      "marks": 2,
+      "baseline": {
+        "matched": 1,
+        "extras": 1,
+        "matched50": 1,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 2,
+        "extras": 1,
+        "matched50": 2,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": [
+        {
+          "reason": "serve",
+          "time": 20.365833,
+          "previous": null,
+          "view": "base",
+          "error": 0.025323903658344638,
+          "score": 0.7889674695137947
+        }
+      ]
+    },
+    "b8": {
+      "marks": 4,
+      "baseline": {
+        "matched": 3,
+        "extras": 0,
+        "matched50": 3,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 3,
+        "extras": 0,
+        "matched50": 3,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "u1": {
+      "marks": 6,
+      "baseline": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "u2": {
+      "marks": 4,
+      "baseline": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "u3": {
+      "marks": 2,
+      "baseline": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "u4": {
+      "marks": 3,
+      "baseline": {
+        "matched": 3,
+        "extras": 1,
+        "matched50": 3,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 3,
+        "extras": 1,
+        "matched50": 3,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "u5": {
+      "marks": 6,
+      "baseline": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "u6": {
+      "marks": 3,
+      "baseline": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "u7": {
+      "marks": 9,
+      "baseline": {
+        "matched": 7,
+        "extras": 1,
+        "matched50": 7,
+        "lost": 0,
+        "moved": 0
+      },
+      "all": {
+        "matched": 7,
+        "extras": 1,
+        "matched50": 7,
+        "lost": 0,
+        "moved": 0
+      },
+      "changes": []
+    },
+    "p2": {
+      "marks": 50,
+      "baseline": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40,
+        "lost": 0,
+        "moved": 0,
+        "separated": 38,
+        "intervals": 42
+      },
+      "all": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40,
+        "lost": 0,
+        "moved": 0,
+        "separated": 38,
+        "intervals": 42
+      },
+      "changes": []
+    },
+    "p3": {
+      "marks": 55,
+      "baseline": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42,
+        "lost": 0,
+        "moved": 0,
+        "separated": 41,
+        "intervals": 48
+      },
+      "all": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42,
+        "lost": 0,
+        "moved": 0,
+        "separated": 41,
+        "intervals": 48
+      },
+      "changes": []
+    },
+    "v4": {
+      "marks": 63,
+      "baseline": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "all": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19,
+        "lost": 0,
+        "moved": 0,
+        "separated": 0,
+        "intervals": 53
+      },
+      "changes": []
+    },
+    "v5": {
+      "marks": 43,
+      "baseline": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27,
+        "lost": 0,
+        "moved": 0,
+        "separated": 24,
+        "intervals": 36
+      },
+      "all": {
+        "matched": 34,
+        "extras": 1,
+        "matched50": 28,
+        "lost": 0,
+        "moved": 0,
+        "separated": 25,
+        "intervals": 36
+      },
+      "changes": [
+        {
+          "reason": "timing",
+          "time": 151.41478,
+          "previous": 151.2982635498047,
+          "score": 0.729829728603363,
+          "phase": 0.8693566918373108,
+          "view": "multi"
+        }
+      ]
+    },
+    "t1": {
+      "marks": 52,
+      "baseline": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40,
+        "lost": 0,
+        "moved": 0,
+        "separated": 33,
+        "intervals": 41
+      },
+      "all": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40,
+        "lost": 0,
+        "moved": 0,
+        "separated": 33,
+        "intervals": 41
+      },
+      "changes": []
+    },
+    "t2": {
+      "marks": 141,
+      "baseline": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115,
+        "lost": 0,
+        "moved": 0,
+        "separated": 106,
+        "intervals": 125
+      },
+      "all": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115,
+        "lost": 0,
+        "moved": 0,
+        "separated": 106,
+        "intervals": 125
+      },
+      "changes": []
+    },
+    "t3": {
+      "marks": 111,
+      "baseline": {
+        "matched": 107,
+        "extras": 7,
+        "matched50": 97,
+        "lost": 0,
+        "moved": 0,
+        "separated": 90,
+        "intervals": 100
+      },
+      "all": {
+        "matched": 107,
+        "extras": 7,
+        "matched50": 97,
+        "lost": 0,
+        "moved": 0,
+        "separated": 90,
+        "intervals": 100
+      },
+      "changes": []
+    }
+  }
+}
