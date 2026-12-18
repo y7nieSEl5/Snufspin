@@ -1,50 +1,66 @@
-# Refining selected hits after the B review
+# Remaining September contact misses
 
-Run this offline experiment after [multi-ball selection](court-recovery.md). The [frozen review](independent-review.md) remains the transfer result. We used the errors on the B clips and earlier footage to design the rules below. The new numbers measure development performance. Keep the application defaults and the original tracks for reconstruction unchanged.
+The [full continuous selector](phase-contact.md) missed 36 of 304 reviewed September hits. On the same inputs, a second selection pass recovered **14** while keeping all 268 previous matches at ±100 ms. The [paired results](refine-results.json) use the original one-to-one scorer, clocks, tracks, pose reports and labels. Nothing in the new selector reads the review times or live spans.
 
-## Paired replay
+| September variant | Matched / 304 | Unmatched calls | Matched at ±50 ms | Separated / 266 | With usable window |
+|---|---:|---:|---:|---:|---:|
+| Full continuous baseline | 268 | 24 | 245 | 209 | 207 |
+| Timing and merging | 276 | 14 | 248 | 222 | 220 |
+| Timing, merging and sequence recovery | 282 | 16 | 252 | 227 | 225 |
 
-Each cell gives matches within 100 ms / extra calls using one-to-one matching. Each individual change starts from the same combined predictions. The [per-clip report](refinement-results.json) includes the edit times, source path, scores and 50 ms counts. B7 is excluded throughout because of uncertain contact timing. V4 is an elevated mini-tennis stress case only.
+A separated interval needs both consecutive marks in the same live span matched to consecutive calls. A usable window also needs six original samples covering at least 100 ms under the Stage 2 window builder. The improvement measures input availability. Flight accuracy and spin remain untested. At ±50 ms the sequence variant gained eight matches and lost one.
 
-| Pass | B, 57 marks | U, 33 marks | P2, P3, V5, T1–T3, 452 marks |
-| --- | ---: | ---: | ---: |
-| Combined baseline | 49 / 4 | 30 / 2 | 415 / 21 |
-| Far serve fit, including toss replacements | 54 / 2 | 30 / 2 | 415 / 21 |
-| Return timing replacement | 50 / 3 | 30 / 2 | 416 / 20 |
-| Near recovery | 50 / 4 | 30 / 2 | 415 / 21 |
-| All additions, forbid every replacement | 53 / 4 | 30 / 2 | 415 / 21 |
-| All three changes | **56 / 1** | **30 / 2** | **416 / 20** |
+| Clip | Reviewed | Matched before → sequence | Unmatched before → sequence | Separated before → sequence |
+|---|---:|---:|---:|---:|
+| T1 | 52 | 42 → 46 | 6 → 3 | 30 → 33 |
+| T2 | 141 | 124 → 130 | 9 → 6 | 97 → 106 |
+| T3 | 111 | 102 → 106 | 9 → 7 | 82 → 88 |
+| P2 | 50 | 48 → 48 | 1 → 1 | 38 → 38 |
+| P3 | 55 | 51 → 51 | 2 → 2 | 41 → 41 |
+| V5 | 43 | 32 → 33 | 2 → 2 | 22 → 24 |
+| V4, stress only | 63 | 19 → 20 | 4 → 4 | 0 → 0 |
 
-No previously matched hit moved or disappeared. B matched 56 at 50 ms, up from 49. All original 49 were retained from prefill during review, so the most informative timing check is the seven corrections. All seven new matches fall within 35 ms of the reviewed marks, subject to frame rounding. B1–B5 moved from 45/51 with three extras to 51/51 with none. B6 and B8 moved from 4/6 to 5/6 with one extra. U stayed at 29 matches within 50 ms. The earlier controls gained a V5 match at both tolerances, reaching 362 within 50 ms. Consecutive contacts correctly separated within live spans rose from 332 to 333 of 392. U and B have no live spans. V4 stayed at 20/63 with four extras.
+## Where the 36 went
 
-Two additional replays removed the far view or omitted player input during refinement. Each preserved the pooled results in every group. Both started with the same combined calls, which already used pose and zoom. The no-pose replay also retained the existing player-weighted alternate path. These checks isolate the incremental evidence needed by the new pass. They cannot establish that the entire pipeline can drop pose or zoom.
+The first two rows demonstrate what selection alone can recover with frozen evidence. The other rows are provisional interpretations from the video, local tracks, pose responses and nearby calls. Times below are reviewed seconds rounded to three decimals. All close pairs stay in the denominator.
 
-## Which calls changed
+| Interpretation | Count | T1 | T2 | T3 |
+|---|---:|---|---|---|
+| Recovered by retiming or merging | 8 | 34.835, 100.000 | 3.921, 40.340, 190.874 | 69.169, 185.385, 214.064 |
+| Recovered by adding a missing exchange | 6 | 48.315, 78.979 | 94.611, 110.444, 129.980 | 90.457 |
+| Likely residual timing error | 4 | 46.580 | 13.897, 164.548, 183.534 | — |
+| Within 17–67 ms of another matched mark | 5 | 17.017, 82.266 | 92.960, 105.572, 209.359 | — |
+| Two marks appear to describe one swing | 5 | 83.767, 86.403 | 56.240, 173.490 | 61.078 |
+| Uncertain reference time | 1 | — | — | 242.009 |
+| Visible swing, incomplete track and mixed scores | 1 | 80.631 | — | — |
+| Possibly wrong or one-sided track | 4 | — | 96.246, 147.014, 216.316 | 2.870 |
+| Near player outside frame | 2 | — | — | 12.412, 49.733 |
 
-- **Far serves.** Fit an ascending toss and an outgoing flight at each plausible observed contact without a generic peak requirement. [The fit](serve_arc.py) uses image distances scaled at the far baseline, approximate gravity on the toss, a common impact position and a quadratic departure to allow perspective change. Samples may be missing around the apex. Rank by robust fit error before requiring a velocity jump. Protect active exchanges because a lob in U1 also fit a toss. Only replace an isolated early call. For changes of 450 ms or more, require a visible low launch in the same column. All five winning fits used the original ball track. B1 moved from 8.847 to 9.118 s and B4 from 27.817 to 29.033 s. New calls landed at 0.813 s in B2, 3.500 s in B4 and 20.366 s in B6.
-- **Return timing.** The [post-pass](contact_refinement.py) checks alternate event and phase evidence during an exchange. For an early far call, require absence of the ball near the proposed position at the old time and reacquisition on the original path near the later peak. B5 moved from 2.627 to 2.745 s and V5 from 151.298 to 151.415 s. Keep the old call if replacement would collide with a neighbor.
-- **Near recovery.** Below the previous far-court image gate, require a displaced or missing original path and a sustained upward flight that extrapolates back to the alternate position. B5 gained a contact at 30.390 s. This route will miss some flat shots and volleys. It is a conservative recovery rule, and the image gate alone does not determine player side.
+The T1 timing miss is 167 ms late. Three T2 calls miss by six frames each (100.1 ms). Keep the exact 100 ms cutoff. The T2 164.548 s mark also has a nearby possible bounce. At T3 242.009 s the apparent swing precedes the mark by several tenths of a second. These observations alone cannot verify contact times or settle which marks are duplicates. The seven unresolved cases lack sufficient evidence to apportion errors reliably among WASB, association and contact selection.
 
-B8 still misses the likely far return at 7.808 s. Its alternate track has weak phase support. The remaining B6 extra at 9.833 s coincides with teammates high-fiving and a background ball. The reviewer labeled contacts only. Descriptions of action and court side are interpretations of the footage.
+## Selection and checks
 
-## Synthetic check and limits
+- Pool evidence over the original, gap and wrist-restart views. For each player use the weaker of the two 30 Hz timing responses with and without ball coordinates before averaging across views. Without dense pose the ordinary single-track command retains its original fallback.
+- `--refine timing` removes a competing call within 450 ms only with strong bounce and preparation responses, low contact response and a later supported swing. Recenter the survivor with the local contact and ball hit scores. Correct displaced calls near strong swings, limiting small shifts to 50 ms before frame snapping. Larger corrections need weak motion at the old call. Preserve spacing when moving calls.
+- `--refine sequence` additionally requires a local swing peak of at least 0.50, nearby phase and ball hit support, and a supported opposing swing at an existing call 0.7–2.5 seconds away. Snap the mean of the three peak times to the camera clock. Added calls cannot anchor later additions. These scores are uncalibrated. Short volleys and isolated feeds can fail these checks.
+- Eight additions recovered six marks. The two new unmatched calls at T2 53.237 s and T3 244.728 s have apparent swings but no matching labels. Both count against precision. The timing-only variant avoids those two calls.
+- Thresholds were explored on September. With swing cutoffs 0.55 and 0.60 the sequence pass matches 281 and 279 with 16 extras each. Using 0.50 also recovers T2 129.980 s. The only additional unmatched call relative to 0.55 is on V4, which has zero weight in this decision. With phase refits at seeds 731, 732 and 733 the paired September gains are 14, 13 and 12 with zero losses at 100 ms. Unmatched calls change from 24 to 16, 27 to 20 and 25 to 19. These runs share upstream inputs and footage.
+- The phase fits for September use only P2, P3, V4 and V5. P and V each use the opposite suite for their evaluation as before. Keep V4 for diagnosis only per the [benchmark decision](../../../docs/trajectory-decisions.md#hit-tagging-and-benchmark-priority). Validate on new ordinary recordings before changing the default.
 
-[The simulation](serve_arc_stress.py) samples projected toss velocity, 0.045 units of Gaussian position noise per axis, 15% missing samples and a gap of up to 400 ms around the apex. It tests simple arcs in the same coordinate system as the fit. It does not simulate all camera errors, crowding, lobs or detector failures.
+## Replay
 
-On seed 724, filtering for a velocity jump before ranking found 566/600 simulated strikes and triggered twice on 600 negative examples. Ranking first reduced that to 503/600 with zero false calls. With the latter rule fixed, seed 10933 recovered 256/300 straight and 234/300 wide serves within 100 ms. It produced no calls on 300 unhit tosses and 300 smooth flights with changing acceleration. This tradeoff favors precision for an optional pass on top of the existing detector.
-
-Freeze the combined baseline and refined variant before another recording-level test. Include lobs, abandoned tosses, doubles and simultaneous balls. Check every replacement for lost hits. Keep the prefilled correction workflow and exclude clips with unreliable timing before comparing variants.
-
-## Reproduction
-
-Set `b` to this directory and `runs` to the private outputs directory. The [replay](refinement_replay.py) verifies the archived B scores and reproduces earlier combined scores and edits before comparison. No additional detector inference is required.
+Use the private review and frozen caches created by the [phase replay](phase-contact.md#replay), with the same shell variables. The following commands verify September inference times and scores against replay and check the prior baseline. Omit `--repeat` for the cached phase outputs only.
 
 ~~~bash
-python3 "$b/refinement_replay.py" "$runs/rally-independent-01" "$runs/rally-unseen-dec18" \
-  "$runs/rally-september/review-176" results.json
-python3 "$b/serve_arc_stress.py"
-python3 "$b/contact_refinement.py" "$track" trial.json refined.json \
-  --view multi.jsonl multi/frames.jsonl --view far.jsonl far/frames.jsonl --players "$dense"
+mkdir -p "$out/remaining-050"
+for k in t1 t2 t3; do
+  t="$review/tracks/$k"
+  python3 "$b/phase_contacts.py" "$t/contact-input.jsonl" "$t/pred/frames.jsonl" \
+    "$review/context/context-model.json" "$out/remaining-050/$k-sequence.jsonl" \
+    --players "$review/tracks/$k-players.jsonl" --timing-players "$review/attributes/dense/$k-pose.jsonl" \
+    --gap "$out/paired.jsonl" "$out/rerun.jsonl" --restart "$out/restart.jsonl" "$out/restart-frame.jsonl" \
+    --refine sequence
+  python3 "$b/shot_flights.py" "$t/gap-only.jsonl" "$out/remaining-050/$k-sequence.jsonl" "$out/remaining-050/$k-windows.jsonl"
+done
+python3 "$b/refine_eval.py" "$review" "$out" "$out/remaining-050/refine-results.json" --verify "$out/remaining-050" --repeat
 ~~~
-
-Use the single-clip inputs from the court recovery example. Both player input and alternate views are optional. With only the original track and selected calls, the command runs the serve fit. Use `--modes serve timing near` or a subset to select edits. The output preserves previous changes and adds a refinements list. Scores rank proposals and are uncalibrated.
