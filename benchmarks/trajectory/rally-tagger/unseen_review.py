@@ -16,10 +16,25 @@ from score import match_pairs
 MODES = ("ball", "phase", "full", "timing", "sequence")
 
 
+RECOVERY = ("toss", "multi", "combined")
+
+
+def modes(frozen):
+    """The prefilled arm is part of the frozen file, never a mutable session option."""
+    if any(name in row for row in frozen.values() for name in RECOVERY):
+        require(
+            all(all(name in row for name in RECOVERY) for row in frozen.values()),
+            "Incomplete recovery comparison",
+        )
+        return MODES + RECOVERY
+    return MODES
+
+
 def prepare(root):
     data = (root / "frozen.json").read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     frozen = json.loads(data)
+    arms = modes(frozen)
     clips, videos, drafts = {}, {}, {}
     for key, record in frozen.items():
         require(key.isalnum() and key == record["id"], "Invalid clip id")
@@ -44,18 +59,18 @@ def prepare(root):
             and np.all(np.diff(t) > 0),
             "Invalid clock",
         )
-        for mode in MODES:
+        for mode in arms:
             ts = np.array([p["time_s"] for p in record[mode]])
             require(
                 np.all(np.diff(ts) > 0) and np.all((0 <= ts) & (ts <= t[-1] + 1e-4)),
                 "Invalid calls",
             )
-        frames = [int(np.argmin(abs(t - h["time_s"]))) for h in record["sequence"]]
+        frames = [int(np.argmin(abs(t - h["time_s"]))) for h in record[arms[-1]]]
         require(
             len(set(frames)) == len(frames)
             and all(
                 abs(t[i] - h["time_s"]) <= 1e-4
-                for i, h in zip(frames, record["sequence"], strict=True)
+                for i, h in zip(frames, record[arms[-1]], strict=True)
             ),
             "Predictions are off the camera clock",
         )
@@ -91,14 +106,16 @@ def prepare(root):
 
 
 def evaluate(session, frozen):
+    arms = modes(frozen)
     reviewed = session.reviews(session.state)
     require(all(reviewed.values()), "Finish all clips before scoring")
     report = {
         "review": "model-assisted hits only",
+        "prefill": arms[-1],
         "revision": session.state["revision"],
         "prediction_sha256": session.assistance,
         "clips": {},
-        "pooled": {mode: Counter() for mode in MODES},
+        "pooled": {mode: Counter() for mode in arms},
     }
     for k, r in reviewed.items():
         times = session.clips[k]["times"]
@@ -113,7 +130,7 @@ def evaluate(session, frozen):
 
         truth = [times[i] for i in r["hit_frames"] if valid(times[i])]
         stats = report["clips"][k] = {}
-        for mode in MODES:
+        for mode in arms:
             pred = [p["time_s"] for p in frozen[k][mode] if valid(p["time_s"])]
             matched = match_pairs(truth, pred, 0.1)
             counts = {

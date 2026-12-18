@@ -66,6 +66,29 @@ class UnseenTests(unittest.TestCase):
             ["hits"],
         )
 
+    def test_recovery_prefill_and_paired_scoring(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        row = data["u1"]
+        row.update(toss=[], multi=[], combined=[{"time_s": 0.6}])
+        path.write_text(json.dumps(data))
+        session, _, frozen = prepare(self.root)
+        draft = session.state["clips"]["u1"]
+        self.assertEqual(draft["marks"], [{"kind": "hit", "frame": 6}])
+        draft["done"] = True
+        report = evaluate(session, frozen)
+        self.assertEqual(report["prefill"], "combined")
+        self.assertEqual(report["pooled"]["sequence"]["matched"], 0)
+        self.assertEqual(report["pooled"]["combined"]["matched"], 1)
+
+    def test_partial_recovery_rejected(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        data["u1"]["combined"] = []
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "Incomplete recovery"):
+            prepare(self.root)
+
     def test_wrong_source_or_prediction_file(self):
         prepare(self.root)
         path = self.root / "frozen.json"
