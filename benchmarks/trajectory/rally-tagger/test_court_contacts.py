@@ -84,13 +84,29 @@ class CourtTests(unittest.TestCase):
         self.assertIsNone(bend(obs, 0.12, 50))
 
     def test_duplicate_suppression(self):
-        a = {"time": 2, "event": 0.7, "phase": 0.9, "before": 7, "after": 8}
+        a = {"arm": 0.5, "time": 2, "event": 0.7, "phase": 0.9, "before": 7, "after": 8}
         b = dict(a, time=2.04, event=0.8)
         base = [(1, 0.9)]
         calls, changes = additions(base, {"a": [a], "b": [b]})
         self.assertEqual(calls, base + [(2.04, 0.8)])
         self.assertEqual(len(changes), 1)
         self.assertEqual(base, [(1, 0.9)])
+
+    def test_zoom_only_return(self):
+        base = [(1.0, 0.7)]
+        q = {
+            "time": 2.0,
+            "event": 0.8,
+            "phase": 0.9,
+            "before": 8,
+            "after": 8,
+            "arm": 0.0,
+        }
+        views = {"full": [], "crop": [q]}
+        self.assertEqual(additions(base, views)[0], base)
+        self.assertEqual(len(additions(base, views, guard=False)[0]), 2)
+        q["arm"] = 0.4
+        self.assertEqual(len(additions(base, views)[0]), 2)
 
     def test_service_requires_evidence(self):
         a = {"time": 1, "event": 0.6, "serve": 0.95, "departure": True}

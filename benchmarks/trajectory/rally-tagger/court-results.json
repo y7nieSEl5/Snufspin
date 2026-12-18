@@ -1,0 +1,929 @@
+{
+  "revision": 29,
+  "session_sha256": "90cfee48d31bb037fca3fa9ee71d33f30af8fb5beed5146c9aa1fe900037d664",
+  "frozen_sha256": "382bc92984da5cbb14bd75c08c873fdf06f96daa1d4efba71b12e8c4e206a9f2",
+  "weights_sha256": "b323b72e69f8a32f711004a362d40cd41fbc74fca1c7f4324e549bc9aa4a2d16",
+  "clips": {
+    "u1": {
+      "marks": 6,
+      "sequence": {
+        "matched": 4,
+        "extras": 2,
+        "matched50": 4
+      },
+      "toss": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "toss_check": [
+        {
+          "action": "strike",
+          "start": 9.642967224121094,
+          "peak_contact": 0.9960904717445374,
+          "peak_abort": 0.013361481949687004
+        },
+        {
+          "action": "strike",
+          "start": 20.053367614746094,
+          "peak_contact": 0.9121160507202148,
+          "peak_abort": 0.0017627767520025373
+        }
+      ],
+      "multi_only": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "geometry": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "multi_service": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "zoom_service": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "far_only": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "unguarded": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "unguarded_changes": [],
+      "combined": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "changes": []
+    },
+    "u2": {
+      "marks": 4,
+      "sequence": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "toss": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "multi_only": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "geometry": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4
+      },
+      "multi_service": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4
+      },
+      "zoom_service": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4
+      },
+      "far_only": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 3
+      },
+      "unguarded": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4
+      },
+      "unguarded_changes": [
+        {
+          "view": "far",
+          "reason": "serve",
+          "time": 21.755067
+        },
+        {
+          "view": "multi",
+          "reason": "serve",
+          "time": 15.432083
+        }
+      ],
+      "combined": {
+        "matched": 4,
+        "extras": 0,
+        "matched50": 4
+      },
+      "changes": [
+        {
+          "view": "far",
+          "reason": "serve",
+          "time": 21.755067
+        },
+        {
+          "view": "multi",
+          "reason": "serve",
+          "time": 15.432083
+        }
+      ]
+    },
+    "u3": {
+      "marks": 2,
+      "sequence": {
+        "matched": 1,
+        "extras": 1,
+        "matched50": 1
+      },
+      "toss": {
+        "matched": 1,
+        "extras": 0,
+        "matched50": 1
+      },
+      "toss_check": [
+        {
+          "action": "paired",
+          "start": 3.486816883087158,
+          "peak_contact": 0.9963653087615967,
+          "peak_abort": 0.04607357457280159
+        }
+      ],
+      "multi_only": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "geometry": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "multi_service": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "zoom_service": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "far_only": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "unguarded": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "unguarded_changes": [
+        {
+          "view": "far",
+          "reason": "return",
+          "time": 6.15615
+        }
+      ],
+      "combined": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 2
+      },
+      "changes": [
+        {
+          "view": "multi",
+          "reason": "return",
+          "time": 6.139467
+        }
+      ]
+    },
+    "u4": {
+      "marks": 3,
+      "sequence": {
+        "matched": 2,
+        "extras": 2,
+        "matched50": 2
+      },
+      "toss": {
+        "matched": 2,
+        "extras": 1,
+        "matched50": 2
+      },
+      "toss_check": [
+        {
+          "action": "paired",
+          "start": 8.291617393493652,
+          "peak_contact": 0.9873167276382446,
+          "peak_abort": 0.0015626534586772323
+        }
+      ],
+      "multi_only": {
+        "matched": 2,
+        "extras": 1,
+        "matched50": 2
+      },
+      "geometry": {
+        "matched": 2,
+        "extras": 1,
+        "matched50": 2
+      },
+      "multi_service": {
+        "matched": 2,
+        "extras": 1,
+        "matched50": 2
+      },
+      "zoom_service": {
+        "matched": 2,
+        "extras": 1,
+        "matched50": 2
+      },
+      "far_only": {
+        "matched": 3,
+        "extras": 1,
+        "matched50": 3
+      },
+      "unguarded": {
+        "matched": 3,
+        "extras": 1,
+        "matched50": 3
+      },
+      "unguarded_changes": [
+        {
+          "view": "far",
+          "reason": "turn",
+          "time": 11.56155
+        }
+      ],
+      "combined": {
+        "matched": 3,
+        "extras": 1,
+        "matched50": 3
+      },
+      "changes": [
+        {
+          "view": "far",
+          "reason": "turn",
+          "time": 11.56155
+        }
+      ]
+    },
+    "u5": {
+      "marks": 6,
+      "sequence": {
+        "matched": 5,
+        "extras": 0,
+        "matched50": 5
+      },
+      "toss": {
+        "matched": 5,
+        "extras": 0,
+        "matched50": 5
+      },
+      "multi_only": {
+        "matched": 5,
+        "extras": 0,
+        "matched50": 5
+      },
+      "geometry": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "multi_service": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "zoom_service": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "far_only": {
+        "matched": 5,
+        "extras": 0,
+        "matched50": 5
+      },
+      "unguarded": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "unguarded_changes": [
+        {
+          "view": "multi",
+          "reason": "serve",
+          "time": 5.1051
+        }
+      ],
+      "combined": {
+        "matched": 6,
+        "extras": 0,
+        "matched50": 6
+      },
+      "changes": [
+        {
+          "view": "multi",
+          "reason": "serve",
+          "time": 5.1051
+        }
+      ]
+    },
+    "u6": {
+      "marks": 3,
+      "sequence": {
+        "matched": 1,
+        "extras": 2,
+        "matched50": 1
+      },
+      "toss": {
+        "matched": 1,
+        "extras": 0,
+        "matched50": 1
+      },
+      "toss_check": [
+        {
+          "action": "aborted",
+          "start": 7.424083232879639,
+          "peak_contact": 0.021730884909629822,
+          "peak_abort": 0.9972789883613586
+        },
+        {
+          "action": "aborted",
+          "start": 16.70001792907715,
+          "peak_contact": 0.3136659264564514,
+          "peak_abort": 0.8943712115287781
+        }
+      ],
+      "multi_only": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1
+      },
+      "geometry": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1
+      },
+      "multi_service": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1
+      },
+      "zoom_service": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1
+      },
+      "far_only": {
+        "matched": 1,
+        "extras": 0,
+        "matched50": 1
+      },
+      "unguarded": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1
+      },
+      "unguarded_changes": [
+        {
+          "view": "multi",
+          "reason": "swing",
+          "time": 25.4254
+        }
+      ],
+      "combined": {
+        "matched": 2,
+        "extras": 0,
+        "matched50": 1
+      },
+      "changes": [
+        {
+          "view": "multi",
+          "reason": "swing",
+          "time": 25.4254
+        }
+      ]
+    },
+    "u7": {
+      "marks": 9,
+      "sequence": {
+        "matched": 5,
+        "extras": 1,
+        "matched50": 5
+      },
+      "toss": {
+        "matched": 5,
+        "extras": 1,
+        "matched50": 5
+      },
+      "multi_only": {
+        "matched": 6,
+        "extras": 1,
+        "matched50": 6
+      },
+      "geometry": {
+        "matched": 6,
+        "extras": 1,
+        "matched50": 6
+      },
+      "multi_service": {
+        "matched": 6,
+        "extras": 1,
+        "matched50": 6
+      },
+      "zoom_service": {
+        "matched": 7,
+        "extras": 1,
+        "matched50": 7
+      },
+      "far_only": {
+        "matched": 7,
+        "extras": 1,
+        "matched50": 7
+      },
+      "unguarded": {
+        "matched": 7,
+        "extras": 1,
+        "matched50": 7
+      },
+      "unguarded_changes": [
+        {
+          "view": "far",
+          "reason": "return",
+          "time": 15.081733
+        },
+        {
+          "view": "multi",
+          "reason": "restart",
+          "time": 3.720383
+        }
+      ],
+      "combined": {
+        "matched": 7,
+        "extras": 1,
+        "matched50": 7
+      },
+      "changes": [
+        {
+          "view": "far",
+          "reason": "return",
+          "time": 15.081733
+        },
+        {
+          "view": "multi",
+          "reason": "restart",
+          "time": 3.720383
+        }
+      ]
+    },
+    "p2": {
+      "marks": 50,
+      "sequence": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "toss": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "multi_only": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "geometry": {
+        "matched": 48,
+        "extras": 5,
+        "matched50": 40
+      },
+      "multi_service": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "zoom_service": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "far_only": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "unguarded": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "unguarded_changes": [],
+      "combined": {
+        "matched": 48,
+        "extras": 1,
+        "matched50": 40
+      },
+      "changes": [],
+      "toss_intervals": {
+        "intervals": 42,
+        "separated": 38
+      },
+      "combined_intervals": {
+        "intervals": 42,
+        "separated": 38
+      }
+    },
+    "p3": {
+      "marks": 55,
+      "sequence": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "toss": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "multi_only": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "geometry": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "multi_service": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "zoom_service": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "far_only": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "unguarded": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "unguarded_changes": [],
+      "combined": {
+        "matched": 51,
+        "extras": 2,
+        "matched50": 42
+      },
+      "changes": [],
+      "toss_intervals": {
+        "intervals": 48,
+        "separated": 41
+      },
+      "combined_intervals": {
+        "intervals": 48,
+        "separated": 41
+      }
+    },
+    "v4": {
+      "marks": 63,
+      "sequence": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "toss": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "multi_only": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "geometry": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "multi_service": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "zoom_service": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "far_only": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "unguarded": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "unguarded_changes": [],
+      "combined": {
+        "matched": 20,
+        "extras": 4,
+        "matched50": 19
+      },
+      "changes": [],
+      "toss_intervals": {
+        "intervals": 53,
+        "separated": 0
+      },
+      "combined_intervals": {
+        "intervals": 53,
+        "separated": 0
+      }
+    },
+    "v5": {
+      "marks": 43,
+      "sequence": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "toss": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "multi_only": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "geometry": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "multi_service": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "zoom_service": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "far_only": {
+        "matched": 33,
+        "extras": 3,
+        "matched50": 27
+      },
+      "unguarded": {
+        "matched": 33,
+        "extras": 3,
+        "matched50": 27
+      },
+      "unguarded_changes": [
+        {
+          "view": "far",
+          "reason": "return",
+          "time": 61.551265
+        }
+      ],
+      "combined": {
+        "matched": 33,
+        "extras": 2,
+        "matched50": 27
+      },
+      "changes": [],
+      "toss_intervals": {
+        "intervals": 36,
+        "separated": 24
+      },
+      "combined_intervals": {
+        "intervals": 36,
+        "separated": 24
+      }
+    },
+    "t1": {
+      "marks": 52,
+      "sequence": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "toss": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "multi_only": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "geometry": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "multi_service": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "zoom_service": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "far_only": {
+        "matched": 46,
+        "extras": 4,
+        "matched50": 40
+      },
+      "unguarded": {
+        "matched": 46,
+        "extras": 4,
+        "matched50": 40
+      },
+      "unguarded_changes": [
+        {
+          "view": "far",
+          "reason": "return",
+          "time": 101.384718
+        }
+      ],
+      "combined": {
+        "matched": 46,
+        "extras": 3,
+        "matched50": 40
+      },
+      "changes": [],
+      "toss_intervals": {
+        "intervals": 41,
+        "separated": 33
+      },
+      "combined_intervals": {
+        "intervals": 41,
+        "separated": 33
+      }
+    },
+    "t2": {
+      "marks": 141,
+      "sequence": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "toss": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "multi_only": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "geometry": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "multi_service": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "zoom_service": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "far_only": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "unguarded": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "unguarded_changes": [],
+      "combined": {
+        "matched": 130,
+        "extras": 6,
+        "matched50": 115
+      },
+      "changes": [],
+      "toss_intervals": {
+        "intervals": 125,
+        "separated": 106
+      },
+      "combined_intervals": {
+        "intervals": 125,
+        "separated": 106
+      }
+    },
+    "t3": {
+      "marks": 111,
+      "sequence": {
+        "matched": 106,
+        "extras": 7,
+        "matched50": 97
+      },
+      "toss": {
+        "matched": 106,
+        "extras": 7,
+        "matched50": 97
+      },
+      "multi_only": {
+        "matched": 107,
+        "extras": 7,
+        "matched50": 97
+      },
+      "geometry": {
+        "matched": 107,
+        "extras": 7,
+        "matched50": 97
+      },
+      "multi_service": {
+        "matched": 107,
+        "extras": 7,
+        "matched50": 97
+      },
+      "zoom_service": {
+        "matched": 107,
+        "extras": 7,
+        "matched50": 97
+      },
+      "far_only": {
+        "matched": 106,
+        "extras": 8,
+        "matched50": 97
+      },
+      "unguarded": {
+        "matched": 107,
+        "extras": 8,
+        "matched50": 97
+      },
+      "unguarded_changes": [
+        {
+          "view": "far",
+          "reason": "return",
+          "time": 2.435769
+        },
+        {
+          "view": "multi",
+          "reason": "swing",
+          "time": 2.919586
+        }
+      ],
+      "combined": {
+        "matched": 107,
+        "extras": 7,
+        "matched50": 97
+      },
+      "changes": [
+        {
+          "view": "multi",
+          "reason": "swing",
+          "time": 2.919586
+        }
+      ],
+      "toss_intervals": {
+        "intervals": 100,
+        "separated": 88
+      },
+      "combined_intervals": {
+        "intervals": 100,
+        "separated": 90
+      }
+    }
+  }
+}

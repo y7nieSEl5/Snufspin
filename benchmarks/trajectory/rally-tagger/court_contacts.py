@@ -171,12 +171,14 @@ def bend(obs, t, scale):
     return float(t + k)
 
 
-def additions(base, views, services="model"):
+def additions(base, views, services="model", *, guard=True):
     """Choose one proposal per neighborhood and leave every accepted call in place."""
     if services not in ("off", "geometry", "model"):
         raise ValueError("Unknown serve mode")
     items = []
-    for name, rows in views.items():
+    # Full frame first. A return seen only with zoom needs independent
+    # arm evidence because the flight apex can also trigger both ball heads.
+    for rank, (name, rows) in enumerate(views.items()):
         for a in rows:
             t = a["time"]
             p = a["event"]
@@ -194,6 +196,8 @@ def additions(base, views, services="model"):
                 and a["phase"] >= 0.8
                 and max(a["before"], a["after"]) >= 6
             ):
+                if guard and rank and a["arm"] < 0.30:
+                    continue
                 reason = "return"
             elif (
                 prior
@@ -264,6 +268,7 @@ if __name__ == "__main__":
         nargs=2,
         type=Path,
         action="append",
+        help="Supply the full-frame alternate first, followed by any zoomed views.",
         required=True,
         metavar=("TRACK", "EVENTS"),
     )

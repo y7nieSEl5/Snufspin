@@ -181,16 +181,20 @@ def replay(root, s, cache, work):
             ("multi_service", ["multi"]),
             ("zoom_service", ["multi", "zoom"]),
             ("far_only", ["far"]),
+            ("unguarded", ["multi", "far"]),
             ("combined", ["multi", "far"]),
         ]:
             trial, changes = additions(
                 base,
                 {n: rows[n] for n in names},
+                guard=arm != "unguarded",
                 services={"geometry": "geometry", "multi_only": "off"}.get(
                     arm, "model"
                 ),
             )
             entry[arm] = score(ref, trial)
+            if arm == "unguarded":
+                entry["unguarded_changes"] = changes
             if arm == "combined":
                 entry["changes"] = changes
                 if "live_s" in ref:

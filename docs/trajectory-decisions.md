@@ -24,6 +24,8 @@ The [remaining-miss audit and replay](../benchmarks/trajectory/rally-tagger/cont
 
 Six extra calls were serve tosses. A post-review `--serve-toss` experiment matched 22 of 33 with two extras. Keep it off by default pending independent service games. Prioritize separating toss, aborted toss and strike, and maintaining the correct ball through far-side contacts with adjacent-court activity. Preserve the original scores and prediction files for comparison.
 
+**Far-contact replay, December 18.** Keep [multi-ball recovery and synthetic serve phases](../benchmarks/trajectory/rally-tagger/court-recovery.md) opt-in. Full-frame alternatives plus the trained serve gate reached 28/33 with two extras. Requiring the learned phase removed four extra calls on earlier controls compared with admitting new serves by geometry alone. A second WASB pass on the far court and optional player weighting reached 30/33 with two extras. The initial crop added three false calls on the controls. Requiring arm evidence for secondary-view returns brought the controls to 415/452 with 21 extras, up from 414/452 with 21. V4 stays separate at 20/63 with four extras. Both batches informed the selection rules. Keep the original trajectory for reconstruction. Freeze both variants before another independent test on service games and crowded courts, and measure the cost of the extra detector pass before choosing a default.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |
