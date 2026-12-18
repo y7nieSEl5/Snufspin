@@ -1,6 +1,6 @@
 # Ball tracking, calibration, and 3D trajectory decisions
 
-Updated November 20, 2026. Consolidates the [3D reconstruction discussion](codex://threads/01a1ec89-b7f7-7020-96c7-fce9b3ab7482) and checks implementation status against `main` at `2c27631`. The [README](../README.md) has setup and commands. [CREDITS.md](../CREDITS.md) records upstream code and checkpoint provenance.
+Hit tagging updated December 17, 2026 on `experiment/live-play`. The November 20, 2026 review consolidates the [3D reconstruction discussion](codex://threads/01a1ec89-b7f7-7020-96c7-fce9b3ab7482) and checks implementation status against `main` at `2c27631`. The [README](../README.md) has setup and commands. [CREDITS.md](../CREDITS.md) records upstream code and checkpoint provenance.
 
 ## Scope and decisions in force
 
@@ -9,6 +9,16 @@ Updated November 20, 2026. Consolidates the [3D reconstruction discussion](codex
 - **Court geometry.** Default to TEXflip LETR, vanishing-direction grouping, and direct segment fitting with GeoCalib intrinsics. Keep the crossing solver, including its guarded Farin fallback, available for comparison and manual landmarks. [Current calibration architecture](architecture.md#3-court-and-camera-calibration)
 - **Airborne reconstruction.** Start with one manually bounded flight, a checked full camera and fixed gravity. Evaluate on the same shots with manual ball centers and raw WASB. Use the video-estimated camera for automatic runs and the published CalTennis camera as a benchmark control to isolate flight fitting from calibration error.
 - **Use 3D where it adds information.** Metric flight helps with average speed, net clearance, apex and short occlusions. A visible bounce can be mapped directly to the metric court plane. Swing cues and event timing serve forehand/backhand, volleys and dead-time removal. Flight and bounce features can supplement shot and spin classification.
+
+## Hit tagging and benchmark priority
+
+**Benchmark choice, December 17, 2026.** Rank hit selection on ordinary recreational, especially low behind-baseline, footage. Report September T1–T3 and the P2/P3 tripod controls separately. Keep V5 as a secondary check. **V4 is an elevated mini-tennis stress test only.** Report it separately and give it no weight in primary ranking, threshold selection or release decisions. Existing P/V training splits remain frozen for comparison, including V4 when fitting for September.
+
+On V4 the camera is about 3.62 m high and swings are shorter by a wrist-speed proxy. At all 26 provisionally far-side marks, neither ordinary WASB candidates nor the selected track had a point within two local player heights of the torso in ±100 ms. This is strong evidence of missing ball observations upstream of hit selection. The 3D fitter runs later. Defer camera-specific changes. Treat side assignments as provisional and keep testing ordinary footage for errors with usable ball evidence.
+
+**Current experiment on `experiment/live-play`.** Start with the ball event and context models. A [continuous phase model](../benchmarks/trajectory/rally-tagger/phase-contact.md) scores contact, bounce and preparation. Optional player motion helps refine timing, resolve competing calls and recover missing exchanges when the ball model and an opposing swing support them. Keep the ball-only path available. Extra image searches supply evidence for hit selection only. Fit flights from the original observations.
+
+The [remaining-miss audit and replay](../benchmarks/trajectory/rally-tagger/contact-refinement.md) recovered 14 of 36 September misses with fixed inputs. Matches rose from 268 to 282 of 304 at ±100 ms, unmatched calls fell from 24 to 16, and correctly separated intervals with enough original observations rose from 207 to 225 of 266. Both refinements remain opt-in. Keep all reviewed marks in scoring and check timing, unmatched calls and usable intervals on fresh ordinary footage before promoting a default. Check questionable paired marks separately from model tuning.
 
 ## 2D tracking and candidate selection
 

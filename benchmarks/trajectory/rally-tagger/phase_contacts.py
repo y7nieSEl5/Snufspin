@@ -25,7 +25,19 @@ def extension(track, paths):
     return tr, dict(signals[key], id=k)
 
 
-def infer(track, frame, context, players=None, dense=None, *, gap=None, restart=None):
+def infer(
+    track,
+    frame,
+    context,
+    players=None,
+    dense=None,
+    *,
+    gap=None,
+    restart=None,
+    refinement=None,
+):
+    if refinement not in (None, "timing", "sequence"):
+        raise ValueError("Unknown contact refinement")
     if dense is None:
         if gap or restart:
             raise ValueError("Visual replay requires dense report")
@@ -40,15 +52,28 @@ def infer(track, frame, context, players=None, dense=None, *, gap=None, restart=
         m = continuous(tr, dense, timing)
         x = features(tr, signal, m)
         z = phases(net, x)
-        calls = contacts(tr, signal, context, players, timing_players=dense, timing_model=timing)
+        calls = contacts(
+            tr, signal, context, players, timing_players=dense, timing_model=timing
+        )
         return m, x, z, calls
 
-    return combine(
-        np.asarray(track["frame_times_s"]),
-        grid(track),
+    clock, times = np.asarray(track["frame_times_s"]), grid(track)
+    views = (
         view(track, frame),
         view(*gap) if gap else None,
         view(*restart) if restart else None,
+    )
+    calls = combine(clock, times, *views)
+    if not refinement:
+        return calls
+    from contact_refine import refine
+
+    return refine(
+        clock,
+        times,
+        calls,
+        [v[:3] for v in views if v is not None],
+        recover=refinement == "sequence",
     )
 
 
@@ -58,6 +83,11 @@ if __name__ == "__main__":
         p.add_argument(name, type=Path)
     p.add_argument("--players", type=Path)
     p.add_argument("--timing-players", type=Path)
+    p.add_argument(
+        "--refine",
+        choices=("timing", "sequence"),
+        help="Refine timing and merge competing calls. Sequence also recovers missing exchanges.",
+    )
     for name in ("--gap", "--restart"):
         p.add_argument(name, nargs=2, type=Path, metavar=("TRACK", "FRAMES"))
     args = p.parse_args()
@@ -78,6 +108,7 @@ if __name__ == "__main__":
         json.loads(args.model.read_text()),
         one(args.players),
         one(args.timing_players),
+        refinement=args.refine,
         gap=extension(track, args.gap),
         restart=extension(track, args.restart),
     )

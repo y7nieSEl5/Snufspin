@@ -1,0 +1,394 @@
+{
+  "clips": {
+    "p2": {
+      "full": {
+        "calls": 49,
+        "marks": 50,
+        "matched": 48,
+        "unmatched": 1,
+        "matched_50ms": 40,
+        "intervals": 42,
+        "separated": 38
+      },
+      "sequence": {
+        "calls": 49,
+        "marks": 50,
+        "matched": 48,
+        "unmatched": 1,
+        "matched_50ms": 40,
+        "intervals": 42,
+        "separated": 38,
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "p3": {
+      "full": {
+        "calls": 53,
+        "marks": 55,
+        "matched": 51,
+        "unmatched": 2,
+        "matched_50ms": 42,
+        "intervals": 48,
+        "separated": 41
+      },
+      "sequence": {
+        "calls": 53,
+        "marks": 55,
+        "matched": 51,
+        "unmatched": 2,
+        "matched_50ms": 42,
+        "intervals": 48,
+        "separated": 41,
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "v4": {
+      "full": {
+        "calls": 23,
+        "marks": 63,
+        "matched": 19,
+        "unmatched": 4,
+        "matched_50ms": 18,
+        "intervals": 53,
+        "separated": 0
+      },
+      "sequence": {
+        "calls": 24,
+        "marks": 63,
+        "matched": 20,
+        "unmatched": 4,
+        "matched_50ms": 19,
+        "intervals": 53,
+        "separated": 0,
+        "gained": 1,
+        "lost": 0
+      }
+    },
+    "v5": {
+      "full": {
+        "calls": 34,
+        "marks": 43,
+        "matched": 32,
+        "unmatched": 2,
+        "matched_50ms": 27,
+        "intervals": 36,
+        "separated": 22
+      },
+      "sequence": {
+        "calls": 35,
+        "marks": 43,
+        "matched": 33,
+        "unmatched": 2,
+        "matched_50ms": 27,
+        "intervals": 36,
+        "separated": 24,
+        "gained": 1,
+        "lost": 0
+      }
+    },
+    "t1": {
+      "full": {
+        "calls": 48,
+        "marks": 52,
+        "matched": 42,
+        "unmatched": 6,
+        "matched_50ms": 38,
+        "intervals": 41,
+        "separated": 30,
+        "windows": 47,
+        "separated_with_window": 29
+      },
+      "sequence": {
+        "calls": 49,
+        "marks": 52,
+        "matched": 46,
+        "unmatched": 3,
+        "matched_50ms": 40,
+        "intervals": 41,
+        "separated": 33,
+        "gained": 4,
+        "lost": 0,
+        "windows": 48,
+        "separated_with_window": 32
+      }
+    },
+    "t2": {
+      "full": {
+        "calls": 133,
+        "marks": 141,
+        "matched": 124,
+        "unmatched": 9,
+        "matched_50ms": 111,
+        "intervals": 125,
+        "separated": 97,
+        "windows": 132,
+        "separated_with_window": 96
+      },
+      "sequence": {
+        "calls": 136,
+        "marks": 141,
+        "matched": 130,
+        "unmatched": 6,
+        "matched_50ms": 115,
+        "intervals": 125,
+        "separated": 106,
+        "gained": 6,
+        "lost": 0,
+        "windows": 135,
+        "separated_with_window": 105
+      }
+    },
+    "t3": {
+      "full": {
+        "calls": 111,
+        "marks": 111,
+        "matched": 102,
+        "unmatched": 9,
+        "matched_50ms": 96,
+        "intervals": 100,
+        "separated": 82,
+        "windows": 111,
+        "separated_with_window": 82
+      },
+      "sequence": {
+        "calls": 113,
+        "marks": 111,
+        "matched": 106,
+        "unmatched": 7,
+        "matched_50ms": 97,
+        "intervals": 100,
+        "separated": 88,
+        "gained": 4,
+        "lost": 0,
+        "windows": 113,
+        "separated_with_window": 88
+      }
+    }
+  },
+  "pooled": {
+    "development": {
+      "full": {
+        "calls": 159,
+        "marks": 211,
+        "matched": 150,
+        "unmatched": 9,
+        "matched_50ms": 127,
+        "intervals": 179,
+        "separated": 101
+      },
+      "timing": {
+        "calls": 159,
+        "marks": 211,
+        "matched": 151,
+        "unmatched": 8,
+        "matched_50ms": 128,
+        "intervals": 179,
+        "separated": 101,
+        "gained": 1,
+        "lost": 0
+      },
+      "sequence": {
+        "calls": 161,
+        "marks": 211,
+        "matched": 152,
+        "unmatched": 9,
+        "matched_50ms": 128,
+        "intervals": 179,
+        "separated": 103,
+        "gained": 2,
+        "lost": 0
+      },
+      "cutoff_055": {
+        "calls": 160,
+        "marks": 211,
+        "matched": 152,
+        "unmatched": 8,
+        "matched_50ms": 128,
+        "intervals": 179,
+        "separated": 103,
+        "gained": 2,
+        "lost": 0
+      },
+      "cutoff_060": {
+        "calls": 160,
+        "marks": 211,
+        "matched": 152,
+        "unmatched": 8,
+        "matched_50ms": 128,
+        "intervals": 179,
+        "separated": 103,
+        "gained": 2,
+        "lost": 0
+      }
+    },
+    "september": {
+      "full": {
+        "calls": 292,
+        "marks": 304,
+        "matched": 268,
+        "unmatched": 24,
+        "matched_50ms": 245,
+        "intervals": 266,
+        "separated": 209,
+        "windows": 290,
+        "separated_with_window": 207
+      },
+      "timing": {
+        "calls": 290,
+        "marks": 304,
+        "matched": 276,
+        "unmatched": 14,
+        "matched_50ms": 248,
+        "intervals": 266,
+        "separated": 222,
+        "gained": 8,
+        "lost": 0,
+        "windows": 288,
+        "separated_with_window": 220
+      },
+      "sequence": {
+        "calls": 298,
+        "marks": 304,
+        "matched": 282,
+        "unmatched": 16,
+        "matched_50ms": 252,
+        "intervals": 266,
+        "separated": 227,
+        "gained": 14,
+        "lost": 0,
+        "windows": 296,
+        "separated_with_window": 225
+      },
+      "cutoff_055": {
+        "calls": 297,
+        "marks": 304,
+        "matched": 281,
+        "unmatched": 16,
+        "matched_50ms": 252,
+        "intervals": 266,
+        "separated": 226,
+        "gained": 13,
+        "lost": 0,
+        "windows": 295,
+        "separated_with_window": 224
+      },
+      "cutoff_060": {
+        "calls": 295,
+        "marks": 304,
+        "matched": 279,
+        "unmatched": 16,
+        "matched_50ms": 251,
+        "intervals": 266,
+        "separated": 225,
+        "gained": 11,
+        "lost": 0,
+        "windows": 293,
+        "separated_with_window": 223
+      }
+    }
+  },
+  "refits": {
+    "732": {
+      "development": {
+        "full": {
+          "calls": 158,
+          "marks": 211,
+          "matched": 148,
+          "unmatched": 10,
+          "matched_50ms": 125,
+          "intervals": 179,
+          "separated": 101
+        },
+        "sequence": {
+          "calls": 158,
+          "marks": 211,
+          "matched": 149,
+          "unmatched": 9,
+          "matched_50ms": 126,
+          "intervals": 179,
+          "separated": 101,
+          "gained": 1,
+          "lost": 0
+        }
+      },
+      "september": {
+        "full": {
+          "calls": 294,
+          "marks": 304,
+          "matched": 267,
+          "unmatched": 27,
+          "matched_50ms": 246,
+          "intervals": 266,
+          "separated": 210,
+          "windows": 292,
+          "separated_with_window": 208
+        },
+        "sequence": {
+          "calls": 300,
+          "marks": 304,
+          "matched": 280,
+          "unmatched": 20,
+          "matched_50ms": 250,
+          "intervals": 266,
+          "separated": 224,
+          "gained": 13,
+          "lost": 0,
+          "windows": 298,
+          "separated_with_window": 222
+        }
+      }
+    },
+    "733": {
+      "development": {
+        "full": {
+          "calls": 160,
+          "marks": 211,
+          "matched": 150,
+          "unmatched": 10,
+          "matched_50ms": 127,
+          "intervals": 179,
+          "separated": 101
+        },
+        "sequence": {
+          "calls": 160,
+          "marks": 211,
+          "matched": 151,
+          "unmatched": 9,
+          "matched_50ms": 128,
+          "intervals": 179,
+          "separated": 101,
+          "gained": 1,
+          "lost": 0
+        }
+      },
+      "september": {
+        "full": {
+          "calls": 293,
+          "marks": 304,
+          "matched": 268,
+          "unmatched": 25,
+          "matched_50ms": 246,
+          "intervals": 266,
+          "separated": 208,
+          "windows": 291,
+          "separated_with_window": 206
+        },
+        "sequence": {
+          "calls": 299,
+          "marks": 304,
+          "matched": 280,
+          "unmatched": 19,
+          "matched_50ms": 253,
+          "intervals": 266,
+          "separated": 223,
+          "gained": 12,
+          "lost": 0,
+          "windows": 297,
+          "separated_with_window": 221
+        }
+      }
+    }
+  }
+}
