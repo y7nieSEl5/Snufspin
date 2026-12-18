@@ -3,6 +3,11 @@
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const video = $('video');
+$('#audio').onclick = () => {
+  video.muted = !video.muted;
+  $('#audio').textContent = video.muted ? 'Sound off' : 'Sound on';
+};
+const hitsOnly = () => Boolean(clips?.[id]?.hits_only);
 const assisted = () => Boolean(clips?.[id]?.assisted);
 const independent = () => Boolean(clips?.[id]?.independent);
 const names = {unknown:'Unsure',live:'Live play', dead:'Downtime', hit:'Hit', bounce:'Bounce', net:'Net', note:'Note'};
@@ -76,8 +81,8 @@ function modal(title, content, actions = []) {
 $('#dismiss').onclick = () => $('#dialog').close();
 $('#keys').onclick = () => modal('Keyboard shortcuts', [
   ['Play / pause','Space'], ['Step one frame','←','→'], ['Jump one second','Shift','← / →'],
-  independent() ? ['Unsure until next state','U'] : ['Next WASB detection / confirm first clean after hit','J','V'],
-  ['Previous / next mark','[',']'], ['Live play / downtime','L','D'], ['Hit · unknown / near / far','H','1','2'],
+  ...(hitsOnly() ? [] : [independent() ? ['Unsure until next state','U'] : ['Next WASB detection / confirm first clean after hit','J','V']]),
+  ['Previous / next mark','[',']'], ...(hitsOnly() ? [] : [['Live play / downtime','L','D']]), ['Hit · unknown / near / far','H','1','2'],
   ...(assisted() ? [['Move selected mark here','Enter'],['Note','M']] : [['Bounce / net / note','B','N','M']]), ['Zoom in or reset','Z'], ['Delete selected mark','Delete'],
   ['Undo / redo','⌘ Z','⇧ ⌘ Z'], ['Close details','Esc']
 ].map(([title,...keys]) => '<div class="shortcut"><span>'+title+'</span>'+keys.map(k => '<kbd>'+k+'</kbd>').join('')+'</div>').join('') +
@@ -156,9 +161,10 @@ function drawFrame(f) {
   if (document.activeElement !== $('#frame')) $('#frame').value = frame;
   const kind = phase(frame);
   $('#badge').dataset.kind = kind || '';
-  $('#badge span').textContent = names[kind] || 'Unmarked';
+  $('#badge span').textContent = hitsOnly() ? 'Review' : names[kind] || 'Unmarked';
   if (assisted()) {
     const near = hits().find(m => times[frame] >= times[m.frame] && times[frame]-times[m.frame] < .18);
+    if (near && hitsOnly()) $('#badge').dataset.kind = 'live';
     if (near) $('#badge span').textContent += ' · Hit #' + near.frame;
   }
   $('#needle').style.left = percent(times[frame]);
@@ -358,6 +364,11 @@ function openClip(key) {
     $('#move').title = 'Move selected mark to this frame (Enter)';
     $('.rail-head h1').textContent = 'Corrections';
   }
+  if (hitsOnly()) {
+    $$('.tools [data-kind=live], .tools [data-kind=dead], .tools b, [data-filter=phase], #downtime').forEach(el => el.hidden = true);
+    $('.brand').lastChild.textContent = 'Hit review';
+  }
+  $('#audio').hidden = !clips[id].audio;
   times = clips[id].times;
   duration = times.at(-1)*2-times.at(-2);
   selected = null;
@@ -398,6 +409,7 @@ function drawLog(scroll = false) {
         '<p><kbd>L</kbd> Live play &nbsp; <kbd>D</kbd> Downtime</p><p>Mark every racket contact with <kbd>H</kbd> or use <kbd>1</kbd> near and <kbd>2</kbd> far. A hit starts live play automatically.</p>'+
         '<p>Use ← and → to fine-tune the frame. Click the video to zoom.</p><p>Mark bounces (B) and net contacts (N). ' + (clips[id].points ? 'After marking a hit, check the ring on that frame. J steps to the next WASB point. Press V on the first clean outgoing ball. Leave it blank if unsure.' : '') + '</p>';
       if (independent()) empty.innerHTML = '<strong>Start at frame 0</strong><p><kbd>L</kbd> Live · <kbd>D</kbd> Dead · <kbd>U</kbd> Unsure</p><p>Mark each change of state yourself. Include serve starts and the end of play. Keep intentional second bounces live. Use dead for retrieval, loose balls and waiting.</p><p><kbd>H</kbd> Hit · <kbd>B</kbd> Bounce · <kbd>N</kbd> Net</p><p>Hits never set a state. Add notes with M for drills, extra balls or occlusions. Use arrows to step and click to zoom.</p>';
+      if (hitsOnly()) empty.innerHTML = '<strong>No hits marked</strong><p>Press H at any missing racket contact, including the serve. Use the arrows to step one frame.</p>';
       const start = node('button','Go to frame 0');
       start.onclick = () => seek(0);
       empty.append(start);
@@ -430,7 +442,7 @@ function render(scroll = false) {
     $('#editTitle').textContent = names[selected.kind]+' · #'+selected.frame+(selected.automatic ? ' · Auto' : '');
     $('#remove').disabled = !!selected.automatic;
     $('#remove').title = selected.automatic ? 'This start follows the hit. Edit the hit to change it.' : 'Delete mark';
-    $('#hitFields').hidden = selected.kind !== 'hit';
+    $('#hitFields').hidden = hitsOnly() || selected.kind !== 'hit';
     $('#details').hidden = isPhase(selected.kind);
     $('#side').value = selected.side || '';
     $('#stroke').value = selected.stroke || '';
@@ -459,7 +471,7 @@ function commit() {
   let current;
   for (const m of ordered) {
     if (isPhase(m.kind)) current = m.kind;
-    if (!independent() && m.kind === 'hit' && current !== 'live') {
+    if (!hitsOnly() && !independent() && m.kind === 'hit' && current !== 'live') {
       marks().push({kind:'live',frame:m.frame,automatic:true});
       current = 'live';
     }
@@ -547,12 +559,12 @@ for (const key of ['side','stroke','uncertain','note']) {
 $('#finish').onclick = () => {
   pause();
   if (draft().done) { draft().done = false; render(); save(); return; }
-  if (!phase(0)) { seek(0); return toast('Choose a play state for frame 0.'); }
-  const conflict = hits().find(m => phase(m.frame) !== 'live' && phase(m.frame) !== 'unknown');
+  if (!hitsOnly() && !phase(0)) { seek(0); return toast('Choose a play state for frame 0.'); }
+  const conflict = !hitsOnly() && hits().find(m => phase(m.frame) !== 'live' && phase(m.frame) !== 'unknown');
   if (conflict) { select(conflict); return toast('This hit falls in downtime. Set Live play here or move the mark.'); }
-  modal('Finish '+clips[id].title+'?', '<p>'+$('#hits').textContent+' · '+$('#downtime').textContent+
-    '</p><p>'+(assisted() ? 'Confirm you watched the entire clip, corrected hits and play states, and added missing hits. ' :
-      'Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. ')+(independent() ? 'Approximate hits are saved but excluded from timing scores.' : 'Approximate hits still count.')+'</p>',
+  modal('Finish '+clips[id].title+'?', '<p>'+$('#hits').textContent+(hitsOnly() ? '' : ' · '+$('#downtime').textContent)+
+    '</p><p>'+(hitsOnly() ? 'Confirm you checked all racket contacts, including serves, and corrected any missing or extra hits. ' : assisted() ? 'Confirm you watched the entire clip, corrected hits and play states, and added missing hits. ' :
+      'Confirm you reviewed the entire clip, marked hits, bounces and nets, and checked the play states through the last frame. ')+(hitsOnly() || independent() ? 'Approximate hits are saved but excluded from timing scores.' : 'Approximate hits still count.')+'</p>',
     [['Keep editing',()=>{}],['Confirm full clip',() => {
       draft().done = true;
       selected = null;
@@ -596,6 +608,7 @@ document.addEventListener('keydown', e => {
     delete:()=>$('#remove').click(),backspace:()=>$('#remove').click(),escape:()=>$('#closeEdit').click(),
     '?':()=>$('#keys').click()
   };
+  if (hitsOnly()) { delete actions.l; delete actions.d; delete actions.u; }
   if (assisted()) {
     delete actions.b;
     delete actions.n;
@@ -610,6 +623,6 @@ async function init() {
   openClip(Object.hasOwn(clips,last) ? last : Object.keys(clips)[0]);
   status('Saved');
   if (assisted() && !state.clips[id].done && state.revision === 1)
-    toast('Check hits and play states. Use [ and ] to jump, arrows to step and Enter to move a mark.');
+    toast(hitsOnly() ? 'Only correct hits. H adds, Delete removes, arrows step and Enter moves the selected hit.' : 'Check hits and play states. Use [ and ] to jump, arrows to step and Enter to move a mark.');
 }
 init().catch(e => { $('#loading').textContent = 'Could not open session. '+e.message; });

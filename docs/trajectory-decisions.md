@@ -1,6 +1,6 @@
 # Ball tracking, calibration, and 3D trajectory decisions
 
-Hit tagging updated December 17, 2026 on `experiment/live-play`. The November 20, 2026 review consolidates the [3D reconstruction discussion](codex://threads/01a1ec89-b7f7-7020-96c7-fce9b3ab7482) and checks implementation status against `main` at `2c27631`. The [README](../README.md) has setup and commands. [CREDITS.md](../CREDITS.md) records upstream code and checkpoint provenance.
+Hit tagging updated December 18, 2026 on `experiment/live-play`. The November 20, 2026 review consolidates the [3D reconstruction discussion](codex://threads/01a1ec89-b7f7-7020-96c7-fce9b3ab7482) and checks implementation status against `main` at `2c27631`. The [README](../README.md) has setup and commands. [CREDITS.md](../CREDITS.md) records upstream code and checkpoint provenance.
 
 ## Scope and decisions in force
 
@@ -19,6 +19,8 @@ On V4 the camera is about 3.62 m high and swings are shorter by a wrist-speed pr
 **Current experiment on `experiment/live-play`.** Start with the ball event and context models. A [continuous phase model](../benchmarks/trajectory/rally-tagger/phase-contact.md) scores contact, bounce and preparation. Optional player motion helps refine timing, resolve competing calls and recover missing exchanges when the ball model and an opposing swing support them. Keep the ball-only path available. Extra image searches supply evidence for hit selection only. Fit flights from the original observations.
 
 The [remaining-miss audit and replay](../benchmarks/trajectory/rally-tagger/contact-refinement.md) recovered 14 of 36 September misses with fixed inputs. Matches rose from 268 to 282 of 304 at ±100 ms, unmatched calls fell from 24 to 16, and correctly separated intervals with enough original observations rose from 207 to 225 of 266. Both refinements remain opt-in. Keep all reviewed marks in scoring and check timing, unmatched calls and usable intervals on fresh ordinary footage before promoting a default. Check questionable paired marks separately from model tuning.
+
+**Transfer check, December 18.** Keep the selector experimental. With the [RallyArb amateur fixtures](../benchmarks/trajectory/rally-tagger/unseen-validation.md), it matched 37 of 78 contacts with 27 extra calls. Far-side coverage was particularly weak. These inputs use another tracker, nominal camera geometry and no pixel recovery. Score the seven fresh raw-video clips separately after the prefilled hit review. Six show doubles and one shows singles. Keep the frozen predictions and report assisted-label bias.
 
 ## 2D tracking and candidate selection
 

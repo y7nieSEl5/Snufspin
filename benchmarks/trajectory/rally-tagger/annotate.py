@@ -146,6 +146,8 @@ def review(name, draft, clip):
         require(isinstance(mark, dict), "Invalid annotation")
         frame, kind = mark.get("frame"), mark.get("kind")
         require(type(frame) is int and 0 <= frame < n and kind in states | EVENTS, "Invalid frame or kind")
+        if clip.get("hits_only"):
+            require(kind in ("hit", "note"), "Only hits and notes are in scope")
         key = (frame, "phase" if kind in states else kind)
         require(key not in seen, f"Duplicate {key[1]} on frame {frame}")
         seen.add(key)
@@ -169,7 +171,7 @@ def review(name, draft, clip):
     if not draft["done"]:
         return None
     boundaries.sort()
-    require(boundaries and boundaries[0][0] == 0, f"Set live play or downtime on frame 0 of {name}")
+    require(clip.get("hits_only") or (boundaries and boundaries[0][0] == 0), f"Set live play or downtime on frame 0 of {name}")
     events.sort(key=lambda e: e["frame"])
     hits = [e["frame"] for e in events if e["kind"] == "hit"]
     dead = [[f, end - 1] for (f, k), (end, _) in zip(boundaries, boundaries[1:] + [(n, None)])
@@ -220,7 +222,8 @@ class Session:
                     k = row["id"]
                     if k in self.assistance:
                         reviews[k]["assisted"] = row["assisted"] = self.assistance[k]
-                        reviews[k]["scope"] = row["scope"] = ["hits", "play_states"]
+                        scope = ["hits"] if self.clips[k].get("hits_only") else ["hits", "play_states"]
+                        reviews[k]["scope"] = row["scope"] = scope
                     if self.clips[k].get("independent"):
                         times = self.clips[k]["times"]
                         for phase in ("live","unknown"):
