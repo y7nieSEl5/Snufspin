@@ -81,6 +81,45 @@ class UnseenTests(unittest.TestCase):
         self.assertEqual(report["pooled"]["sequence"]["matched"], 0)
         self.assertEqual(report["pooled"]["combined"]["matched"], 1)
 
+    def test_exclusions_apply_to_every_arm_without_editing_marks(self):
+        folder = self.root / "preview"
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        info = json.loads((folder / "u1.json").read_text())
+        (folder / "u2.json").write_text(
+            json.dumps(dict(info, id="u2", video_sha256="second"))
+        )
+        (folder / "u2.mp4").write_bytes(b"test")
+        data["u2"] = dict(data["u1"], id="u2", video_sha256="second")
+        path.write_text(json.dumps(data))
+        s, _, f = prepare(self.root)
+        for draft in s.state["clips"].values():
+            draft["done"] = True
+        s.save(s.state)
+        original = s.path.read_bytes()
+        rule = self.root / "review-exclusions.json"
+        config = {
+            "prediction_sha256": s.assistance["u2"],
+            "clips": {"u2": "Timing uncertain"},
+        }
+        rule.write_text(json.dumps(config))
+        report = evaluate(s, f)
+        self.assertEqual(report["excluded_clips"], config["clips"])
+        self.assertEqual(list(report["clips"]), ["u1"])
+        for counts in report["pooled"].values():
+            self.assertEqual(
+                (counts["marks"], counts["calls"], counts["matched"]), (1, 1, 1)
+            )
+        self.assertEqual(s.path.read_bytes(), original)
+        for bad in (
+            dict(config, prediction_sha256="wrong"),
+            dict(config, clips={"u3": "unknown"}),
+            dict(config, clips={"u1": "", "u2": ""}),
+        ):
+            rule.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                evaluate(s, f)
+
     def test_partial_recovery_rejected(self):
         path = self.root / "frozen.json"
         data = json.loads(path.read_text())

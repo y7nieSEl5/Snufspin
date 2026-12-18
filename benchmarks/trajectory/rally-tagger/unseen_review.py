@@ -109,6 +109,27 @@ def evaluate(session, frozen):
     arms = modes(frozen)
     reviewed = session.reviews(session.state)
     require(all(reviewed.values()), "Finish all clips before scoring")
+    # Clip-level reliability is separate from edits to individual marks.
+    excluded = {}
+    policy = session.directory.parent / "review-exclusions.json"
+    if policy.exists():
+        config = json.loads(policy.read_text())
+        require(
+            set(session.assistance.values()) == {config["prediction_sha256"]},
+            "Exclusions refer to different predictions",
+        )
+        excluded = config["clips"]
+        require(
+            isinstance(excluded, dict) and excluded.keys() < reviewed.keys(),
+            "Invalid excluded clips",
+        )
+        require(
+            all(
+                isinstance(reason, str) and reason.strip()
+                for reason in excluded.values()
+            ),
+            "Missing exclusion reason",
+        )
     report = {
         "review": "model-assisted hits only",
         "prefill": arms[-1],
@@ -117,7 +138,11 @@ def evaluate(session, frozen):
         "clips": {},
         "pooled": {mode: Counter() for mode in arms},
     }
+    if excluded:
+        report["excluded_clips"] = excluded
     for k, r in reviewed.items():
+        if k in excluded:
+            continue
         times = session.clips[k]["times"]
         approx = [
             times[m["frame"]]
