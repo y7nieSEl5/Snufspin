@@ -98,6 +98,31 @@ class UnseenTests(unittest.TestCase):
         self.assertEqual(report["pooled"]["combined"]["matched"], 0)
         self.assertEqual(report["pooled"]["refined"]["matched"], 1)
 
+    def test_competitive_prefill_keeps_frozen_rescan(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        data["u1"].update(
+            toss=[], multi=[], combined=[], refined=[],
+            rescan=[{"time_s": 0.3}], competitive=[{"time_s": 0.6}],
+        )
+        path.write_text(json.dumps(data))
+        session, _, frozen = prepare(self.root)
+        draft = session.state["clips"]["u1"]
+        self.assertEqual(draft["marks"], [{"kind": "hit", "frame": 6}])
+        draft["done"] = True
+        result = evaluate(session, frozen)
+        self.assertEqual(result["prefill"], "competitive")
+        self.assertEqual(result["pooled"]["rescan"]["matched"], 0)
+        self.assertEqual(result["pooled"]["competitive"]["matched"], 1)
+
+    def test_partial_competitive_comparison_rejected(self):
+        path = self.root / "frozen.json"
+        for name in ("rescan", "competitive"):
+            data = {"u1": {name: []}}
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "Incomplete competitive comparison"):
+                prepare(self.root)
+
     def test_incomplete_refinement_rejected(self):
         path = self.root / "frozen.json"
         data = json.loads(path.read_text())
