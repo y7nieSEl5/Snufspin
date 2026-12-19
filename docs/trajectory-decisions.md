@@ -42,6 +42,8 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **WASB tracklets, direction and player interaction.** The [coverage audit](../benchmarks/trajectory/rally-tagger/contact-prior-work.md#what-the-wasb-rescan-kept) found samples before and after 16 of 17 C misses. In the [three follow-up trials](../benchmarks/trajectory/rally-tagger/joint-trials.md), replacing the current rescan with the combined model fell to 130/154 with ten extras. Keep the 133/154 control with nine extras. An exploratory fallback retained prior calls and checked player-assisted direction peaks against outgoing flight. The first run reached 136/154 with nine extras. Averaging 12 models gave 135/154 with nine. All gains were far serves on C1 and C2. A regression check on earlier footage added two extras and no matches. Keep the fallback offline pending unseen service games. Preserve the ball-only path and original reconstruction input.
 
+**Why the control misses contacts.** The [contact audit](../benchmarks/trajectory/rally-tagger/hit-impulse.md) identified at least eight far serves among 17 C misses. One 167 ms early call blocked a correctly timed serve. Two calls shared a single swing bonus in another case. A low return produced a large velocity change but the phase model favored a bounce. Prioritize timing competition, service history across cuts and bounce versus return evidence from subsequent flight. Keep pose auxiliary. The reviews lack shot-direction labels, so the earlier lateral threshold result cannot establish down-the-line recall.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |
