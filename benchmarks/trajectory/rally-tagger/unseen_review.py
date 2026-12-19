@@ -21,6 +21,15 @@ RECOVERY = ("toss", "multi", "combined")
 
 def modes(frozen):
     """The prefilled arm is part of the frozen file, never a mutable session option."""
+    if any("refined" in row for row in frozen.values()):
+        require(
+            all(
+                all(name in row for name in (*RECOVERY, "refined"))
+                for row in frozen.values()
+            ),
+            "Incomplete refinement comparison",
+        )
+        return MODES + RECOVERY + ("refined",)
     if any(name in row for row in frozen.values() for name in RECOVERY):
         require(
             all(all(name in row for name in RECOVERY) for row in frozen.values()),

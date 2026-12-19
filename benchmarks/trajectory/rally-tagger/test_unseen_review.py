@@ -81,6 +81,31 @@ class UnseenTests(unittest.TestCase):
         self.assertEqual(report["pooled"]["sequence"]["matched"], 0)
         self.assertEqual(report["pooled"]["combined"]["matched"], 1)
 
+    def test_refined_prefill_keeps_combined_baseline(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        row = data["u1"]
+        row.update(
+            toss=[], multi=[], combined=[{"time_s": 0.3}], refined=[{"time_s": 0.7}]
+        )
+        path.write_text(json.dumps(data))
+        session, _, frozen = prepare(self.root)
+        draft = session.state["clips"]["u1"]
+        self.assertEqual(draft["marks"], [{"kind": "hit", "frame": 7}])
+        draft["done"] = True
+        report = evaluate(session, frozen)
+        self.assertEqual(report["prefill"], "refined")
+        self.assertEqual(report["pooled"]["combined"]["matched"], 0)
+        self.assertEqual(report["pooled"]["refined"]["matched"], 1)
+
+    def test_incomplete_refinement_rejected(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        data["u1"]["refined"] = []
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "Incomplete refinement"):
+            prepare(self.root)
+
     def test_exclusions_apply_to_every_arm_without_editing_marks(self):
         folder = self.root / "preview"
         path = self.root / "frozen.json"
