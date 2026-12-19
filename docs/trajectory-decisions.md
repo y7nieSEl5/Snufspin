@@ -32,6 +32,8 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **Independent batch C, revision 86.** The [four new recordings](../benchmarks/trajectory/rally-tagger/independent-c.md#completed-review-revision-86) yielded 41 matches out of 67 saved marks, or 41/64 after excluding two uncertain C3 times and counting one C4 swing once. There were six extras. All seven additions over sequence matched, and the new refinements made no edits. C2–C4 account for 19 of the 23 adjusted misses. Fourteen misses had no primary track sample within 100 ms, including 12 with ordinary WASB candidates. Check whether these candidates show the active ball before changing the selector. Keep the refinements opt-in.
 
+**Physics-guided recovery on U, B and C.** Keep the motion-ranked input. In the [paired replay](../benchmarks/trajectory/rally-tagger/physics-hit-replay.md), the best replacement on C matched 40/64 with 11 extras versus 41/64 with six originally. The calibrated PointFlow mixture improved raw V5b hits from 24 to 29 but reduced final matches to 38. Eleven of 14 missed contacts without a nearby primary sample lay beyond both search windows. Test track restarts and backward association from outgoing balls. Keep pose optional. Estimated camera heights were within the synthetic range. The reviews cannot quantify 3D error.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |
