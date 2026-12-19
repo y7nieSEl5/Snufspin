@@ -68,8 +68,8 @@ The refined selector made 47 calls. Precision was 87.2% and F1 was 73.9%. Of the
 
 The sequence selector matched 34 with six extras. The full-frame return on C1 and all six additional far-view calls classified by the selector as serves matched reviewed contacts. The reviewer only labeled hits. Both combined and refined matched 41 with six extras. There were no new refinement edits to evaluate.
 
-### Where to look next
+### Original miss analysis
 
 C2–C4 contributed 19 of 23 misses. Within 100 ms of contact, the primary track had no sample for 14/23 misses and 8/41 matches. Among those 14 misses, 12 had ordinary WASB candidates and 12 had samples in an alternate multi-ball or far path. Presence alone cannot tell whether these points belong to the active ball. Across all 23 misses, 11 never reached a hit score of 0.55 in that window on any of the five input paths. This count overlaps the missing-track cases.
 
-First check the candidate positions around those 14 contacts against the video to separate detector failures, other balls and association losses. Compare the surviving alternate paths with accepted calls before changing selection thresholds. Keep pose optional. Preserve this run as the independent comparison. Any adjustments informed by C are development work.
+**After review.** Preserve the 41/64 result above as the independent comparison. The [WASB rescan](reacquire.md) reached 47/64 with the same six extras after reviewing C. The [detector comparison](detector-replay.md) is closed. The [updated analysis](contact-prior-work.md#what-the-wasb-rescan-kept) covers the remaining 17 misses, including the uncertainty about ball identity. These are development results.

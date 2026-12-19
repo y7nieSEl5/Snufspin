@@ -23,7 +23,7 @@ The calibrated PointFlow mixture had the best controlled recovery on the physics
 
 Fourteen of the 23 original misses had no primary measurement within 100 ms. The two-sided bridge requires observations at most 400 ms apart and can reach two of those windows. Searching the first 300 ms of each outage can reach three, including those two. **Eleven windows are outside both searches.** The PointFlow mixture added 1,195 observations but reached only those three windows. Only one of those three contacts became a new final match. Two other gains came from changes in the surrounding evidence.
 
-Ordinary WASB had candidates within 100 ms of 12 of the 14 marks. For 11, at least one was within two player heights of a visible tracked torso on either side. That screen permits distractors, especially in doubles. The next test should check active-ball identity, including whether an outgoing track can be traced backward to the racket. Compare independent track restarts against extending a single path. Keep player motion optional. The other nine misses already had a primary sample, which also does not establish ball identity.
+Ordinary WASB had candidates within 100 ms of 12 of the 14 marks. For 11, at least one was within two player heights of a visible tracked torso on either side. That screen permits distractors, especially in doubles. The [follow-up rescan](reacquire.md) tested independent restarts and backward association with optional player motion. [Track coverage around the remaining misses](contact-prior-work.md#what-the-wasb-rescan-kept) still leaves active-ball identity unresolved. The other nine misses already had a primary sample, which also does not establish ball identity.
 
 ## Camera geometry
 

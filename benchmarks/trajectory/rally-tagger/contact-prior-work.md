@@ -1,6 +1,6 @@
 # Prior work on recovering missed tennis contacts
 
-Scope is the [offline rescan](reacquire.md) at `ea2d90a`. We searched published papers, preprints, code repositories and public model listings. This is an engineering comparison. The search did not establish priority for the combination.
+This note covers the [WASB rescan](reacquire.md) and the [closed detector comparison](detector-replay.md). We searched published papers, preprints, code repositories and public model listings. This is an engineering comparison. The search did not establish priority for the combination.
 
 ## Which parts have precedents?
 
@@ -26,8 +26,36 @@ Additional unmatched calls occurred on C1 at 5.932 s, B4 at 27.767 s, B8 at 2.33
 
 Separately, among the 17 missed C marks, only C4 at 6.301 s had a peak within 100 ms from either new neural rescan after thresholding at 0.65, local maximum suppression and rejection within 450 ms of frozen calls. This diagnostic runs each learned proposal generator directly against the frozen calls before adding any fixed proposals. It does not cover all proposal sources or establish why a peak was absent.
 
-## Next comparison
+## Detector comparison closed
 
-First compare available detections. [RacketVision, Table 3](https://arxiv.org/pdf/2511.17045) reports tennis ball precision / recall of 0.945 / 0.880 for four-frame multi-sport TrackNetV3 with a median background and 0.937 / 0.803 for its WASB baseline. These are professional broadcast clips with sparse labels, different input settings and no head-to-head measurement against our WASB configuration. The authors supply [inference code](https://github.com/OrcustD/RacketVision), a [four-frame configuration](https://github.com/OrcustD/RacketVision/blob/main/source/BallTrack/configs/tracknetv3_base.py) and a [listed checkpoint](https://huggingface.co/linfeng302/RacketVision-Models/tree/main/checkpoints). We have not verified its numerical equivalence to the table. [TrackNetV4](https://tracknetv4.github.io/) also describes night games and multiple courts, with a request form and research-only terms.
+[RacketVision, Table 3](https://arxiv.org/pdf/2511.17045) motivated the trial. Its broadcast detection metrics did not predict transfer to our recreational hit task. The [paired replay](detector-replay.md) ruled out replacing WASB or pooling detections. A separate pass only helped C2. We dropped all three options and retained the archived results. The forecasting study above concerns a separate task.
 
-Freeze the labels, frame clocks and hit selector. Compare WASB, the new detector alone, and a second candidate stream from the new detector. Keep the original reconstruction track. Count new and lost hits, extras, timing within 50 ms and correctly separated consecutive shots where live spans exist. Audit candidate identity near missed contacts before attributing a change to association. Report C4 and the other clips separately. All four C review copies have audio for an optional follow-up. A genuinely new test still requires unseen recordings.
+## What the WASB rescan kept
+
+We rechecked all 64 adjusted C marks using only WASB inputs from the [18-clip replay](detector-replay.md). At ±100 ms, use the final WASB calls to split the marks into matches and misses. A path brackets a mark when it has at least one sample strictly before and one strictly after it within that window. A sample exactly on the mark cannot stand in for either side.
+
+| Adjusted C marks | Count | Any primary sample | Primary brackets | Ball rescan brackets | One short track covers all rescan samples | Multiple tracks needed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Matched | 47 | 36 | 15 | 46 | 12 | 34 |
+| Missed | 17 | 6 | 4 | 16 | 4 | 12 |
+
+The last two columns partition the bracketed rescan windows. To reproduce them, use the saved `wasb-base` and `wasb-ball` rows from [the replay](detector_replay.py). Combine full-frame blobs, weak peaks and crop blobs in that order. Rebuild both directions with [reacquire.paths](reacquire.py). For each selected sample, collect all (direction, path index) pairs containing the exact frame and pixel. Intersect those sets across every selected sample in the window. A nonempty intersection means one generated path could explain all selections. The regenerated ball-only view matched every cached sample on C1–C4.
+
+Multiple tracks were needed in 34/46 bracketed matches and 12/16 bracketed misses. A real racket strike can break a constant-velocity track. A switch to a loose ball can do the same. Rejecting every split would discard evidence around many successful hits. Nor can these counts tell us which ball was selected. Eleven of the 17 misses lacked a primary sample. Only C4 at 24.403 s lacked a sample on the independent ball path. The visible reversal in the [video check](detector-replay.md#what-the-tracks-show) was recovered by the discarded detector.
+
+## Studies relevant to the remaining errors
+
+| Evidence | What it suggests here |
+| --- | --- |
+| [Yan, Christmas and Kittler, 2008](https://doi.org/10.1109/TPAMI.2007.70834) connect short tennis tracks in a directed graph using compatibility costs and shortest paths. | [Our linker](court_paths.py) already generates short tracks. [Our rescan](reacquire.py) chooses a winner separately per frame. Retain alternatives until the two sides of a possible contact can be evaluated together. |
+| [Almajai et al., §2.1](https://homes.esat.kuleuven.be/~konijn/DIRAC/CVSSP_DIRAC-ECML-PKKD-final.pdf) classify changes in tennis ball motion using local velocity and acceleration, include a null event and search long gaps again. | Give an apparent reversal an explicit no-contact alternative. Test interrupted tosses, bounces and switches between balls. A long pause can also be downtime. |
+| [Automated Event Detection Based on Ball Trajectory Analysis for Tennis Match, 2024](https://doi.org/10.1109/ISCTech63666.2024.10845251) uses displacement, flight direction and trajectory context. The abstract reports 91.65% macro F1 on GridTrackNet-A, including amateur footage. | Our [phase model](phase_model.py) already uses speed and absolute horizontal velocity. Test whether retaining the relative direction of the two flights helps. The paper's macro F1 cannot be compared directly with our one-to-one hit recall. |
+| [Maksai, Wang and Fua, CVPR 2016](https://arxiv.org/pdf/1511.06181) jointly model ball states, motion and player interactions in soccer, volleyball and basketball. | Allow different motion constraints at contact and in flight. Player proximity can support a transition when pose is reliable. Their multi-camera results do not validate monocular tennis. |
+| [BlurBall, Gossard et al.](https://arxiv.org/pdf/2509.18387) adapt WASB to estimate the center, orientation and length of a table-tennis ball streak. | For missing observations like C4, first check whether raw frames contain a consistent streak. An axis alone cannot determine travel direction. Their model needs blur supervision and has no demonstrated gain here. |
+| [Detection of Tennis Events from Acoustic Data, §§3 and 6](https://shiqiang.wang/papers/AB_MMSports2019.pdf) classifies one-second sounds and uses neighboring outputs for point boundaries. | Audio might corroborate a visual proposal. A sound-classification score does not measure ±100 ms localization. Check camera offset, propagation delay and other courts first. [C1 audio needed resampling](independent-c.md#input-checks). |
+
+## Next experiment with the existing detector
+
+1. **Measure what is recoverable.** Freeze full-frame WASB, weak peaks, the existing far crop and frame clocks. On synthetic rallies with known ball identity, count windows with a usable incoming and outgoing pair among all candidates, then among retained tracks and finally among selected tracks. Use [CalTennis stereo](stereo-audit.md) as an additional check where it has support. Leave gaps without reliable stereo evidence unclassified. Follow one-sided serves separately.
+2. **Isolate the effect of association.** Compare the current per-frame choice with scoring pairs of short tracks across a candidate time. Keep the same contact proposal times and selector first. Then separately test new proposals from changes in flight direction with hit, bounce and no-contact alternatives. The [earlier dynamic program](weak-paths.md) selected one path before tagging and [V5e](frame-v5.md) decoded activity from existing event scores. Neither comparison measures the effect of choosing a path pair jointly with the event.
+3. **Protect precision.** Compare ball-only with optional player motion, including missing pose. Keep the original calls and reconstruction track intact. Report gained and lost matches, extras and 50 ms timing by recording against the 133/154, nine-extra control. Hold out recordings by source. Use the reviewed clips for development and prefill any new review with the strongest frozen selector. A gain confined to one recording is insufficient for adoption.

@@ -1,6 +1,8 @@
 # Does RacketVision improve hit detection?
 
-**Keep WASB Tennis as the primary detector.** A separate full-frame RacketVision rescan after the existing [WASB rescan](reacquire.md) recovered two more contacts with no new extras. Recall moved from 86.4% to 87.7% and precision from 93.7% to 93.8%. Both gains came from one indoor doubles clip. Keep this second detector experimental until a fresh test justifies the extra inference pass.
+**Decision, December 19, 2026 — RacketVision dropped.** Keep WASB Tennis. Replacing it lost 23 net matches and added 17 extra calls with matched far-court crops. Pooling both detectors also regressed. A separate full-frame rescan raised recall from 86.4% to 87.7% with nine extras in both runs. All additional matches came from one indoor doubles recording, even when the second crop was included. That narrow gain does not justify running and maintaining another detector. The study did not measure latency.
+
+The scripts, checkpoint reference and [per-clip counts](detector-results.csv) below are an archive of the failed adoption trial at `d5789ea`. Neither the replacement nor the supplementary pass is part of the pipeline or planned validation. Use the [WASB rescan](reacquire.md) as the development control. The [follow-up analysis](contact-prior-work.md#what-the-wasb-rescan-kept) examines its remaining misses.
 
 ## Paired hit replay
 
@@ -8,13 +10,13 @@ The 18 reviewed clips contain 34,037 frames and 154 scored hits. Each cell under
 
 | Detector and use | All | Gain / loss | Tight | C (64) | C4 (9) | B + U (90) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| WASB with zoom, original rescan | 133 / 9 | 0 / 0 | 128 | 47 / 6 | 4 / 3 | 86 / 3 |
+| **WASB with zoom, original rescan** | **133 / 9** | 0 / 0 | 128 | 47 / 6 | 4 / 3 | 86 / 3 |
 | WASB full frame only | 123 / 13 | 0 / 10 | 120 | 39 / 10 | 4 / 3 | 84 / 3 |
 | RacketVision full frame only | 99 / 26 | 2 / 36 | 89 | 28 / 11 | 2 / 3 | 71 / 15 |
 | RacketVision with zoom | 110 / 26 | 6 / 29 | 99 | 35 / 10 | 3 / 3 | 75 / 16 |
 | Pool both sources and both zooms before association | 120 / 22 | 4 / 17 | 109 | 42 / 12 | 3 / 4 | 78 / 10 |
 | Keep WASB calls, append separate RacketVision final calls | 135 / 20 | 2 / 0 | 130 | 49 / 8 | 4 / 3 | 86 / 12 |
-| **Keep WASB calls, rescan with full-frame RacketVision** | **135 / 9** | **2 / 0** | **129** | **49 / 6** | **4 / 3** | **86 / 3** |
+| Keep WASB calls, rescan with full-frame RacketVision | 135 / 9 | 2 / 0 | 129 | 49 / 6 | 4 / 3 | 86 / 3 |
 | Keep WASB calls, rescan with RacketVision and zoom | 136 / 10 | 3 / 0 | 131 | 50 / 7 | 4 / 3 | 86 / 3 |
 
 The last two rows pair the original primary track and V5b output with independently linked RacketVision paths. The frozen selector checks the motion and ball proposals and preserves all prior calls. No new training, threshold changes or edits to the reconstruction track. The extra ball pass alone yielded the same 135 / 9 as the two passes together. Motion alone on that extra path reached 134 / 9. Repeating the original WASB rescan added nothing. A second pass using full-frame WASB without zoom added two extras and no matches.
@@ -48,6 +50,8 @@ Eight cached TrackNet broadcast excerpts have 2,043 frames with visibility code 
 Only one frame was correct for RacketVision alone, compared with 138 for WASB alone. The [training dataset](https://github.com/OrcustD/RacketVision/blob/c44af2a08524d3cb54d818f19686f4cdea4d2793/source/BallTrack/dataset/uball.py) ends the window at frame i. The [example inference loop](https://github.com/OrcustD/RacketVision/blob/c44af2a08524d3cb54d818f19686f4cdea4d2793/source/BallTrack/inference.py) ends it at i−1. We used the training clock throughout, with the first frame repeated at the start. The delayed control assigns each previous prediction to the current frame.
 
 ## Reproduction
+
+These instructions apply only to the archived experiment. Routine WASB runs require none of these additional weights.
 
 The [extractor](racketvision.py) uses the [released checkpoint](https://huggingface.co/linfeng302/RacketVision-Models/blob/a3760773233a0988c9605259743fbdd87c59d3a3/checkpoints/balltrack_best.pth) with strict parameter loading and checks its SHA-256. Use the pinned source above. The following prepares an inference-only copy outside the repository, removing MMEngine training dependencies while leaving the forward path intact.
 

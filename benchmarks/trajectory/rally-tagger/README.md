@@ -1,5 +1,13 @@
 # Synthetic rally tagger
 
+## Current hit detection work
+
+Use WASB Tennis at stride 1. The [opt-in contact rescan](reacquire.md) uses full-frame and far-court detections from the same model, with optional player motion. It leaves the reconstruction track intact. The development control matched 133/154 reviewed hits with nine extras at ±100 ms on 18 clips. The [original independent C review](independent-c.md) predates that rescan.
+
+The [RacketVision comparison](detector-replay.md) is closed. No second detector is needed. See the [decision log](../../../docs/trajectory-decisions.md#hit-tagging-and-benchmark-priority) and [remaining misses and related studies](contact-prior-work.md#what-the-wasb-rescan-kept) for the next WASB experiment.
+
+## Synthetic training and frame models
+
 See [offline activity sequences](activity.md) for the eight-state simulator, matched binary control and optional player-motion audit.
 
 The frame-clock results and the current training and inference commands are in the [v5 benchmark](frame-v5.md).

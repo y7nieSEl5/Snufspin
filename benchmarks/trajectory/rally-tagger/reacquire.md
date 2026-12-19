@@ -19,6 +19,8 @@ The motion pass timed the C2 hit near 47.48 s within tolerance. The ball pass fi
 
 On the six training clips the merged replay changed 416/452 with 20 extras to 421/452 with 20 extras. Treat this solely as a regression check. V5 has an additional unscored proposal at 135.436 s inside an unknown interval.
 
+The [subsequent detector comparison](detector-replay.md) retained this WASB configuration as the development control. See [track coverage and remaining errors](contact-prior-work.md#what-the-wasb-rescan-kept) for the follow-up.
+
 ## What changed
 
 1. [Associate detections](reacquire.py) from ordinary WASB, weak peaks and optional zoom. Link in increasing and decreasing time separately. The reverse search seeds from later flight and tracks back toward the player. A fresh path needs no primary anchor. Rank measured alternatives using local travel, support, detector strength and distance from the court center. The motion variant adds a soft weight near moving wrists. Missing pose leaves the ball ranking available.
