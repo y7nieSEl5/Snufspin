@@ -36,6 +36,8 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **Independent track starts and reverse association.** Keep the [new rescan](../benchmarks/trajectory/rally-tagger/reacquire.md) opt-in. It preserves original tracks and calls. On the same adjusted C review it matched 47/64 with six extras, up from 41/64 with six. B and U stayed at 86/90 with three extras. The ball-only rescan reached 46/64 with seven extras. Optional player motion improved timing and the ball fallback added another match. The contact ensemble trained on six earlier clips. The flight checks and merge policy used reviewed errors, so freeze them for a fresh assisted review before considering a default change.
 
+**Contact recovery literature check.** The [prior work and lateral-motion comparison](../benchmarks/trajectory/rally-tagger/contact-prior-work.md) cover track restarts, outgoing-flight fitting, player evidence and alternatives for missed contacts. Keep the lateral minimum for now. Removing it held matches at 133/154 and raised extras from nine to 14. Compare the released RacketVision tracker with WASB using the same hit selector before revisiting this threshold.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |
