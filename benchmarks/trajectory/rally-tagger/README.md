@@ -2,6 +2,8 @@
 
 ## Current hit detection work
 
+Use the [competitive hit detector](competitive-hits.md) for the next assisted review. It matched 147/154 with six extras on the same development clips. The [command](competitive-hits.md#run-on-one-clip) outputs a complete list and an edit log. Keep it opt-in until a fresh recording-level test.
+
 Use WASB Tennis at stride 1. The [opt-in contact rescan](reacquire.md) uses full-frame and far-court detections from the same model, with optional player motion. It leaves the reconstruction track intact. The development control matched 133/154 reviewed hits with nine extras at ±100 ms on 18 clips. The [original independent C review](independent-c.md) predates that rescan.
 
 The [RacketVision comparison](detector-replay.md) is closed. No second detector is needed. See the [decision log](../../../docs/trajectory-decisions.md#hit-tagging-and-benchmark-priority) and [remaining misses and related studies](contact-prior-work.md#what-the-wasb-rescan-kept) for context. The [graph, direction and interaction trials](joint-trials.md) retained the original rescan. The additional serve recoveries varied with training seeds.

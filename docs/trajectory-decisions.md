@@ -44,6 +44,8 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **Why the control misses contacts.** The [contact audit](../benchmarks/trajectory/rally-tagger/hit-impulse.md) identified at least eight far serves among 17 C misses. One 167 ms early call blocked a correctly timed serve. Two calls shared a single swing bonus in another case. A low return produced a large velocity change but the phase model favored a bounce. Prioritize timing competition, service history across cuts and bounce versus return evidence from subsequent flight. Keep pose auxiliary. The reviews lack shot-direction labels, so the earlier lateral threshold result cannot establish down-the-line recall.
 
+**Competitive hit detector, December 19.** Use the [new selector](../benchmarks/trajectory/rally-tagger/competitive-hits.md) for the next assisted review. It resolves duplicate calls in both orders, lets a measured toss replace an early timestamp and compares turns with continuous flight using raw WASB components. Optional near swings require ball support. The U/B/C development replay improved from 133/154 with nine extras to 147/154 with six, preserving all prior matches. Consecutive short pairs with both ends matched and no intervening call rose from 80/105 to 94/105. The six earlier control clips were unchanged. Thirteen gains came from batch C, whose errors informed these rules. Freeze this version before another review, keep the 133-hit rescan as the comparator and retain the original measurements for reconstruction. No application default changed.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |
