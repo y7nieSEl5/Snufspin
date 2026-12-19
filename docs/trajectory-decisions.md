@@ -1,6 +1,6 @@
 # Ball tracking, calibration, and 3D trajectory decisions
 
-Hit tagging updated December 18, 2026 on `experiment/live-play`. The November 20, 2026 review consolidates the [3D reconstruction discussion](codex://threads/01a1ec89-b7f7-7020-96c7-fce9b3ab7482) and checks implementation status against `main` at `2c27631`. The [README](../README.md) has setup and commands. [CREDITS.md](../CREDITS.md) records upstream code and checkpoint provenance.
+Hit tagging updated December 19, 2026 on `experiment/live-play`. The November 20, 2026 review consolidates the [3D reconstruction discussion](codex://threads/01a1ec89-b7f7-7020-96c7-fce9b3ab7482) and checks implementation status against `main` at `2c27631`. The [README](../README.md) has setup and commands. [CREDITS.md](../CREDITS.md) records upstream code and checkpoint provenance.
 
 ## Scope and decisions in force
 
@@ -36,7 +36,9 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **Independent track starts and reverse association.** Keep the [new rescan](../benchmarks/trajectory/rally-tagger/reacquire.md) opt-in. It preserves original tracks and calls. On the same adjusted C review it matched 47/64 with six extras, up from 41/64 with six. B and U stayed at 86/90 with three extras. The ball-only rescan reached 46/64 with seven extras. Optional player motion improved timing and the ball fallback added another match. The contact ensemble trained on six earlier clips. The flight checks and merge policy used reviewed errors, so freeze them for a fresh assisted review before considering a default change.
 
-**Contact recovery literature check.** The [prior work and lateral-motion comparison](../benchmarks/trajectory/rally-tagger/contact-prior-work.md) cover track restarts, outgoing-flight fitting, player evidence and alternatives for missed contacts. Keep the lateral minimum for now. Removing it held matches at 133/154 and raised extras from nine to 14. Compare the released RacketVision tracker with WASB using the same hit selector before revisiting this threshold.
+**Contact recovery literature check.** The [prior work and lateral-motion comparison](../benchmarks/trajectory/rally-tagger/contact-prior-work.md) cover track restarts, outgoing-flight fitting, player evidence and alternatives for missed contacts. Keep the lateral minimum for now. Removing it held matches at 133/154 and raised extras from nine to 14.
+
+**RacketVision detector replay.** Keep WASB as the primary input. In the [18-clip comparison](../benchmarks/trajectory/rally-tagger/detector-replay.md) with matched far-court crops, switching to RacketVision scored 110/154 with 26 extras and pooling scored 120/154 with 22. The original WASB rescan scored 133/154 with nine. An additional independent full-frame RacketVision rescan reached 135/154 with nine extras. Adding its crop reached 136/154 with ten extras. All gains from the additional rescans were on C2. Keep the full-frame pass experimental, preserve reconstruction inputs and check it on fresh recordings. C4 at 24.403 s is a useful case for testing contact proposals on an observable reversal.
 
 ## 2D tracking and candidate selection
 

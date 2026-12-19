@@ -1,6 +1,7 @@
 # Credits
 
 - [WASB-SBDT](https://github.com/nttcom/WASB-SBDT) by NTT Communications provides the ball tracker and Tennis checkpoint.
+- [RacketVision](https://github.com/OrcustD/RacketVision) and its [published weights](https://huggingface.co/linfeng302/RacketVision-Models) supplied the comparison detector for the [offline hit benchmark](benchmarks/trajectory/rally-tagger/detector-replay.md).
 - [LETR](https://github.com/mlpc-ucsd/LETR) and [TEXflip's tennis-trained checkpoint](https://github.com/TEXflip/tennis-court-detection) provide court line detection. [GeoCalib](https://github.com/cvg/GeoCalib) estimates camera intrinsics, and [AnyCalib](https://github.com/javrtg/AnyCalib) was used for comparison.
 - Philipp Dubach's [tennis-vision](https://github.com/philippdubach/tennis-vision) informed the original tracking workflow. [TennisProject](https://github.com/yastrebksv/TennisProject) and [TrackNet](https://github.com/yastrebksv/TrackNet) supply the legacy ball detector and weights. [TennisCourtDetector](https://github.com/yastrebksv/TennisCourtDetector) supplies the optional heatmap detector.
 - [CourtVision](https://github.com/kzheng18/court-vision) informed how tracking observations are recorded. [Farin et al.](https://www.dirk-farin.net/publications/data/Farin2004b.pdf#page=9) inspired the court paint scoring.
