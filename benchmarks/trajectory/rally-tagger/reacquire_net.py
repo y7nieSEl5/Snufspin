@@ -31,10 +31,10 @@ def encode(track, frame, motion):
         valid = core[lag:, 3] * core[:-lag, 3]
         vel[lag:] = delta * valid[:, None]
         steps.extend([abs(vel[:, 0]), vel[:, 1], np.linalg.norm(vel, axis=1)])
-    return np.clip(np.c_[
+    return np.clip(np.column_stack([
         core[:, :8], abs(pos[:, 0]) / 6, pos[:, 1] / 3, *steps,
         motion.reshape(len(times), -1)
-    ], -2, 2).astype(np.float32)
+    ]), -2, 2).astype(np.float32)
 
 
 class ContactNet(nn.Module):
@@ -94,7 +94,7 @@ def additions(clock, base, probability, threshold=0.65):
     return sorted(out)
 
 
-def train_ensemble(records, dest):
+def train_ensemble(records, dest, seeds=(731, 732, 733)):
     """records contains pairs of feature arrays and verified hit references."""
     from sequence_eval import valid
 
@@ -104,7 +104,7 @@ def train_ensemble(records, dest):
         delta = np.min(abs(ts[:, None] - ref["truth"]), axis=1)
         target = np.exp(-0.5 * (delta / 0.06) ** 2)
         samples.append((x, target, np.array([valid(ref, u) for u in ts])))
-    states = [fit(samples, seed).state_dict() for seed in (731, 732, 733)]
+    states = [fit(samples, seed).state_dict() for seed in seeds]
     np.savez_compressed(dest, **{k: np.stack([s[k].numpy() for s in states]) for k in states[0]})
 
 
