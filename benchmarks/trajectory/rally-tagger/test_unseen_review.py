@@ -115,6 +115,39 @@ class UnseenTests(unittest.TestCase):
         self.assertEqual(result["pooled"]["rescan"]["matched"], 0)
         self.assertEqual(result["pooled"]["competitive"]["matched"], 1)
 
+    def test_flight_prefill_keeps_prior_calls_for_scoring(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        row = data["u1"]
+        row.update(
+            toss=[], multi=[], combined=[], refined=[], rescan=[],
+            competitive=[{"time_s": 0.2}], near_serve=[{"time_s": 0.4}],
+            flights=[{"time_s": 0.8}],
+        )
+        path.write_text(json.dumps(data))
+        session, _, frozen = prepare(self.root)
+        draft = session.state["clips"]["u1"]
+        self.assertEqual(draft["marks"], [{"kind": "hit", "frame": 8}])
+        draft["done"] = True
+        result = evaluate(session, frozen)
+        self.assertEqual(result["prefill"], "flights")
+        self.assertEqual(result["pooled"]["competitive"]["matched"], 0)
+        self.assertEqual(result["pooled"]["near_serve"]["matched"], 0)
+        self.assertEqual(result["pooled"]["flights"]["matched"], 1)
+
+    def test_partial_flight_comparison_rejected(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        data["u1"].update(
+            toss=[], multi=[], combined=[], refined=[], rescan=[], competitive=[],
+        )
+        for key in ("near_serve", "flights"):
+            data["u1"][key] = []
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "Incomplete flight comparison"):
+                prepare(self.root)
+            del data["u1"][key]
+
     def test_partial_competitive_comparison_rejected(self):
         path = self.root / "frozen.json"
         for name in ("rescan", "competitive"):
