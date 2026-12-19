@@ -30,6 +30,8 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **Post-review contact refinement.** Keep the [three refinements](../benchmarks/trajectory/rally-tagger/contact-recovery-b.md) opt-in. On the seven primary B clips, fitting far serves independently of event peaks recovered five contacts, including two premature calls. Replacing an early far return and admitting a displaced near-side path recovered two more. The total rose to 56/57 with one extra. Forbidding replacements gave 53/57 with four extras. Earlier controls gained one V5 contact and dropped one extra, reaching 416/452 with 20 extras and 333/392 correctly separated intervals. U stayed at 30/33 with two extras. No existing matches moved or disappeared. V4 remains separate. Pose is optional for the new pass. Preserve the original ball path for reconstruction. These clips informed the rules. Freeze both selectors for a fresh recording-level comparison, especially on lobs, doubles and interrupted serves, before considering default use.
 
+**Independent batch C, revision 86.** The [four new recordings](../benchmarks/trajectory/rally-tagger/independent-c.md#completed-review-revision-86) yielded 41 matches out of 67 saved marks, or 41/64 after excluding two uncertain C3 times and counting one C4 swing once. There were six extras. All seven additions over sequence matched, and the new refinements made no edits. C2–C4 account for 19 of the 23 adjusted misses. Fourteen misses had no primary track sample within 100 ms, including 12 with ordinary WASB candidates. Check whether these candidates show the active ball before changing the selector. Keep the refinements opt-in.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |
