@@ -34,6 +34,8 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **Physics-guided recovery on U, B and C.** Keep the motion-ranked input. In the [paired replay](../benchmarks/trajectory/rally-tagger/physics-hit-replay.md), the best replacement on C matched 40/64 with 11 extras versus 41/64 with six originally. The calibrated PointFlow mixture improved raw V5b hits from 24 to 29 but reduced final matches to 38. Eleven of 14 missed contacts without a nearby primary sample lay beyond both search windows. Test track restarts and backward association from outgoing balls. Keep pose optional. Estimated camera heights were within the synthetic range. The reviews cannot quantify 3D error.
 
+**Independent track starts and reverse association.** Keep the [new rescan](../benchmarks/trajectory/rally-tagger/reacquire.md) opt-in. It preserves original tracks and calls. On the same adjusted C review it matched 47/64 with six extras, up from 41/64 with six. B and U stayed at 86/90 with three extras. The ball-only rescan reached 46/64 with seven extras. Optional player motion improved timing and the ball fallback added another match. The contact ensemble trained on six earlier clips. The flight checks and merge policy used reviewed errors, so freeze them for a fresh assisted review before considering a default change.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |

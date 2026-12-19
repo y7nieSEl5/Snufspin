@@ -1,0 +1,840 @@
+{
+  "totals": {
+    "c": {
+      "marks": 64,
+      "frozen": {
+        "matches": 41,
+        "extras": 6,
+        "matched50": 39
+      },
+      "ball": {
+        "matches": 46,
+        "extras": 7,
+        "matched50": 42
+      },
+      "motion": {
+        "matches": 46,
+        "extras": 6,
+        "matched50": 43
+      },
+      "combined": {
+        "matches": 47,
+        "extras": 6,
+        "matched50": 43
+      }
+    },
+    "u": {
+      "marks": 33,
+      "frozen": {
+        "matches": 30,
+        "extras": 2,
+        "matched50": 29
+      },
+      "ball": {
+        "matches": 30,
+        "extras": 2,
+        "matched50": 29
+      },
+      "motion": {
+        "matches": 30,
+        "extras": 2,
+        "matched50": 29
+      },
+      "combined": {
+        "matches": 30,
+        "extras": 2,
+        "matched50": 29
+      }
+    },
+    "b": {
+      "marks": 57,
+      "frozen": {
+        "matches": 56,
+        "extras": 1,
+        "matched50": 56
+      },
+      "ball": {
+        "matches": 56,
+        "extras": 1,
+        "matched50": 56
+      },
+      "motion": {
+        "matches": 56,
+        "extras": 1,
+        "matched50": 56
+      },
+      "combined": {
+        "matches": 56,
+        "extras": 1,
+        "matched50": 56
+      }
+    },
+    "bu": {
+      "marks": 90,
+      "frozen": {
+        "matches": 86,
+        "extras": 3,
+        "matched50": 85
+      },
+      "ball": {
+        "matches": 86,
+        "extras": 3,
+        "matched50": 85
+      },
+      "motion": {
+        "matches": 86,
+        "extras": 3,
+        "matched50": 85
+      },
+      "combined": {
+        "matches": 86,
+        "extras": 3,
+        "matched50": 85
+      }
+    },
+    "cub": {
+      "marks": 154,
+      "frozen": {
+        "matches": 127,
+        "extras": 9,
+        "matched50": 124
+      },
+      "ball": {
+        "matches": 132,
+        "extras": 10,
+        "matched50": 127
+      },
+      "motion": {
+        "matches": 132,
+        "extras": 9,
+        "matched50": 128
+      },
+      "combined": {
+        "matches": 133,
+        "extras": 9,
+        "matched50": 128
+      }
+    },
+    "tpv": {
+      "marks": 452,
+      "frozen": {
+        "matches": 416,
+        "extras": 20,
+        "matched50": 362
+      },
+      "ball": {
+        "matches": 419,
+        "extras": 20,
+        "matched50": 364
+      },
+      "motion": {
+        "matches": 420,
+        "extras": 20,
+        "matched50": 364
+      },
+      "combined": {
+        "matches": 421,
+        "extras": 20,
+        "matched50": 365
+      }
+    }
+  },
+  "clips": {
+    "c1": {
+      "marks": 30,
+      "frozen": {
+        "matches": 26,
+        "extras": 2,
+        "matched50": 26,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 26,
+        "extras": 2,
+        "matched50": 26,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 26,
+        "extras": 2,
+        "matched50": 26,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 26,
+        "extras": 2,
+        "matched50": 26,
+        "added_s": []
+      }
+    },
+    "c2": {
+      "marks": 16,
+      "frozen": {
+        "matches": 7,
+        "extras": 0,
+        "matched50": 7,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 10,
+        "extras": 1,
+        "matched50": 8,
+        "added_s": [
+          9.926583,
+          11.66165,
+          14.280933,
+          47.363983
+        ]
+      },
+      "motion": {
+        "matches": 10,
+        "extras": 0,
+        "matched50": 9,
+        "added_s": [
+          9.876533,
+          11.628283,
+          47.430717
+        ]
+      },
+      "combined": {
+        "matches": 11,
+        "extras": 0,
+        "matched50": 9,
+        "added_s": [
+          9.876533,
+          11.628283,
+          14.280933,
+          47.430717
+        ]
+      }
+    },
+    "c3": {
+      "marks": 9,
+      "frozen": {
+        "matches": 5,
+        "extras": 1,
+        "matched50": 5,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 6,
+        "extras": 1,
+        "matched50": 6,
+        "added_s": [
+          31.798433
+        ]
+      },
+      "motion": {
+        "matches": 6,
+        "extras": 1,
+        "matched50": 6,
+        "added_s": [
+          31.798433
+        ]
+      },
+      "combined": {
+        "matches": 6,
+        "extras": 1,
+        "matched50": 6,
+        "added_s": [
+          31.798433
+        ]
+      }
+    },
+    "c4": {
+      "marks": 9,
+      "frozen": {
+        "matches": 3,
+        "extras": 3,
+        "matched50": 1,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 4,
+        "extras": 3,
+        "matched50": 2,
+        "added_s": [
+          7.734278
+        ]
+      },
+      "motion": {
+        "matches": 4,
+        "extras": 3,
+        "matched50": 2,
+        "added_s": [
+          7.767611
+        ]
+      },
+      "combined": {
+        "matches": 4,
+        "extras": 3,
+        "matched50": 2,
+        "added_s": [
+          7.767611
+        ]
+      }
+    },
+    "b1": {
+      "marks": 4,
+      "frozen": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      }
+    },
+    "b2": {
+      "marks": 8,
+      "frozen": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      }
+    },
+    "b3": {
+      "marks": 14,
+      "frozen": {
+        "matches": 14,
+        "extras": 0,
+        "matched50": 14,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 14,
+        "extras": 0,
+        "matched50": 14,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 14,
+        "extras": 0,
+        "matched50": 14,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 14,
+        "extras": 0,
+        "matched50": 14,
+        "added_s": []
+      }
+    },
+    "b4": {
+      "marks": 8,
+      "frozen": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 8,
+        "extras": 0,
+        "matched50": 8,
+        "added_s": []
+      }
+    },
+    "b5": {
+      "marks": 17,
+      "frozen": {
+        "matches": 17,
+        "extras": 0,
+        "matched50": 17,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 17,
+        "extras": 0,
+        "matched50": 17,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 17,
+        "extras": 0,
+        "matched50": 17,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 17,
+        "extras": 0,
+        "matched50": 17,
+        "added_s": []
+      }
+    },
+    "b6": {
+      "marks": 2,
+      "frozen": {
+        "matches": 2,
+        "extras": 1,
+        "matched50": 2,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 2,
+        "extras": 1,
+        "matched50": 2,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 2,
+        "extras": 1,
+        "matched50": 2,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 2,
+        "extras": 1,
+        "matched50": 2,
+        "added_s": []
+      }
+    },
+    "b8": {
+      "marks": 4,
+      "frozen": {
+        "matches": 3,
+        "extras": 0,
+        "matched50": 3,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 3,
+        "extras": 0,
+        "matched50": 3,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 3,
+        "extras": 0,
+        "matched50": 3,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 3,
+        "extras": 0,
+        "matched50": 3,
+        "added_s": []
+      }
+    },
+    "u1": {
+      "marks": 6,
+      "frozen": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      }
+    },
+    "u2": {
+      "marks": 4,
+      "frozen": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 4,
+        "extras": 0,
+        "matched50": 4,
+        "added_s": []
+      }
+    },
+    "u3": {
+      "marks": 2,
+      "frozen": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 2,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 2,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 2,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 2,
+        "added_s": []
+      }
+    },
+    "u4": {
+      "marks": 3,
+      "frozen": {
+        "matches": 3,
+        "extras": 1,
+        "matched50": 3,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 3,
+        "extras": 1,
+        "matched50": 3,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 3,
+        "extras": 1,
+        "matched50": 3,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 3,
+        "extras": 1,
+        "matched50": 3,
+        "added_s": []
+      }
+    },
+    "u5": {
+      "marks": 6,
+      "frozen": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 6,
+        "extras": 0,
+        "matched50": 6,
+        "added_s": []
+      }
+    },
+    "u6": {
+      "marks": 3,
+      "frozen": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 1,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 1,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 1,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 2,
+        "extras": 0,
+        "matched50": 1,
+        "added_s": []
+      }
+    },
+    "u7": {
+      "marks": 9,
+      "frozen": {
+        "matches": 7,
+        "extras": 1,
+        "matched50": 7,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 7,
+        "extras": 1,
+        "matched50": 7,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 7,
+        "extras": 1,
+        "matched50": 7,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 7,
+        "extras": 1,
+        "matched50": 7,
+        "added_s": []
+      }
+    },
+    "p2": {
+      "marks": 50,
+      "frozen": {
+        "matches": 48,
+        "extras": 1,
+        "matched50": 40,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 49,
+        "extras": 1,
+        "matched50": 40,
+        "added_s": [
+          4.201667
+        ]
+      },
+      "motion": {
+        "matches": 49,
+        "extras": 1,
+        "matched50": 41,
+        "added_s": [
+          4.235
+        ]
+      },
+      "combined": {
+        "matches": 49,
+        "extras": 1,
+        "matched50": 41,
+        "added_s": [
+          4.235
+        ]
+      }
+    },
+    "p3": {
+      "marks": 55,
+      "frozen": {
+        "matches": 51,
+        "extras": 2,
+        "matched50": 42,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 51,
+        "extras": 2,
+        "matched50": 42,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 52,
+        "extras": 2,
+        "matched50": 42,
+        "added_s": [
+          142.226667
+        ]
+      },
+      "combined": {
+        "matches": 52,
+        "extras": 2,
+        "matched50": 42,
+        "added_s": [
+          142.226667
+        ]
+      }
+    },
+    "v5": {
+      "marks": 43,
+      "frozen": {
+        "matches": 34,
+        "extras": 1,
+        "matched50": 28,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 36,
+        "extras": 1,
+        "matched50": 30,
+        "added_s": [
+          38.931425,
+          61.701065,
+          135.436085
+        ]
+      },
+      "motion": {
+        "matches": 36,
+        "extras": 1,
+        "matched50": 29,
+        "added_s": [
+          61.701065,
+          93.025965
+        ]
+      },
+      "combined": {
+        "matches": 37,
+        "extras": 1,
+        "matched50": 30,
+        "added_s": [
+          38.931425,
+          61.701065,
+          93.025965,
+          135.436085
+        ]
+      }
+    },
+    "t1": {
+      "marks": 52,
+      "frozen": {
+        "matches": 46,
+        "extras": 3,
+        "matched50": 40,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 46,
+        "extras": 3,
+        "matched50": 40,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 46,
+        "extras": 3,
+        "matched50": 40,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 46,
+        "extras": 3,
+        "matched50": 40,
+        "added_s": []
+      }
+    },
+    "t2": {
+      "marks": 141,
+      "frozen": {
+        "matches": 130,
+        "extras": 6,
+        "matched50": 115,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 130,
+        "extras": 6,
+        "matched50": 115,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 130,
+        "extras": 6,
+        "matched50": 115,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 130,
+        "extras": 6,
+        "matched50": 115,
+        "added_s": []
+      }
+    },
+    "t3": {
+      "marks": 111,
+      "frozen": {
+        "matches": 107,
+        "extras": 7,
+        "matched50": 97,
+        "added_s": []
+      },
+      "ball": {
+        "matches": 107,
+        "extras": 7,
+        "matched50": 97,
+        "added_s": []
+      },
+      "motion": {
+        "matches": 107,
+        "extras": 7,
+        "matched50": 97,
+        "added_s": []
+      },
+      "combined": {
+        "matches": 107,
+        "extras": 7,
+        "matched50": 97,
+        "added_s": []
+      }
+    }
+  }
+}
