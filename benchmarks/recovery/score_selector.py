@@ -19,6 +19,26 @@ def matches(predictions, marks, tolerance=.1):
     return count
 
 
+def separated(predictions, marks, downtime, tolerance=.1):
+    """Maximize one-to-one matches, then minimize total absolute error."""
+    calls = sorted(predictions)
+    truth = sorted(marks)
+    previous = [(0, 0., ())] * (len(calls)+1)
+    for i, t in enumerate(truth):
+        row = [(0, 0., ())]
+        for j, u in enumerate(calls):
+            best = max(previous[j+1], row[-1])
+            if abs(t-u) <= tolerance:
+                n, cost, pairs = previous[j]
+                best = max(best, (n+1, cost-abs(t-u), pairs+((i, j),)))
+            row.append(best)
+        previous = row
+    pairs = dict(previous[-1][2])
+    eligible = [i for i, (a, b) in enumerate(zip(truth, truth[1:]))
+                if not any(a < stop and start < b for start, stop in downtime)]
+    return len(eligible), sum(i in pairs and pairs.get(i+1) == pairs[i]+1 for i in eligible)
+
+
 def score(events, results, review):
     if events['id'] != review['key'] or events.get('video_sha256', review['sha256']) != review['sha256']:
         raise ValueError('event and review recording mismatch')
@@ -42,6 +62,9 @@ def score(events, results, review):
         counts[kind + '_predictions'] = len(times)
         counts[kind + '_marks'] = len(marks)
         counts[kind + '_matches'] = matches(times, marks)
+        if kind == 'hit':
+            counts['hit_matches_50ms'] = matches(times, marks, .05)
+            counts['eligible_pairs'], counts['separated_pairs'] = separated(times, marks, review['downtime'])
     return counts
 
 

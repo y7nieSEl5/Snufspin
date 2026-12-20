@@ -10,6 +10,7 @@ import subprocess
 import numpy as np
 
 from .court import LENGTH, DOUBLES_WIDTH
+from .contact_windows import ContactScores, refine
 from .trajectory_selector import Peak, trajectories
 from .flight_evidence import contact_activity, evidence, explanation, player_window, rejection_reason
 
@@ -342,6 +343,7 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=Path)
     parser.add_argument('--crops', type=Path, help='optional native crop measurements by frame')
+    parser.add_argument('--contacts', type=Path, help='optional frame and swing scores for raw directional shots')
     args = parser.parse_args()
     events = json.loads(args.events.read_text())
     data = json.loads(args.candidates.read_text())
@@ -350,8 +352,16 @@ def main():
     cache = read_cache(data, json.loads(args.players.read_text()) if args.players else None)
     crops = read_crops(data, json.loads(args.crops.read_text())) if args.crops else None
     with args.shots.open() as stream:
-        trials = [prepare(r, e, cache, crops) for r, e in zip(map(json.loads, stream), events['hits'], strict=True)]
+        shots = list(map(json.loads, stream))
+    if args.contacts:
+        scores = ContactScores(json.loads(args.contacts.read_text()), data['video_sha256'], cache[0], events['id'])
+        events, shots, edits = refine(events, shots, scores, cache[3])
+    trials = [prepare(r, e, cache, crops) for r, e in zip(shots, events['hits'], strict=True)]
     infer(trials, args.output, args.binary, args.checkpoint)
+    if args.contacts:
+        write_rows(args.output / 'contact_edits.jsonl', edits)
+        write_rows(args.output / 'contact_events.jsonl', [events])
+        write_rows(args.output / 'contact_shots.jsonl', shots)
     select(trials, args.output, events)
 
 

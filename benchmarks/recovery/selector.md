@@ -1,6 +1,6 @@
 # Competing trajectories after hit detection
 
-This opt-in experiment accepts fixed shot windows from the tagger. It can select a different track, withhold an unreliable 3D fit, or remove an unsupported hit from a separate event list. Input hits, the default WASB track and the fitter stay unchanged.
+This opt-in experiment starts from shot windows supplied by the tagger. The optional [contact pass](contact-windows.md) can correct the boundaries before fitting. It can select a different track, withhold an unreliable 3D fit, or remove an unsupported hit from a separate event list. Input hits, the default WASB track and the fitter stay unchanged.
 
 ## Replay one calibrated recording
 
