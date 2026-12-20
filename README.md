@@ -207,8 +207,9 @@ Review one fitted shot against the source video used for its detections:
 
 Use the shot-model input with absolute source frame indices in `score_frames` and
 shot-relative timestamps. The renderer reads the model's sampled metric track and
-optional bounce/outgoing path. The H.264 clip shows measured detections in solid
-cyan (incoming) and orange (rebound), with dashed model projections. The HUD uses
+optional bounce/outgoing path. Both renderers draw the fitted 3D path in solid
+cyan before the bounce and orange afterward. Add `--debug-detections` to show
+raw detections as separate white dots. The HUD uses
 mean fitted speed, top/left spin components in rad/s and ball-center clearance
 above a 0.914 m center-net reference. Missing estimates display as unavailable.
 

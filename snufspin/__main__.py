@@ -55,6 +55,8 @@ def main() -> None:
     analysis.add_argument("--prediction", required=True, type=Path)
     analysis.add_argument("--output", required=True, type=Path)
     analysis.add_argument("--html", action="store_true")
+    analysis.add_argument("--debug-detections", action="store_true",
+                          help="show raw ball detections as unconnected white dots")
     upstream = commands.add_parser("import-tennis-vision", help="convert a tennis-vision upstream.npz ball track")
     upstream.add_argument("video", type=Path)
     upstream.add_argument("artifact", type=Path)
@@ -199,7 +201,7 @@ def main() -> None:
         if args.command == "render-analysis":
             from .analysis_overlay import render_analysis
             render_analysis(video, json.loads(args.input.read_text()), json.loads(args.prediction.read_text()),
-                            args.output, args.html)
+                            args.output, args.html, debug_detections=args.debug_detections)
             return
         if args.command == "render":
             report = json.loads(args.ball_track.read_text(encoding="utf-8"))

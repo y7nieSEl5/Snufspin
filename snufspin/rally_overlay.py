@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from . import court
-from .analysis_overlay import INCOMING, OUTGOING, ShotView, pixel, project, trail
+from .analysis_overlay import OUTGOING, ShotView, pixel, project
 
 
 # BGR, including the three-channel text tiles.
@@ -201,19 +201,17 @@ def map_tile(background, call, count, landed):
 
 
 def visible_ball(view, now, step):
-    """Keep the detected ball visible if it passes behind either panel."""
-    for arc in view.measured:
+    """Keep the fitted ball visible if it passes behind either panel."""
+    for arc in view.projected:
         for time_s, point in arc:
-            if abs(time_s - now) < step / 2:
+            if point is not None and abs(time_s - now) < step / 2:
                 return pixel(point)
     return None
 
 
-def active_trace(frame, call, now, step, landed):
+def active_trace(frame, call, now, landed, debug_detections):
     view = call.view
-    for i, color in enumerate((INCOMING, OUTGOING)):
-        trail(frame, view.measured[i], now, color, False, step)
-        trail(frame, view.projected[i], now, color, True, step)
+    view.draw_trails(frame, now, debug_detections)
     if landed:
         x, y = view.contact[:2]
         ring = [project(view.camera, [x + .28*math.cos(a), y + .28*math.sin(a), 0])
@@ -226,7 +224,8 @@ def active_trace(frame, call, now, step, landed):
 class RallyOverlay:
     """Draw in place on BGR frames. Model inputs and results are indexed by call ID."""
 
-    def __init__(self, hits, shots, physics, fps):
+    def __init__(self, hits, shots, physics, fps, *, debug_detections=False):
+        self.debug_detections = debug_detections
         self.step = 1 / fps
         self.calls = [Call.from_model(i, h, shots[h['id']]['input'], physics[h['id']])
                       for i, h in enumerate(hits, 1)]
@@ -297,7 +296,7 @@ class RallyOverlay:
         active = call is not None and timestamp <= call.end + 1e-5
         landed = bool(call and call.bounce is not None and timestamp >= call.bounce)
         if active:
-            active_trace(frame, call, timestamp-call.start, self.step, landed)
+            active_trace(frame, call, timestamp-call.start, landed, self.debug_detections)
         scale = min(frame.shape[1] / 1920, frame.shape[0] / 1080)
         ball = visible_ball(call.view, timestamp-call.start, self.step) if active else None
         y = round(MARGIN * scale)
@@ -329,7 +328,7 @@ class RallyOverlay:
         return call, active
 
 
-def render_rally(video, calls_dir, clip_id, output):
+def render_rally(video, calls_dir, clip_id, output, *, debug_detections=False):
     """Render one constant-rate source clip from a matched tagger/physics run."""
     import json
     from subprocess import PIPE, Popen
@@ -348,7 +347,8 @@ def render_rally(video, calls_dir, clip_id, output):
     if np.max(abs(times - np.arange(len(times))*step)) > step / 2:
         raise ValueError('source video must have a constant frame rate')
     hits = read_index('events')[clip_id]['hits']
-    overlay = RallyOverlay(hits, read_index('shots'), read_index('physics'), 1 / step)
+    overlay = RallyOverlay(hits, read_index('shots'), read_index('physics'), 1 / step,
+                           debug_detections=debug_detections)
     if any(c.view.camera['image_size_px'] != [video.width, video.height]
            or c.start < 0 or c.end > times[-1] + step/2 for c in overlay.calls):
         raise ValueError('camera dimensions or shot times do not match the source clip')
@@ -388,5 +388,8 @@ if __name__ == '__main__':
                         help='directory with events.jsonl, shots.jsonl and physics.jsonl')
     parser.add_argument('--clip', required=True, help='clip ID from events.jsonl')
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--debug-detections', action='store_true',
+                        help='show raw ball detections as unconnected white dots')
     args = parser.parse_args()
-    render_rally(probe_video(args.video), args.calls, args.clip, args.output)
+    render_rally(probe_video(args.video), args.calls, args.clip, args.output,
+                 debug_detections=args.debug_detections)

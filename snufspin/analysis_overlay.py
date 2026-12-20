@@ -22,8 +22,8 @@ def pixel(p):
     return tuple(np.rint(p).clip(-1000000, 1000000).astype(int))
 
 
-def trail(image, points, now, color, dashed, step, window=0.55):
-    phase = 0.
+def trail(image, points, now, color, *, dots=False, window=0.55):
+    """Draw a fading fitted path or individual diagnostic observations."""
     previous = None
     for time, point in points:
         if time > now + 1e-5:
@@ -32,24 +32,12 @@ def trail(image, points, now, color, dashed, step, window=0.55):
             previous = None
             continue
         tint = tuple(int(c * max(.18, 1 - (now-time)/window)) for c in color)
-        if previous is not None and time - previous[0] <= (0.16 if dashed else step*1.55):
-            a = np.asarray(previous[1])
-            delta = np.asarray(point) - a
-            length = np.linalg.norm(delta)
-            if dashed and length > 0:
-                start = -phase
-                while start < length:
-                    end = min(length, start + 6)
-                    if end > 0:
-                        cv2.line(image, pixel(a + delta*max(0,start)/length),
-                                 pixel(a + delta*end/length), tint, 2, cv2.LINE_AA)
-                    start += 12
-                phase = (phase + length) % 12
-            elif not dashed:
-                cv2.line(image, pixel(a), pixel(point), tint, 2, cv2.LINE_AA)
-        if not dashed:
-            cv2.circle(image, pixel(point), 2, tint, -1, cv2.LINE_AA)
-        previous = time, point
+        location = pixel(point)
+        if dots:
+            cv2.circle(image, location, 3, tint, 1, cv2.LINE_AA)
+        elif previous is not None and time - previous[0] <= .16:
+            cv2.line(image, previous[1], location, tint, 3, cv2.LINE_AA)
+        previous = time, location
 
 
 def clearance(path):
@@ -89,7 +77,14 @@ class ShotView:
         self.net = f"{net:+.2f} m" if net is not None else "--"
         self.mode = mode
 
-    def draw(self, image, now, step):
+    def draw_trails(self, image, now, debug_detections=False):
+        for path, color in zip(self.projected, (INCOMING, OUTGOING)):
+            trail(image, path, now, color)
+        if debug_detections:
+            for observations in self.measured:
+                trail(image, observations, now, WHITE, dots=True)
+
+    def draw(self, image, now, step, *, debug_detections=False):
         h, w = image.shape[:2]
         scale = min(w / 960, h / 540)
         muted = (201, 211, 204)
@@ -111,9 +106,7 @@ class ShotView:
                        * np.clip((sh - yy) / (.32 * sh), 0, 1))[..., None]
             area = image[:sh, :sw]
             area[:] = area * (1 - opacity) + np.array([29, 28, 14]) * opacity
-        for i,color in enumerate((INCOMING,OUTGOING)):
-            trail(image,self.measured[i],now,color,False,step)
-            trail(image,self.projected[i],now,color,True,step)
+        self.draw_trails(image, now, debug_detections)
         landed = self.contact is not None and now >= self.bounce_time
         if landed:
             ring = [project(self.camera,[self.contact[0]+.28*math.cos(a),
@@ -163,7 +156,7 @@ class ShotView:
         label(coordinates, left + 69, 138, .40, OUTGOING if landed else muted)
 
 
-def render_analysis(video, inputs, result, output, html=False):
+def render_analysis(video, inputs, result, output, html=False, *, debug_detections=False):
     from bisect import bisect_right
     from html import escape
     from pathlib import Path
@@ -205,7 +198,7 @@ def render_analysis(video, inputs, result, output, html=False):
                             raise ValueError(f"could not decode frame {index+1}")
                         index += 1
                     annotated = image.copy()
-                    view.draw(annotated,times[target]-origin,step)
+                    view.draw(annotated, times[target]-origin, step, debug_detections=debug_detections)
                     encoder.stdin.write(annotated.tobytes())
                 encoder.stdin.close()
                 if encoder.wait():
@@ -215,10 +208,13 @@ def render_analysis(video, inputs, result, output, html=False):
         staged.replace(output)
     if html:
         title = escape(output.stem)
+        legend = "Cyan = incoming · Orange = post-bounce"
+        if debug_detections:
+            legend += " · White dots = raw detections"
         output.with_suffix(".html").write_text(
             f'<!doctype html><meta charset="utf-8"><title>{title}</title>'
             '<style>body{max-width:1100px;margin:3em auto;background:#171b1e;color:white;'
             'font:16px system-ui}video{width:100%}</style>'
             f'<h1>{title}</h1><video controls preload="metadata" src="{quote(output.name)}"></video>'
-            '<p>Cyan = incoming · Orange = post-bounce · Solid = detections · Dashed = 3D fit</p>',
+            f'<p>{legend}</p>',
             encoding="utf-8")

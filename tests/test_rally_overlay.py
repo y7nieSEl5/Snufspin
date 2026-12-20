@@ -100,6 +100,20 @@ class TestRallyOverlay(unittest.TestCase):
             self.assertTrue(orange.any())
         np.testing.assert_array_equal(self.render(replay, 1.49999)[0], before)
 
+    def test_solid_fit_and_unconnected_debug_points(self):
+        overlay = sample('N')
+        view = overlay.calls[0].view
+        view.projected = [[(0., (600, 400)), (.05, (800, 400))], []]
+        view.measured = [[(.04, (600, 600)), (.05, (1100, 600))], []]
+        image = self.render(overlay, 1.05)[0]
+        self.assertTrue(image[400, 600:801, 0].all())
+        self.assertFalse(image[590:610].any())
+        overlay.debug_detections = True
+        debug = self.render(overlay, 1.05)[0]
+        self.assertTrue(debug[590:610, 590:610].any())
+        self.assertTrue(debug[590:610, 1090:1110].any())
+        self.assertFalse(debug[590:610, 610:1090].any())
+
     def test_empty_clip(self):
         _, call, active = self.render(sample(''), 5)
         self.assertIsNone(call)
