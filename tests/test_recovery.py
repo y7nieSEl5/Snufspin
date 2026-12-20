@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 
+from benchmarks.recovery.frontier import changes
 from benchmarks.recovery.score import score
 from snufspin.recovery import recover, weak_peaks
 
@@ -58,3 +59,16 @@ class RecoveryTest(unittest.TestCase):
         labels = {0: None, 1: (32, 60), 2: (53, 60), 5: (100, 60), 6: None}
         self.assertEqual(score(track, labels, 12),
                          dict(visible=3, absent=2, correct=1, wrong=1, false_alarm=1))
+
+    def test_threshold_sweep_matches_full_decode_with_unreviewed_context(self):
+        track, peaks = sample()
+        peaks[5] = [(100, 60, .31), (98, 60, .15)]
+        peaks[6] = [(122, 61, .19)]
+        peaks[7] = [(140, 60, .43)]
+        labels = {5: (100, 60), 7: None}
+        deltas = list(changes(dict(track=track, peaks=peaks), labels))
+        self.assertEqual(len(deltas), 4)
+        for threshold in (.10, .15, .19, .22, .31, .43, .50):
+            direct = score(recover(track, peaks, threshold), labels, 12)
+            for key in ("correct", "wrong", "false_alarm"):
+                self.assertEqual(sum(d[key] for t, d in deltas if t >= threshold), direct[key])
