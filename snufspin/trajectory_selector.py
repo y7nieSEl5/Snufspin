@@ -18,6 +18,7 @@ class Peak:
     xy: tuple[float, float]
     strength: float
     weak: bool = False
+    crop: bool = False
 
 
 @dataclass(frozen=True)

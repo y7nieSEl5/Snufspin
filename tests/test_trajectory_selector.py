@@ -1,6 +1,7 @@
 import unittest
 
-from snufspin.select_shots import Trial, choose, launch_penalty, prepare, read_cache, support
+from snufspin.select_shots import (Trial, _crop_choice, choose, launch_penalty, prepare,
+                                    read_cache, read_crops, support)
 from snufspin.trajectory_selector import Peak, distinct, trajectories
 
 
@@ -62,6 +63,43 @@ class TrajectoryTest(unittest.TestCase):
         self.assertEqual([p['pixel'][0] for p in trial.options['path0']], [800+i*6 for i in range(4,25)])
         with self.assertRaises(ValueError):
             prepare(row, dict(time_s=.001), read_cache(data))
+
+    def test_crop_branch_keeps_original_and_never_votes_for_itself(self):
+        ts = [i/60 for i in range(30)]
+        gap = range(10, 16)
+        data = dict(video_sha256='a', timestamps_s=ts,
+                    blobs=[[] if i in gap else [[800+i*6, 500, 8]] for i in range(30)])
+        crops = dict(video_sha256='a', timestamps_s=ts,
+                     pixels=[[[800+i*6, 500]] if i in gap else [] for i in range(30)])
+        row = dict(id='test', input=dict(camera=CAMERA, duration_s=.5, detections=[]))
+        cache = read_cache(data)
+        baseline = prepare(row, dict(time_s=0), cache)
+        trial = prepare(row, dict(time_s=0), cache, read_crops(data, crops))
+        self.assertEqual(trial.withheld, baseline.withheld)
+        self.assertEqual(trial.withheld[2], [])
+        self.assertEqual(trial.options['path0'], baseline.options['path0'])
+        self.assertEqual(trial.crop_times, ts[10:16])
+        for d in trial.options['check_crop']:
+            self.assertNotEqual(round(d['time_s'] * 60) % 5, 2)
+        for bad in [dict(video_sha256='b'), dict(timestamps_s=ts[1:]), dict(pixels=[])]:
+            with self.assertRaises(ValueError):
+                read_crops(data, dict(crops, **bad))
+
+    def test_recovered_bounce_requires_repeatability_and_strong_votes(self):
+        fits = dict(original=fitted(), crop=fitted(.25), check_crop=fitted(.24))
+        for sample in fits['crop']['samples']:
+            sample['position_m'][0] += sample['time_s']*20
+
+        def accepts(count):
+            return _crop_choice(fits, dict(original=3, crop=count), 'far', 'original', {})
+
+        self.assertTrue(accepts(4))
+        self.assertFalse(accepts(3))
+        fits['check_crop'] = fitted(.15)
+        self.assertFalse(accepts(6))
+        fits['check_crop'] = fitted(.25)
+        fits['original'] = fitted(.2)
+        self.assertFalse(accepts(6))
 
     def test_no_extrapolation_or_double_counting_for_support(self):
         frames = [[peak(i, 960+i*10), peak(i, 961+i*10)] for i in [2, 7, 12, 17, 22]]

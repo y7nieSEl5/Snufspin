@@ -1,7 +1,7 @@
 """Compare candidate trajectories through the guarded real-physics fitter."""
 import argparse
 from bisect import bisect_left, bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from math import ceil, dist, inf, isfinite
 from pathlib import Path
@@ -11,6 +11,7 @@ import numpy as np
 
 from .court import LENGTH, DOUBLES_WIDTH
 from .trajectory_selector import Peak, trajectories
+from .flight_evidence import contact_activity, evidence, explanation, player_window, rejection_reason
 
 
 def read_cache(data, players=None):
@@ -45,9 +46,21 @@ class Trial:
     withheld: list
     scores: list
     target: str | None = None
+    crop_times: list = field(default_factory=list)
+    poses: list = field(default_factory=list)
 
 
-def prepare(row, event, cache):
+def read_crops(data, crops):
+    """Read optional source-pixel proposals. They never serve as validation targets."""
+    if crops['video_sha256'] != data['video_sha256'] or crops['timestamps_s'] != data['timestamps_s']:
+        raise ValueError('crop video or frame clock mismatch')
+    frames = crops['pixels']
+    if len(frames) != len(data['timestamps_s']):
+        raise ValueError('crop count mismatch')
+    return frames
+
+
+def prepare(row, event, cache, crops=None):
     """Generate full and validation runs. Never feed held-out frames to validation decoding."""
     ts, blobs, weak, players, size = cache
     if event.get('id', row['id']) != row['id']:
@@ -88,16 +101,41 @@ def prepare(row, event, cache):
     def measurements(path):
         return [dict(time_s=p.time, pixel=p.xy) for p in path.points]
 
-    for j, path in enumerate(paths):
-        name = f'path{j}'
-        options[name] = measurements(path)
+    def paired_path(path, checks):
         # Match by shared measurements, never by the held-out fit score.
         observed = {p for p in path.points if p.frame % 5 != 2}
         for check in checks:
             if len(observed.intersection(check.points)) > .6 * max(len(observed), len(check.points)):
-                options['check_' + name] = measurements(check)
-                break
-    return Trial(row, options, withheld, [p.score for p in paths], target)
+                return check
+        return None
+
+    for j, path in enumerate(paths):
+        name = f'path{j}'
+        options[name] = measurements(path)
+        if check := paired_path(path, checks):
+            options['check_' + name] = measurements(check)
+    trial = Trial(row, options, withheld, [p.score for p in paths], target)
+    trial.poses = player_window(ts, players, start, duration)
+    if crops is None or sum(bool(crops[i]) for i in range(first, stop)) < 4:
+        return trial
+    # Decode a separate branch. A weak crop cannot bootstrap a flight.
+    augmented = []
+    for i, frame in enumerate(frames, first):
+        time = min(duration, max(0., ts[i] - start))
+        extra = [Peak(i, time, (x, y), .5, weak=True, crop=True)
+                 for x, y in crops[i] if 0 <= x < width and 0 <= y < height]
+        augmented.append(frame + extra)
+    paths = trajectories(augmented, camera, duration, target, players)
+    if paths:
+        times = [p.time for p in paths[0].points if p.crop]
+        if len(times) >= 4:
+            train = [frame for i, frame in enumerate(augmented, first) if i % 5 != 2]
+            checks = trajectories(train, camera, duration, target, players)
+            if check := paired_path(paths[0], checks):
+                options['crop'] = measurements(paths[0])
+                options['check_crop'] = measurements(check)
+                trial.crop_times = times
+    return trial
 
 
 def variants(trials):
@@ -177,20 +215,20 @@ def launch_penalty(fit, target):
     return max(0, ceil((-6 - distance) / 2))
 
 
-def choose(trial, fits):
+def _motion_choice(trial, fits, votes, rejected):
     """Switch conservatively. Absence of a supported alternative is a valid result."""
     baseline = fits['original']
     resolved = baseline['method'] != 'unresolved'
-    votes = {name: support(fits.get('check_' + name, {}), trial.original['input']['camera'],
-                           trial.withheld)
-             for name in trial.options if not name.startswith('check_')}
+    resolved = resolved and 'original' not in rejected
     fallback = 'original' if resolved else None
     if not trial.scores:
         return fallback, 'no_motion_support', votes
     # Only a close competitor can displace the primary 2D track. Require a
     # clear validation margin over every plausible alternative including null.
     contenders = [f'path{i}' for i, score in enumerate(trial.scores)
-                  if score >= .8 * trial.scores[0]]
+                  if score >= .8 * trial.scores[0] and f'path{i}' not in rejected]
+    if not contenders:
+        return fallback, 'no_supported_path', votes
     winner = max(contenders, key=votes.get)
     runner = max((votes[k] for k in contenders if k != winner), default=0)
     if votes[winner] < runner + 2:
@@ -208,20 +246,82 @@ def choose(trial, fits):
     return winner, 'validated_alternative', votes
 
 
-def select(trials, directory):
+def _crop_choice(fits, votes, target, incumbent, rejected):
+    """A recovery can add a confirmed bounce but cannot replace an existing one."""
+    if 'crop' not in votes or 'crop' in rejected or 'check_crop' not in fits:
+        return False
+    if incumbent and fits[incumbent]['refined_bounce_s'] is not None:
+        return False
+    full, reduced = fits['crop'], fits['check_crop']
+    if full['method'] == 'unresolved' or reduced['method'] == 'unresolved':
+        return False
+    bounce, check = full['refined_bounce_s'], reduced['refined_bounce_s']
+    if bounce is None or check is None or abs(bounce-check) > .045:
+        return False
+    # Crop-only validation would let a self-consistent distractor confirm
+    # itself. Require independent WASB support and preserve existing coverage.
+    budget = max(4, votes.get(incumbent, 0))
+    return votes['crop'] >= budget + launch_penalty(full, target)
+
+
+def choose(trial, fits, audit=None):
+    """Evaluate the original and every alternative against the no-shot case."""
+    camera = trial.original['input']['camera']
+    votes = {name: support(fits.get('check_' + name, {}), camera, trial.withheld)
+             for name in trial.options if not name.startswith('check_')}
+    rejected, details = {}, {}
+    window = trial.original['input'].get('duration_s', inf)
+    for name, count in votes.items():
+        fit = fits[name]
+        if fit['method'] == 'unresolved':
+            continue
+        if not fit['samples']:
+            rejected[name] = 'unsupported_fragment'
+            continue
+        m = evidence(fit, trial.options[name], count, trial.poses, trial.target)
+        bad = not isfinite(launch_penalty(fit, trial.target))
+        competing = explanation(m, bad, fit['refined_bounce_s'] is not None, window)
+        if competing:
+            rejected[name] = competing
+        details[name] = dict(m, incompatible_launch=bad, competing=competing)
+    choice, reason, _ = _motion_choice(trial, fits, votes, rejected)
+    if _crop_choice(fits, votes, trial.target, choice, rejected):
+        choice, reason = 'crop', 'validated_rebound'
+    if choice is None and 'original' in rejected:
+        reason = rejected['original']
+    if audit is not None:
+        activity = contact_activity(trial.poses)
+        veto = rejection_reason(details, activity, window) if choice is None else None
+        audit.update(evidence=details, contact_activity=activity, hit_rejection=veto,
+                     reject_hit=veto is not None, crop_times_s=trial.crop_times if choice == 'crop' else [])
+    return choice, reason, votes
+
+
+def _empty_fit(fit, reason):
+    # A rejected original can have a completely populated metric result.
+    # Do not leak any of its speed, contact or spin estimates to the overlay.
+    return dict(id=fit['id'], method='unresolved',
+                reason=fit.get('reason', reason) if fit['method'] == 'unresolved' else reason,
+                confidence=[], phase_logit=[], samples=[], speed_kmh=None,
+                detected_bounce=None, refined_bounce_s=None, incoming_span_s=None,
+                landing_m=None, spin={'status': 'abstain', 'rpm': None, 'class': None},
+                neural_spin_rad_s=None, stroke=None)
+
+
+def select(trials, directory, events=None):
     with (directory / 'fits.jsonl').open() as stream:
         results = {r['id']: r for r in map(json.loads, stream)}
     shots, physics, decisions = [], [], []
     for i, trial in enumerate(trials):
         fits = {k: results[f'{i}_{k}'] for k in trial.options}
-        choice, reason, votes = choose(trial, fits)
+        audit = {}
+        choice, reason, votes = choose(trial, fits, audit)
         row = trial.original
         decisions.append(dict(id=row['id'], choice=choice, reason=reason,
-                              motion_scores=trial.scores, held_out_matches=votes))
+                              motion_scores=trial.scores, held_out_matches=votes, **audit))
         if choice is None:
-            # Preserve the event and unresolved result for the overlay, but
-            # don't present a spliced track as a set of selected observations.
-            fit = dict(fits['original'], confidence=[], phase_logit=[])
+            # Keep all rows addressable by their original IDs for review.
+            fit = _empty_fit(fits['original'], reason)
             detections = []
         else:
             fit = fits[choice]
@@ -230,6 +330,10 @@ def select(trials, directory):
         physics.append(dict(fit, id=row['id']))
     for name, rows in [('shots', shots), ('physics', physics), ('decisions', decisions)]:
         write_rows(directory / f'{name}.jsonl', rows)
+    if events is not None:
+        hits = [dict(hit, id=d['id']) for hit, d in zip(events['hits'], decisions, strict=True)
+                if not d['reject_hit']]
+        write_rows(directory / 'events.jsonl', [dict(events, hits=hits)])
 
 
 def main():
@@ -237,16 +341,18 @@ def main():
     for name in ('shots', 'events', 'candidates', 'binary', 'checkpoint', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=Path)
+    parser.add_argument('--crops', type=Path, help='optional native crop measurements by frame')
     args = parser.parse_args()
     events = json.loads(args.events.read_text())
     data = json.loads(args.candidates.read_text())
     if events.get('video_sha256', data['video_sha256']) != data['video_sha256']:
         parser.error('events and candidates refer to different videos')
     cache = read_cache(data, json.loads(args.players.read_text()) if args.players else None)
+    crops = read_crops(data, json.loads(args.crops.read_text())) if args.crops else None
     with args.shots.open() as stream:
-        trials = [prepare(r, e, cache) for r, e in zip(map(json.loads, stream), events['hits'], strict=True)]
+        trials = [prepare(r, e, cache, crops) for r, e in zip(map(json.loads, stream), events['hits'], strict=True)]
     infer(trials, args.output, args.binary, args.checkpoint)
-    select(trials, args.output)
+    select(trials, args.output, events)
 
 
 if __name__ == '__main__':
