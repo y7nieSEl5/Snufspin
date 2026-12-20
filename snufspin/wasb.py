@@ -35,7 +35,10 @@ def _selected_frames(frames, window_size, detect, tracker):
         yield frame_index, tracker.update(pending.pop(frame_index, []))
 
 
-def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4) -> dict:
+def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4,
+             *, peak_sink=None, recovery_threshold: float | None = None) -> dict:
+    if recovery_threshold is not None and not .1 <= recovery_threshold <= .5:
+        raise ValueError("recovery peak threshold must be in [0.1, 0.5]")
     if threads < 1:
         raise ValueError("--threads must be positive")
     try:
@@ -101,15 +104,28 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         warped = cv2.warpAffine(rgb, forward, input_wh, flags=cv2.INTER_LINEAR)
         return transform(Image.fromarray(warped))
 
+    peaks = [[] for _ in video.timestamps_s] if recovery_threshold is not None else None
+    window_start = 0
+
     def detect(window):
+        nonlocal window_start
         tensor = torch.cat(tuple(window), dim=0).unsqueeze(0).to(device)
         outputs = postprocessor.run(model(tensor), inverse)[0]
         for offset in range(cfg["model"]["frames_out"]):
             heatmap = outputs[offset][0]
+            if peak_sink is not None or peaks is not None:
+                from .recovery import weak_peaks
+                weak = weak_peaks(heatmap["hm"], heatmap["trans"])
+                if peaks is not None:
+                    peaks[window_start + offset].extend(weak)
+                if peak_sink is not None:
+                    peak_sink(window_start + offset, weak)
             yield [
                 {"xy": xy, "score": score, "scale": 0}
                 for xy, score in zip(heatmap["xys"], heatmap["scores"])
             ]
+
+        window_start += 1
 
     points = []
     # The upstream tracker spells infinity np.Inf, removed in NumPy 2.
@@ -126,7 +142,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         if needs_inf_alias:
             del np.Inf
 
-    return track_report(video, tuple(points), {
+    report = track_report(video, tuple(points), {
         "engine": "wasb-tennis",
         "upstream_revision": revision,
         "weights_sha256": WEIGHTS_SHA256,
@@ -145,3 +161,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         "tracker": cfg["tracker"]["name"],
         "max_displacement_px": cfg["tracker"]["max_disp"],
     })
+    if peaks is not None:
+        from .recovery import recover
+        return recover(report, peaks, recovery_threshold)
+    return report
