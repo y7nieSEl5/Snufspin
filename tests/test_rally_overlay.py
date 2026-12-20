@@ -13,7 +13,7 @@ def camera(sign):
                 principal_px=[960, 544], focal_px=[500, 500], image_size_px=[1920, 1088])
 
 
-def sample(sides, untimed_xy=(18, 6, .033)):
+def sample(sides, untimed_xy=(18, 6, .033), image_contacts=None):
     hits, shots, results = [], {}, {}
     for i, side in enumerate(sides):
         direction = 'incoming_to_far' if side == 'N' else 'incoming_to_near'
@@ -22,7 +22,7 @@ def sample(sides, untimed_xy=(18, 6, .033)):
         results[i] = dict(refined_bounce_s=.5 if i == 0 else None, landing_m=[18, 6, .033] if i == 0 else untimed_xy,
                           samples=[], speed_kmh=60+i, stroke='volley',
                           spin={'class': 'topspin', 'rpm': 500})
-    return RallyOverlay(hits, shots, results, 60)
+    return RallyOverlay(hits, shots, results, 60, image_contacts=image_contacts)
 
 
 class TestRallyOverlay(unittest.TestCase):
@@ -87,6 +87,30 @@ class TestRallyOverlay(unittest.TestCase):
         without = sample('NF', None)
         for t in (3, 3.3, 3.99, 4.6):
             np.testing.assert_array_equal(self.render(with_estimate, t)[0], self.render(without, t)[0])
+
+    def test_image_contact_is_map_only_and_never_duplicates_a_fit(self):
+        mark = dict(time_s=.25, contact_m=[7, 4, .033])
+        replay = sample('NFN', image_contacts={0: mark, 1: mark})
+        self.assertEqual(replay.bounce_times, [1.5])
+        self.assertEqual(replay.image_times, [3.25])
+        self.assertIsNone(replay.calls[1].view.contact)
+        self.assertIsNone(replay.calls[1].bounce)
+        x, y = mini(mark['contact_m'], True)
+        before = replay._right(1, 3.249, False)
+        at = replay._right(1, 3.25, False)
+        later = replay._right(2, 5.6, False)
+        for tile in (at, later):
+            np.testing.assert_array_equal(tile[y, x], before[y, x])
+            np.testing.assert_array_equal(tile[y, x+8], FAR)
+        self.assertFalse(np.array_equal(before[y, x+8], FAR))
+        np.testing.assert_array_equal(replay._right(1, 3.249, False), before)
+        np.testing.assert_array_equal(self.render(replay, 3.3)[0][300:],
+                                      self.render(sample('NFN'), 3.3)[0][300:])
+
+    def test_image_contact_must_be_finite_and_in_window(self):
+        for t, x in ((-.1, 1), (1.01, 1), (float('nan'), 1), (.25, float('inf'))):
+            with self.assertRaises(ValueError):
+                sample('NF', image_contacts={1: dict(time_s=t, contact_m=[x, 3])})
 
     def test_no_early_ring_on_either_surface(self):
         replay = sample('N')

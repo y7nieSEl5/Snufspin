@@ -180,22 +180,32 @@ def board_base():
     return tile
 
 
-def map_tile(background, call, count, landed):
+def map_tile(background, call, count, landed, image_count=None, estimate=None):
     tile = Image.fromarray(background)
     d = ImageDraw.Draw(tile)
-    label(d, (16, 17), 'BOUNCES', 18, MUTED, bold=True)
-    label(d, (120, 17), str(count), 22, bold=True)
+    if image_count is None:
+        label(d, (16, 17), 'BOUNCES', 18, MUTED, bold=True)
+        label(d, (120, 17), str(count), 22, bold=True)
+    else:
+        d.ellipse((13, 12, 23, 22), fill=TEXT)
+        label(d, (30, 17), f'FIT {count}', 18, bold=True)
+        d.ellipse((109, 11, 121, 23), outline=TEXT, width=2)
+        label(d, (129, 17), f'IMAGE {image_count}', 18, bold=True)
     if call is None:
         mode = 'Waiting'
+    elif estimate is not None:
+        mode = 'Rebound'
     elif call.bounce is not None:
         mode = 'Two-arc fit'
     else:
         mode = 'Unresolved' if call.view.speed == '--' else 'One arc'
-    label(d, (MAP_W-16, 17), mode, 20, anchor='rm')
-    where = call.view.contact if landed else None
-    label(d, (16, MAP_H-16), 'LANDING', 18, MUTED, bold=True)
-    text = f'({where[0]:.2f}, {where[1]:.2f}) m' if where is not None else '—'
-    color = OUTGOING if landed else MUTED
+    label(d, (MAP_W-16, 17), mode, 20, anchor='rm', width=140)
+    where = call.view.contact if landed else estimate
+    caption = 'IMAGE EST.' if estimate is not None else 'LANDING'
+    label(d, (16, MAP_H-16), caption, 18, MUTED, bold=True)
+    digits = 1 if estimate is not None else 2
+    text = f'({where[0]:.{digits}f}, {where[1]:.{digits}f}) m' if where is not None else '—'
+    color = OUTGOING if where is not None else MUTED
     label(d, (MAP_W-16, MAP_H-16), text, 23, color, anchor='rm', bold=True)
     return np.array(tile)
 
@@ -224,7 +234,13 @@ def active_trace(frame, call, now, landed, debug_detections):
 class RallyOverlay:
     """Draw in place on BGR frames. Model inputs and results are indexed by call ID."""
 
-    def __init__(self, hits, shots, physics, fps, *, debug_detections=False):
+    def __init__(self, hits, shots, physics, fps, *, debug_detections=False,
+                 image_contacts=None):
+        """Optional image contacts are map-only estimates keyed by shot ID.
+
+        Each has shot-relative time_s and court contact_m. A fitted bounce
+        always takes precedence. Untimed forecasts remain hidden.
+        """
         self.debug_detections = debug_detections
         self.step = 1 / fps
         self.calls = [Call.from_model(i, h, shots[h['id']]['input'], physics[h['id']])
@@ -236,18 +252,29 @@ class RallyOverlay:
         self.history = []
         recent = {'near': [], 'far': []}
         self.dots = []
-        for c in self.calls:
+        self.image_dots = []
+        self.estimates = {}
+        for i, c in enumerate(self.calls):
             self.history.append((tuple(recent['near']), tuple(recent['far'])))
             recent[c.side] = [c.number-1, *recent[c.side][:ROWS]]
             if c.bounce is not None:
                 self.dots.append((c.bounce, mini(c.view.contact, self.positive), c.color))
+            elif image_contacts and hits[i]['id'] in image_contacts:
+                mark = image_contacts[hits[i]['id']]
+                time = c.start + mark['time_s']
+                point = tuple(mark['contact_m'][:2])
+                if not (c.start < time <= c.end and len(point) == 2 and np.isfinite(point).all()):
+                    raise ValueError('invalid image contact')
+                self.estimates[i] = (time, point)
+                self.image_dots.append((time, mini(point, self.positive), c.color))
         self.bounce_times = [t for t, _, _ in self.dots]
+        self.image_times = [t for t, _, _ in self.image_dots]
         self.board = board_base()
         self.tiles = [history_row(c) for c in self.calls]
         self._meter = lru_cache(maxsize=3)(lambda index: meter(
             self.calls[index] if index >= 0 else None))
-        self._board = lru_cache(maxsize=4)(lambda index, n, landed: map_tile(
-            self.board, self.calls[index] if index >= 0 else None, n, landed))
+        self._board = lru_cache(maxsize=4)(lambda index, n, landed, m, point: map_tile(
+            self.board, self.calls[index] if index >= 0 else None, n, landed, m, point))
 
     def _left(self, index, now):
         tile = self._meter(index).copy()
@@ -270,10 +297,16 @@ class RallyOverlay:
     def _right(self, index, now, landed):
         # The live ring and the permanent history use the same, unrounded clock.
         count = bisect_right(self.bounce_times, now)
-        tile = self._board(index, count, landed).copy()
+        image_count = bisect_right(self.image_times, now)
+        time, point = self.estimates.get(index, (math.inf, None))
+        estimate = point if time <= now else None
+        tile = self._board(index, count, landed,
+                           image_count if self.image_times else None, estimate).copy()
         top = BAR
         surface = tile[top:-top]
-        if index >= 0:
+        # A single-arc depth estimate can disagree with the image contact
+        # by metres. Keep its projected trail on the video only.
+        if index >= 0 and index not in self.estimates:
             call = self.calls[index]
             for path, color in zip(call.view.paths, (call.color, TEXT)):
                 points = [mini(p, self.positive) for t, p in path
@@ -281,6 +314,9 @@ class RallyOverlay:
                 if len(points) > 1:
                     line = np.array(points, np.int32) - np.array([0, top], np.int32)
                     cv2.polylines(surface, [line], False, color, 3, cv2.LINE_AA)
+        for _, (x, y), color in self.image_dots[:image_count]:
+            cv2.circle(surface, (x, y-top), 8, INK, 4, cv2.LINE_AA)
+            cv2.circle(surface, (x, y-top), 8, color, 2, cv2.LINE_AA)
         for _, point, color in self.dots[:count]:
             x, y = point
             cv2.circle(surface, (x, y-top), 7, INK, -1, cv2.LINE_AA)
@@ -288,6 +324,9 @@ class RallyOverlay:
         if landed:
             x, y = mini(self.calls[index].view.contact, self.positive)
             cv2.circle(surface, (x, y-top), 10, OUTGOING, 3, cv2.LINE_AA)
+        elif estimate is not None:
+            x, y = mini(estimate, self.positive)
+            cv2.circle(surface, (x, y-top), 13, OUTGOING, 2, cv2.LINE_AA)
         return tile
 
     def draw(self, frame, timestamp):
