@@ -1,6 +1,6 @@
 # Ball tracking, calibration, trajectory and rally decisions
 
-Updated December 11, 2026. The product workflow is on `main`. Research comparisons include `real-physics-two-arc` through `ca6ff52` and the linked rally, vision and player benchmarks. Each linked report keeps its setup, per-run results and reproduction steps. Use this log to pick an existing control before running another comparison. [Project setup](../README.md) · [Architecture](architecture.md) · [Upstream credits](../CREDITS.md)
+The product workflow is on `main`. Research comparisons include `real-physics-two-arc` through `ca6ff52` and the linked rally, vision and player benchmarks. Each linked report keeps its setup, per-run results and reproduction steps. Use this log to pick an existing control before running another comparison. [Project setup](../README.md) · [Architecture](architecture.md) · [Upstream credits](../CREDITS.md)
 
 ## Scope and decisions in force
 
@@ -8,7 +8,7 @@ Updated December 11, 2026. The product workflow is on `main`. Research compariso
 - **Ball observations.** Keep official WASB Tennis at stride 1 as the default. Use raw measured detections or manual centers as flight-fit evidence and preserve the provenance of inferred points.
 - **Court geometry.** Default to TEXflip LETR, vanishing-direction grouping, and direct segment fitting with GeoCalib intrinsics. Keep the crossing solver, including its guarded Farin fallback, available for comparison and manual landmarks. [Current calibration architecture](architecture.md#3-court-and-camera-calibration)
 - **Airborne reconstruction.** The product baseline fits one manually bounded flight with a checked full camera and fixed gravity. Use video-estimated cameras for automatic runs and supplied CalTennis cameras as benchmark controls. Keep direct gravity and drag on the shared frames in learned-model comparisons. The research checkpoints have much broader synthetic coverage than real stereo coverage.
-- **Research direction.** Use procedural launches and rallies. Keep AD-based runs as historical controls and CalTennis sessions as held-out footage. The targeted model, automatic event tagging, pose features for the tagger, and downtime masks remain experimental.
+- **Training data.** Procedural launches and rallies replaced AD-based training. Keep the earlier runs as controls and reserve CalTennis sessions for evaluation.
 - **Player observations.** Optional YOLO11m pose tracking on `main` supports player sidecars, frame review, and context export. Use the position provenance when interpreting clipping or occlusion. [Player CLI](../README.md#track-and-review-players)
 - **Use 3D where it adds information.** Metric flight helps with average speed, net clearance, apex and short occlusions. A visible bounce can be mapped directly to the metric court plane. Swing cues and event timing serve forehand/backhand, volleys and dead-time removal. Flight and bounce features can supplement shot and spin classification.
 
@@ -104,7 +104,7 @@ The metric court surface defines `z = 0`. A ball-center pixel at bounce is mappe
 | **Spin classification** | Adding rebound pixels and fitted velocities to the historical AD-trained heads raised held-out AD macro-F1 from 0.7151 to 0.7276. On ACE, all policies tied at 0.4594 macro-F1 with 283/516 calls and only 2/72 backspin labels correct among the resolved cases. Keep the heads as historical diagnostics. AD's recorded spin is also inconsistent with the aerodynamic sign observed in its paths, so these labels do not validate physical RPM. [Routed spin heads](https://github.com/y7nieSEl5/Snufspin/blob/ca6ff52551b1225ed032793302dc9911afc4fd1d/benchmarks/trajectory/spin_class/README.md) |
 | **Shared tennis physics and fresh Stage 2** | The synthetic grip-slip and drag/Magnus ODE refiner accepted 512/560 cases with noisy initial estimates and lowered median landing error from 1.01 m to 5.6 cm on those cases. Huber spin priors helped some matched kick serves but worsened the reported tail. The first fresh 160×4 neural model supplied phase, ray depth and uncertainty to the refiner. It accepted 5,157/5,620 held-out two-arc clips with 7.8 cm median landing error and abstained on spin for all 1,873 truncated flights. A validation-only 1.419 uncertainty multiplier raised same-report ±2σ coverage from 90.61% to 94.94%. Coverage after gating was much worse when the bounce was more than one frame off. Repeat the timing breakdown for each checkpoint. [Physics, fresh training and spin calibration](https://github.com/y7nieSEl5/Snufspin/blob/ca6ff52551b1225ed032793302dc9911afc4fd1d/rust/shot-model/README.md#two-arc-rk4-refiner) |
 
-### Current trajectory research
+### Trajectory benchmarks
 
 | Comparison | Result and decision |
 | --- | --- |
@@ -147,6 +147,15 @@ Reserve CalTennis for evaluation. Train on procedural rallies and corrupt the ba
 | **Visual review** | The analysis renderer uses source-frame indices and the original video clock to show measured vs. reprojected points, supported incoming and outgoing motion, an inset court and available speed and spin. Keep this as a replay and diagnosis tool. Agreement in the overlay alone cannot verify metric depth or confirm a hit. [Renderer setup](https://github.com/y7nieSEl5/Snufspin/blob/db46c01f4b9fab578200a79c299458bb6adce17f/README.md) |
 
 **Next comparison.** Reuse the frozen ball-only v3 calls, E2E-Spot activity intervals and complete three-clip review before retraining or regenerating features. For a new result, audit on unseen sessions and report hit precision/recall at ±50 and ±100 ms, retained live time, removed downtime, opening-contact coverage and missed-event examples. Match the input and score windows when passing detected shots to the 3D fitter.
+
+### Does 3D improve hit detection?
+
+Keep the Combined detector as the reference. Neither of the following changes improved shot separation on the reviewed clips. Reuse these runs when comparing changes to the detector or its inputs.
+
+| Change | Decision and evidence |
+| --- | --- |
+| [Train with 3D positions and velocities](https://github.com/y7nieSEl5/Snufspin/blob/6b42bb38abffa03609f756d63d12b87323f38ed3/benchmarks/trajectory/rally-tagger/flight-aux.md) | Both loss weights (0.03 and 0.10) matched the same 33 validation hits within 100 ms as the control. The larger weight removed five false calls but lost a correct hit on the historical set. Keep the control until the precision gain repeats. |
+| [Edit detections using projected flight paths](https://github.com/y7nieSEl5/Snufspin/blob/fe33529fb0d42ec672a4489a22a2d9a9f568c9c3/benchmarks/trajectory/rally-tagger/feedback.md) | On five reused clips, compare the associated track with one and two editing passes. Matches within 100 ms stayed at 101 for v3 and 95 for v5b. Both lost two matches within 50 ms after the first pass. Skip repeated edits with these thresholds. |
 
 ## Superseded research branches
 
