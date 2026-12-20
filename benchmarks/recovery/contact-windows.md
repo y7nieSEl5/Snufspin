@@ -57,3 +57,34 @@ All previous 100 ms hit and bounce matches survived. The October 2 overhead spli
 The onset values are sigmoid model scores. Replaying the frozen v3 weights and decoder reproduced all 98 upstream calls within 1 ms. Allowing starts from both additional same-direction states with the same scores recovered both gap examples, but increased unfiltered calls from 98 to 112 and unmatched calls from 54 to 65. The local rules instead use the saved frame scores and window geometry. They do not require instrumenting the decoder.
 
 These clips informed the rules. The precision change from 53.0% to 62.8% and recall change from 69.8% to 85.7% apply only to this replay. A correct time does not establish the correct direction, 3D speed or landing location. Keep the pass opt-in.
+
+## Optional recovery from distant swings
+
+Run the adapter above with `--swings` and add `--swing-video clean.mp4` to the selector. Use the exact recording from the candidate cache. The selector checks the video digest, size and frame count. It requires full frame-aligned players, contact scores and at least one existing shot for camera calibration. This experiment targets fixed end-court video at about 60 fps. It adds no dependencies to the default path.
+
+The adapter scans each distant player with all ball samples removed before pose features are built. This avoids choosing the player via the existing ball track. A visible player's local peak of at least 0.30 within ±350 ms can open a search at least 450 ms from another contact. A peak alone cannot create a call.
+
+1. In the next 20–560 ms, look for bright yellow-green spots against both the local background and the same pixels four frames earlier and later. Exclude visible player boxes. Keep up to 24 peaks per frame.
+2. Fit a quadratic to short straight-line seeds. Count each frame once. Reserve every fourth source frame and its temporal references for confirmation. Require at least eight fitting frames spanning 300 ms, the first within 150 ms, and at least three reserved frames spanning 120 ms. The inlier radius is 4% of player height. These are checks on a local track, not independent test data.
+3. Require at least one player height of travel, an initially rising arc with downward curvature, and a launch within 0.65 heights of a visible wrist. Estimate contact at the swing peak plus up to 50 ms, snapped to the source clock and capped one frame before the first observed point.
+4. Follow measured spots for up to 2.2 s from the swing, stopping at the next hit or a gap over 140 ms. Allow a single velocity change at a possible rebound. Only the fitter can declare a bounce. Trim an overlapping preceding window and refit both shots. Never transfer the old tail by default.
+5. For a new hit, use WASB to check the native path. Do not let it replace the path with a competing ball. Require at least two withheld WASB matches plus the selector's launch penalty before reporting 3D metrics. A hit with insufficient depth support can retain its observed pixels and have unresolved physics.
+
+Inspect `swing_audit.jsonl` for every search and its outcome. `contact_edits.jsonl` still lists the earlier retiming and split edits. Recovered calls carry `source: native_swing` in the contact and surviving event files. Read `decisions.jsonl` for the final fit and ownership checks.
+
+### Development replay
+
+The same three assisted pilot reviews informed this pass. All prior hit matches at 50 and 100 ms and bounce matches at 100 ms survived the full replay.
+
+| Pass | Calls | Hit matches / 63 | Unmatched | Within 50 ms | Separated / 53 | Bounce matches / 62 |
+|---|---:|---:|---:|---:|---:|---:|
+| Contact refinement | 86 | 54 | 32 | 42 | 39 | 39 |
+| Add native departures only | 87 | 56 | 31 | 44 | 41 | 38 |
+| Follow the ball and check depth | 87 | 56 | 31 | 44 | 41 | 39 |
+
+- March 9 at 7.257 s had a 0.384 swing peak. The new call at 7.224 s had 22 fitting and seven confirmation frames, then 84 measured positions in total. Zero withheld WASB matches left the 3D result unresolved.
+- March 9 at 45.179 s had a 0.958 peak. The new call at 45.179 s had 17 fitting and four confirmation frames, then 86 positions in total. Eleven withheld WASB frames supported the fit. Following the ball recovered the 46.509 s bounce previously attributed to the 43.266 s call. After trimming, that earlier track was outside the court and the selector removed the call. It had been 490 ms late for the 42.776 s mark, which now has no call within half a second.
+- The March 9 low reaches at 22.122 and 42.776 s scored only 0.003 and 0.029 within ±200 ms. A diagnostic search centered manually near the first mark found a coherent arc. That search was excluded from scoring. The March 4 tap at 54.230 s is on the near side. These three marks have no call within 500 ms.
+- March 4 had seven rejected searches. October 2 had no eligible peak. Nine downtime calls remain across the pilots. On the separate assisted E2 check, both proposals failed the travel or span requirements. Inputs stayed unchanged at 35 matches from 35 calls against 36 marks. E2 used the nearest sparse pose within 25 ms for the crop checks and has no aligned bounce truth.
+
+The phase, reach and travel thresholds are development choices. The measured precision of 64.4% and recall of 88.9% at 100 ms do not establish performance on new footage. A coherent background flight coinciding with a swing is still a possible false positive.

@@ -11,6 +11,7 @@ import numpy as np
 
 from .court import LENGTH, DOUBLES_WIDTH
 from .contact_windows import ContactScores, refine
+from .swing_recovery import recover
 from .trajectory_selector import Peak, trajectories
 from .flight_evidence import contact_activity, evidence, explanation, player_window, rejection_reason
 
@@ -96,6 +97,11 @@ def prepare(row, event, cache, crops=None):
     options = {'original': s['detections']}
     if len(base) >= 2:
         options['check_original'] = base
+    poses = player_window(ts, players, start, duration)
+    if event.get('source') == 'native_swing':
+        # The old WASB path can belong to another court. For new contacts
+        # use WASB only to check the native path, never to replace it.
+        return Trial(row, options, withheld, [], target, poses=poses)
     paths = trajectories(frames, camera, duration, target, players)
     checks = trajectories(validation, camera, duration, target, players) if paths else []
 
@@ -115,8 +121,7 @@ def prepare(row, event, cache, crops=None):
         options[name] = measurements(path)
         if check := paired_path(path, checks):
             options['check_' + name] = measurements(check)
-    trial = Trial(row, options, withheld, [p.score for p in paths], target)
-    trial.poses = player_window(ts, players, start, duration)
+    trial = Trial(row, options, withheld, [p.score for p in paths], target, poses=poses)
     if crops is None or sum(bool(crops[i]) for i in range(first, stop)) < 4:
         return trial
     # Decode a separate branch. A weak crop cannot bootstrap a flight.
@@ -318,12 +323,16 @@ def select(trials, directory, events=None):
         audit = {}
         choice, reason, votes = choose(trial, fits, audit)
         row = trial.original
+        if (events is not None and events['hits'][i].get('source') == 'native_swing'
+                and choice == 'original' and votes[choice] < 2 + launch_penalty(fits[choice], trial.target)):
+            # Native frames can support the hit without validating depth.
+            choice, reason = None, 'unconfirmed_swing_fit'
         decisions.append(dict(id=row['id'], choice=choice, reason=reason,
                               motion_scores=trial.scores, held_out_matches=votes, **audit))
         if choice is None:
             # Keep all rows addressable by their original IDs for review.
             fit = _empty_fit(fits['original'], reason)
-            detections = []
+            detections = trial.options['original'] if reason == 'unconfirmed_swing_fit' else []
         else:
             fit = fits[choice]
             detections = trial.options[choice]
@@ -344,7 +353,10 @@ def main():
     parser.add_argument('--players', type=Path)
     parser.add_argument('--crops', type=Path, help='optional native crop measurements by frame')
     parser.add_argument('--contacts', type=Path, help='optional frame and swing scores for raw directional shots')
+    parser.add_argument('--swing-video', type=Path, help='search for distant departures in the source video')
     args = parser.parse_args()
+    if args.swing_video and not (args.contacts and args.players):
+        parser.error('--swing-video requires --contacts and --players')
     events = json.loads(args.events.read_text())
     data = json.loads(args.candidates.read_text())
     if events.get('video_sha256', data['video_sha256']) != data['video_sha256']:
@@ -354,10 +366,18 @@ def main():
     with args.shots.open() as stream:
         shots = list(map(json.loads, stream))
     if args.contacts:
-        scores = ContactScores(json.loads(args.contacts.read_text()), data['video_sha256'], cache[0], events['id'])
+        signals = json.loads(args.contacts.read_text())
+        scores = ContactScores(signals, data['video_sha256'], cache[0], events['id'])
         events, shots, edits = refine(events, shots, scores, cache[3])
+        if args.swing_video:
+            if 'swings' not in signals:
+                parser.error('generate contacts with --swings for --swing-video')
+            events, shots, audit = recover(events, shots, scores, signals['swings'], cache[3],
+                                           args.swing_video, data['video_sha256'])
     trials = [prepare(r, e, cache, crops) for r, e in zip(shots, events['hits'], strict=True)]
     infer(trials, args.output, args.binary, args.checkpoint)
+    if args.swing_video:
+        write_rows(args.output / 'swing_audit.jsonl', audit)
     if args.contacts:
         write_rows(args.output / 'contact_edits.jsonl', edits)
         write_rows(args.output / 'contact_events.jsonl', [events])
