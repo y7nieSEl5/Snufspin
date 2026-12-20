@@ -21,10 +21,13 @@ RECOVERY = ("toss", "multi", "combined")
 
 def modes(frozen):
     """The prefilled arm is part of the frozen file, never a mutable session option."""
-    if any("flights" in row or "near_serve" in row for row in frozen.values()):
+    ownership = any("ownership" in row for row in frozen.values())
+    if ownership or any("flights" in row or "near_serve" in row for row in frozen.values()):
         all_modes = MODES + RECOVERY + (
             "refined", "rescan", "competitive", "near_serve", "flights"
         )
+        if ownership:
+            all_modes += ("ownership",)
         require(
             all(all(name in row for name in all_modes) for row in frozen.values()),
             "Incomplete flight comparison",

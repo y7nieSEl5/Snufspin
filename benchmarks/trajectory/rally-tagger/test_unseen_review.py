@@ -135,13 +135,31 @@ class UnseenTests(unittest.TestCase):
         self.assertEqual(result["pooled"]["near_serve"]["matched"], 0)
         self.assertEqual(result["pooled"]["flights"]["matched"], 1)
 
+    def test_ownership_prefill_keeps_flight_control(self):
+        path = self.root / "frozen.json"
+        data = json.loads(path.read_text())
+        row = data["u1"]
+        row.update(
+            toss=[], multi=[], combined=[], refined=[], rescan=[], competitive=[],
+            near_serve=[], flights=[{"time_s": 0.2}], ownership=[{"time_s": 0.7}],
+        )
+        path.write_text(json.dumps(data))
+        session, _, frozen = prepare(self.root)
+        draft = session.state["clips"]["u1"]
+        self.assertEqual(draft["marks"], [{"kind": "hit", "frame": 7}])
+        draft["done"] = True
+        result = evaluate(session, frozen)
+        self.assertEqual(result["prefill"], "ownership")
+        self.assertEqual(result["pooled"]["flights"]["matched"], 0)
+        self.assertEqual(result["pooled"]["ownership"]["matched"], 1)
+
     def test_partial_flight_comparison_rejected(self):
         path = self.root / "frozen.json"
         data = json.loads(path.read_text())
         data["u1"].update(
             toss=[], multi=[], combined=[], refined=[], rescan=[], competitive=[],
         )
-        for key in ("near_serve", "flights"):
+        for key in ("near_serve", "flights", "ownership"):
             data["u1"][key] = []
             path.write_text(json.dumps(data))
             with self.assertRaisesRegex(ValueError, "Incomplete flight comparison"):

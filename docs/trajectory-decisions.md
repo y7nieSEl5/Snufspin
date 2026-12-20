@@ -48,6 +48,8 @@ Six extra calls were serve tosses. A post-review `--serve-toss` experiment match
 
 **Local flight selection after batch D.** Keep the [flight selector](../benchmarks/trajectory/rally-tagger/flight-bank.md) opt-in. The [frozen detector](../benchmarks/trajectory/rally-tagger/independent-d.md) matched 11/27 hits with five extras on D1, D2 and D4. Near serves raised this to 13/27. Selecting local departures, reversals and tosses and rejecting outward flights beyond player reach reached 18/27 with three extras. No earlier matches were lost. The new pass can start with zero prior calls. D3 moved from zero to four of seven estimated marks and remains a visibility diagnostic outside the primary comparison. The reviewed clips informed these changes. Test new footage before promotion. Preserve the original measurements for reconstruction.
 
+**Contact ownership after batch E.** Freeze the [optional ownership pass](../benchmarks/trajectory/rally-tagger/contact-ownership.md) alongside local flights for the next independent review. On E1 it recovered three short far returns, moving from 13/21 to 16/21 with no extras. E2 stayed at 34/36 with one extra. The provisional E3 review gained one match and lost three extras. Earlier U/B/C lost one extra on B6 with every match retained. D and the six training controls were unchanged. The reviewed errors informed the rules. Keep the application default and reconstruction tracks unchanged pending independent evaluation.
+
 ## 2D tracking and candidate selection
 
 | Work | Result and decision |
