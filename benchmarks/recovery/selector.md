@@ -76,3 +76,31 @@ The same guarded fitter and adaptive bounce option reproduced all 71 demo contro
 No previously resolved window or previously matched bounce was lost. The launch checks were refined after inspecting these recordings, including a distracting track during reviewed downtime. These results are development evidence. Evaluate on untouched recordings before enabling by default.
 
 On March 9 shots 32–35, the selected paths agreed with 154 of 161 manually retained points and none of the 55 provisionally rejected points at the same frame within 8 pixels. They introduced 34 additional locations that have no point labels. Shots 32 and 33 matched the reviewed bounces within 5 and 7 ms. Shot 34 has a new unmarked bounce and a late first observation, so its launch timing and speed need review. Shot 35 has a single arc.
+
+## Shot classification
+
+The selector adds `classification` to each retained, directional hit in `physics.jsonl`. The rally overlay reads it and falls back to the original `stroke` for older files. Classification leaves the original fitter fields, event times and selection decisions intact.
+
+Replay a saved single-clip run with its matching player cache into a new directory using
+
+```sh
+python -m benchmarks.recovery.classify_shots outputs/selected players.json outputs/classified
+```
+
+Both commands accept `--near-hand left` and `--far-hand left`. The default is right-handed. These are the tracker's court halves (near at X=0, far at X=23.77), which can be reversed on screen. Settings apply to a whole half for the entire clip. Mixed-handed doubles and players switching ends need per-player metadata. For old events without a video digest, check the recording identity before replay.
+
+| Field | Interpretation |
+| --- | --- |
+| `wing` | Forehand or backhand. The racket wrist is measured relative to the torso from 210 ms before to 160 ms after contact. A large cross-body sweep can override a late contact estimate. Close to an end-on view, early ball position can resolve an ambiguous wrist. A second hand is optional. |
+| `pose` | Selected track, assumed hand, court X in metres, overhead cue and available lateral offsets in player heights. Positive offsets face the racket side. With multiple tracks, the early ball must identify a clear candidate. |
+| `incoming` | The preceding opponent window must reach this hit. A refined bounce supports `bounced`. A continuous elevated crossing reaching the receiver supports `airborne`. Gaps and uncertain bounces yield `unknown`. |
+| `family` | Groundstroke, volley, serve, overhead or null. Groundstroke can fall back to the fitter's groundstroke, lob or short label. Volley requires airborne evidence. Serve requires baseline position and evidence from arm elevation, early flight height or the fitter, with a service-box check for unusual opening poses. |
+| `style` | Groundstrokes use the guarded class or signed top RPM (flat within ±300). Serves use the guarded top RPM and the neural vertical-axis component. Low combined spin suggests flat, dominant positive top suggests kick, and dominant side suggests slice. Mixed or insufficient evidence yields null. |
+
+The serve thresholds are provisional. The fitter reports uncertainty for the top component only. Its negative value alone cannot identify a slice serve. The overlay shows the top component separately from the serve label.
+
+### Development replay
+
+On the three saved swing-recovery runs at base commit `5ee3a45`, the classifier assigned wings to 32/35 October 2 calls, 6/19 March 4 calls and 13/33 March 9 calls. It assigned groundstroke spin to 32/87 total calls. These are coverage counts across retained detector outputs, including possible false hits. The reference marks identify hit times only.
+
+October 2 at 18.89 s and 59.76 s exercises the ambiguous-wrist fallback on one-handed backhands. At 37.27 s the preceding flight supports a forehand volley. These clips informed rule development. None of the three runs produced a serve call. Evaluate serve recall, serve type and one-handed backhand errors on separately labeled recordings before treating these rules as calibrated.

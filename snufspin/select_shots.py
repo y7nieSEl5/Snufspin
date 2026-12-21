@@ -12,6 +12,7 @@ import numpy as np
 from .court import LENGTH, DOUBLES_WIDTH
 from .contact_windows import ContactScores, refine
 from .swing_recovery import recover
+from .shot_classification import annotate
 from .trajectory_selector import Peak, trajectories
 from .flight_evidence import contact_activity, evidence, explanation, player_window, rejection_reason
 
@@ -314,7 +315,7 @@ def _empty_fit(fit, reason):
                 neural_spin_rad_s=None, stroke=None)
 
 
-def select(trials, directory, events=None):
+def select(trials, directory, events=None, hands=None):
     with (directory / 'fits.jsonl').open() as stream:
         results = {r['id']: r for r in map(json.loads, stream)}
     shots, physics, decisions = [], [], []
@@ -338,12 +339,14 @@ def select(trials, directory, events=None):
             detections = trial.options[choice]
         shots.append(dict(row, input=dict(row['input'], detections=detections)))
         physics.append(dict(fit, id=row['id']))
-    for name, rows in [('shots', shots), ('physics', physics), ('decisions', decisions)]:
-        write_rows(directory / f'{name}.jsonl', rows)
     if events is not None:
         hits = [dict(hit, id=d['id']) for hit, d in zip(events['hits'], decisions, strict=True)
                 if not d['reject_hit']]
+        annotate(hits, {s['id']: s for s in shots}, {f['id']: f for f in physics},
+                 {t.original['id']: t.poses for t in trials}, hands)
         write_rows(directory / 'events.jsonl', [dict(events, hits=hits)])
+    for name, rows in [('shots', shots), ('physics', physics), ('decisions', decisions)]:
+        write_rows(directory / f'{name}.jsonl', rows)
 
 
 def main():
@@ -354,6 +357,9 @@ def main():
     parser.add_argument('--crops', type=Path, help='optional native crop measurements by frame')
     parser.add_argument('--contacts', type=Path, help='optional frame and swing scores for raw directional shots')
     parser.add_argument('--swing-video', type=Path, help='search for distant departures in the source video')
+    for side in ('near', 'far'):
+        parser.add_argument(f'--{side}-hand', choices=['right', 'left'], default='right',
+                            help=f'racket hand for the tracker {side} court half')
     args = parser.parse_args()
     if args.swing_video and not (args.contacts and args.players):
         parser.error('--swing-video requires --contacts and --players')
@@ -382,7 +388,7 @@ def main():
         write_rows(args.output / 'contact_edits.jsonl', edits)
         write_rows(args.output / 'contact_events.jsonl', [events])
         write_rows(args.output / 'contact_shots.jsonl', shots)
-    select(trials, args.output, events)
+    select(trials, args.output, events, dict(near=args.near_hand, far=args.far_hand))
 
 
 if __name__ == '__main__':

@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from . import court
+from .shot_classification import display_label
 from .analysis_overlay import INCOMING, OUTGOING, ShotView, pixel, project, trail
 
 
@@ -79,9 +80,18 @@ class Call:
         bounce = None if t is None else dict(
             time_s=t, contact_m=xy, estimate_used='shared',
             outgoing_path=[s for s in samples if s['time_s'] > t])
+        classification = prediction.get('classification')
+        stroke = display_label(classification) if classification else prediction['stroke']
+        spin = prediction['spin']
+        if classification:
+            spin = spin.copy()
+            if classification['family'] == 'serve':
+                spin['class'] = 'Top' if spin.get('rpm') is not None else None
+            elif classification['family'] == 'groundstroke':
+                spin['class'] = classification['style']
         result = dict(metric_track=dict(samples=before), bounce=bounce,
                       speed=dict(average_speed_kmh=prediction['speed_kmh']),
-                      stroke=dict(category=prediction['stroke']))
+                      stroke=dict(category=stroke))
         detections = inputs['detections']
         split = len(detections) if t is None else bisect_right([d['time_s'] for d in detections], t)
         view = ShotView(dict(camera=inputs['camera'], detections=detections[:split],
@@ -89,7 +99,7 @@ class Call:
         start = event['time_s']
         return cls(number, start, start + inputs['duration_s'],
                    hitter_side(event['direction'], view.camera), view,
-                   prediction['spin'])
+                   spin)
 
 
 @lru_cache(maxsize=32)
