@@ -252,11 +252,13 @@ class RallyOverlay:
         self.history = []
         recent = {'near': [], 'far': []}
         self.dots = []
-        for c in self.calls:
+        for c, hit in zip(self.calls, hits, strict=True):
             self.history.append((tuple(recent['near']), tuple(recent['far'])))
             recent[c.side] = [c.number-1, *recent[c.side][:ROWS]]
             if c.bounce is not None:
                 self.dots.append((c.bounce, mini(c.view.contact, self.positive), c.color))
+            for bounce in physics[hit['id']].get('additional_bounces', ()):
+                self.dots.append((c.start + bounce['time_s'], mini(bounce['landing_m'], self.positive), c.color))
         self.bounce_times = [t for t, _, _ in self.dots]
         self.board = board_base()
         self.tiles = [history_row(c) for c in self.calls]

@@ -20,7 +20,7 @@ python -m snufspin.select_shots \
 - `shots.jsonl` contains one existing fitter input per hit, in the same order. Each row contains `id` and `input` with the metric camera, `duration_s` and at least two original `detections` with shot-relative `time_s` and `pixel`. Use short hit windows. The association table is quadratic in the number of distinct candidates within a window.
 - The WASB export stores frame timestamps and per-frame `blobs` and `weak` lists of [x, y, score]. The pilot audit format with `frames[].candidates` is also accepted. Weak local maxima and connected-component scores have different scales.
 - Optional `--crops crops.json` supplies precomputed native-resolution proposals. Use the same `video_sha256` and `timestamps_s` as the candidate cache and a `pixels` array containing one list of [x, y] source-pixel pairs per frame. Use an empty list when no extra measurement exists. The selector does not schedule crops or run another detector.
-- Use `events.jsonl` for the filtered calls. Join `shots.jsonl` and `physics.jsonl` by ID. Both retain all original IDs for comparison. The overlay needs the recording ID and hit directions in the source events. Removing a hit does not extend either neighboring window.
+- Use `events.jsonl` for the filtered calls. Join `shots.jsonl` and `physics.jsonl` by ID. Both retain all original IDs for comparison. The overlay needs the recording ID and hit directions in the source events. Only an accepted [continuation](#flight-continuation) extends a neighboring window.
 - Inspect `reject_hit` and `hit_rejection` in `decisions.jsonl` separately from the fit decision. An abstention has an empty detection list, an unresolved result and a null choice in `decisions.jsonl`. Exclude those rows if running the fitter again. The full comparison is in `variants.jsonl` and `fits.jsonl`.
 
 Score one or more clip directories against the pilot review export. Each directory needs one keyed recording in `events.jsonl` and its ID-indexed `physics.jsonl`. The scorer checks the recording ID and any supplied video digest, then matches hits and bounces independently.
@@ -76,6 +76,31 @@ The same guarded fitter and adaptive bounce option reproduced all 71 demo contro
 No previously resolved window or previously matched bounce was lost. The launch checks were refined after inspecting these recordings, including a distracting track during reviewed downtime. These results are development evidence. Evaluate on untouched recordings before enabling by default.
 
 On March 9 shots 32–35, the selected paths agreed with 154 of 161 manually retained points and none of the 55 provisionally rejected points at the same frame within 8 pixels. They introduced 34 additional locations that have no point labels. Shots 32 and 33 matched the reviewed bounces within 5 and 7 ms. Shot 34 has a new unmarked bounce and a late first observation, so its launch timing and speed need review. Shot 35 has a single arc.
+
+## Flight continuation
+
+Add `--continuations` to the [contact replay](contact-windows.md#replay) with `--contacts` and `--players`. Include the same `--crops` proposals for both passes when available. This optional check runs after the existing retiming, trajectory selection and any native swing retry. It considers disjoint pairs of adjacent calls once. Rejected hits and native recoveries are protected.
+
+The second call needs a resolved fit, observed arm speed below 0.9 body heights/s and same-side swing agreement below 0.30 within 150 ms. A change of hitter also requires an incompatible fitted launch. This only permits testing a join.
+
+1. Rebase the second window onto the first clock and rerun the existing trajectory selector on up to 3.5 seconds. Within half a second of the boundary, both original tracks must agree with the joint path on at least three measurements and 60% of their points.
+2. The path decoded without validation frames must cross the boundary with a gap of at most 200 ms and predict at least four held-out WASB observations nearby, with support on both sides. Crop proposals cannot vote.
+3. Refit the joint window with the same guarded fitter. Require agreement with both tracks, a compatible launch, at least four held-out matches and at least as many as either individual fit. Preserve an existing first landing within 45 ms. When both windows have landings, keep the later one only if it has at least four supporting votes and a location. Otherwise leave the pair alone.
+
+Inspect `continuations/` for the refit inputs and results. The retained decision names the absorbed ID in `continuation` and records support in `bridge`. The absorbed row has `hit_rejection=flight_continuation`, `continued_from` and empty measurements and metrics. A second landing in `physics.jsonl` appears in `additional_bounces` on the retained shot clock. The scorer and replay map use it. It supplies no second launch, spin or continuous 3D reconstruction beyond the fit.
+
+### Development results
+
+Against d04449b on three assisted pilot reviews, the check joined March 9 calls at 5.239 and 20.746 s and October 2 calls at 6.573 and 26.916 s. March 4 stayed unchanged. These cases informed the check. First-pass and retry results were reused after matching all generated variant inputs. Joined fits were run afresh.
+
+| Output | Calls | Hits within 100 ms | Consecutive intervals | Bounces within 100 ms |
+|---|---:|---:|---:|---:|
+| Selector before | 88 | 57/63 | 41/53 | 39/62 |
+| Selector with joins | 84 | 57/63 | 44/53 | 40/62 |
+| Replay before | 80 | 57/63 | 43/53 | 37/62 |
+| Replay with joins | 78 | 57/63 | 45/53 | 40/62 |
+
+The 45 hit matches within 50 ms survived. The new March 9 bounce matches the 5.022 s mark. The October 2 replay regains the 7.057 and 27.511 s marks previously hidden with the extra calls. No adjacent pair in the separate saved E2 control qualified for refitting.
 
 ## Shot classification
 

@@ -4,6 +4,12 @@ from math import dist
 import numpy as np
 
 
+def hitter(hit, camera):
+    """Return the world player slot and camera-relative swing index."""
+    positive = {'incoming_to_far': True, 'incoming_to_near': False}[hit['direction']]
+    return ('near' if positive else 'far'), int(positive != (camera['position_m'][0] < 0))
+
+
 def _clock(values):
     times = np.asarray(values, dtype=float)
     if times.ndim != 1 or not len(times) or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
@@ -161,10 +167,14 @@ def _reversal(start, data, scores, players, slot):
     return best
 
 
+def raw_window(data):
+    return not any(data.get(k) for k in ('pre_contact', 'score_frames', 'bounce', 'outgoing_detections'))
+
+
 def _slice(row, start, stop, key):
     """Clip a sparse shot without moving a single source observation in time."""
     data = row['input']
-    if data.get('pre_contact') or data.get('score_frames') or data.get('bounce') or data.get('outgoing_detections'):
+    if not raw_window(data):
         raise ValueError('retiming requires raw tagger inputs before bounce fitting')
     points = [dict(obs, time_s=max(0., obs['time_s'] - start)) for obs in data['detections']
               if start-1e-5 <= obs['time_s'] < stop-1e-5]
@@ -188,11 +198,9 @@ def refine(events, shots, scores, players, *, retime=True, restart=True, reversa
         data, t = row['input'], starts[i]
         if i+1 < len(starts) and t+data['duration_s'] > starts[i+1]+1e-5:
             raise ValueError('overlapping shot windows')
-        positive = {'incoming_to_far': True, 'incoming_to_near': False}[hit['direction']]
-        side = int(positive != (data['camera']['position_m'][0] < 0))
+        slot, side = hitter(hit, data['camera'])
         if retime and (edit := scores.adjust(t, side)):
             proposals.append((i, edit))
-        slot = 'near' if positive else 'far'
         if restart:
             for edit in scores.departures(t, data['detections'], side, slot, players):
                 proposals.append((i, edit))

@@ -10,7 +10,7 @@ import subprocess
 import numpy as np
 
 from .court import LENGTH, DOUBLES_WIDTH
-from .contact_windows import ContactScores, refine
+from .contact_windows import ContactScores, hitter, raw_window, refine
 from .swing_recovery import recover
 from .shot_classification import annotate
 from .trajectory_selector import Peak, trajectories
@@ -152,16 +152,9 @@ def variants(trials):
             yield dict(row, id=f'{i}_{name}', input=dict(row['input'], detections=detections))
 
 
-def support(fit, camera, frames):
-    """Count withheld frames supported by the fitted arc, never extrapolating."""
-    samples = fit.get('samples', [])
-    if len(samples) < 2:
-        return 0
-    t = np.array([s['time_s'] for s in samples])
-    xyz = np.array([s['position_m'] for s in samples])
-    cam = (xyz - camera['position_m']) @ np.array(camera['world_to_camera']).T
+def _supported_times(t, points, camera, frames):
+    """Interpolate measured pixels or camera-space positions, never extrapolate."""
     radius = camera['image_size_px'][0] / 160
-    hits = 0
     for frame in frames:
         if not frame:
             continue
@@ -169,11 +162,24 @@ def support(fit, camera, frames):
         j = bisect_left(t, time)
         if not 0 < j < len(t) or t[j] - t[j-1] > .15:
             continue
-        p = cam[j-1] + (cam[j] - cam[j-1]) * ((time - t[j-1]) / (t[j] - t[j-1]))
-        if p[2] > 0:
-            xy = p[:2] / p[2] * camera['focal_px'] + camera['principal_px']
-            hits += int(any(dist(xy, peak.xy) <= radius for peak in frame))
-    return hits
+        p = points[j-1] + (points[j] - points[j-1]) * ((time - t[j-1]) / (t[j] - t[j-1]))
+        if len(p) == 3:
+            if p[2] <= 0:
+                continue
+            p = p[:2] / p[2] * camera['focal_px'] + camera['principal_px']
+        if any(dist(p, peak.xy) <= radius for peak in frame):
+            yield time
+
+
+def support(fit, camera, frames):
+    """Count withheld frames supported by the fitted arc."""
+    samples = fit.get('samples', [])
+    if len(samples) < 2:
+        return 0
+    t = np.array([s['time_s'] for s in samples])
+    xyz = np.array([s['position_m'] for s in samples])
+    cam = (xyz - camera['position_m']) @ np.array(camera['world_to_camera']).T
+    return sum(1 for _ in _supported_times(t, cam, camera, frames))
 
 
 def write_rows(path, rows):
@@ -389,6 +395,132 @@ def retry_rejected(events, shots, rows, scores, swings, cache, source, digest, d
     return audit
 
 
+def _possible_continuation(left, right, scores):
+    """Only question a measured quiet contact. Never undo native recoveries."""
+    if any(r.decision['reject_hit'] or r.hit.get('source') == 'native_swing'
+           for r in (left, right)):
+        return False
+    choice = right.decision['choice']
+    if not choice:
+        return False
+    # An ordinary change of hitter is positive evidence for a real return.
+    if (left.hit['direction'] != right.hit['direction']
+            and not right.decision['evidence'][choice]['incompatible_launch']):
+        return False
+    slot, side = hitter(right.hit, right.shot['input']['camera'])
+    arm = right.decision['contact_activity'][slot]
+    local = scores.motion[abs(scores.times - right.hit['time_s']) < .15, side]
+    return arm is not None and arm < .9 and local.size > 0 and local.max() < .30
+
+
+def _anchored(path, camera, cut, before, after):
+    """A smooth track on a different court must not join these contacts."""
+    radius = camera['image_size_px'][0] / 160
+    times = [p['time_s'] for p in path]
+    for points, offset in ((before, 0.), (after, cut)):
+        count = common = 0
+        for point in points:
+            u = point['time_s'] + offset
+            if abs(u - cut) >= .5:
+                continue
+            count += 1
+            j = bisect_left(times, u - 1e-5)
+            if j < len(times) and abs(times[j] - u) <= 1e-5:
+                common += dist(point['pixel'], path[j]['pixel']) <= radius
+        if common < max(3, .6 * count):
+            return False
+    return True
+
+
+def _bridge(trial, cut, before, after):
+    """Require one redecoded track anchored to both windows across the disputed hit."""
+    camera = trial.original['input']['camera']
+    for name in ('path0', 'crop'):
+        check = trial.options.get('check_' + name)
+        if not check:
+            continue
+        t = [d['time_s'] for d in check]
+        j = bisect_left(t, cut)
+        if not 0 < j < len(t) or t[j] - t[j-1] > .20:
+            continue
+        if not _anchored(trial.options[name], camera, cut, before, after):
+            continue
+        xy = np.array([d['pixel'] for d in check])
+        votes = list(_supported_times(t, xy, camera, trial.withheld))
+        a = sum(cut-.5 < u < cut for u in votes)
+        b = sum(cut <= u < cut+.5 for u in votes)
+        if a and b and a+b >= 4:
+            return dict(path=name, before=a, after=b)
+    return None
+
+
+def _accept_join(left, right, joined, cut):
+    """Protect the existing launch and any timed landings before replacing the pair."""
+    def votes(row):
+        return row.decision['held_out_matches'].get(row.decision['choice'], 0)
+
+    choice = joined.decision['choice']
+    if not choice or joined.decision['evidence'][choice]['incompatible_launch']:
+        return False
+    if votes(joined) < max(4, votes(left), votes(right)):
+        return False
+    first, second, bounce = (r.physics['refined_bounce_s'] for r in (left, right, joined))
+    expected = cut + second if first is None and second is not None else first
+    if expected is not None and (bounce is None or abs(bounce - expected) > .045):
+        return False
+    if first is not None and second is not None:
+        # The fitter models one bounce. Preserve the second measured landing
+        # on the original clock, without importing a second launch or spin.
+        if (votes(right) < 4 or not right.physics['landing_m']
+                or not bounce < cut < cut + second <= joined.shot['input']['duration_s']):
+            return False
+        joined.physics['additional_bounces'] = [
+            dict(time_s=cut + second, landing_m=right.physics['landing_m'], source=right.hit['id'])]
+    return True
+
+
+def join_continuations(rows, shots, scores, cache, crops, directory, binary, checkpoint):
+    """Challenge adjacent windows once, before publication. Keep failed trials isolated."""
+    raw = {s['id']: s for s in shots}
+    jobs = []
+    for i, (left, right) in enumerate(zip(rows, rows[1:])):
+        if not _possible_continuation(left, right, scores):
+            continue
+        source = raw[left.hit['id']]
+        a, b = source['input'], raw[right.hit['id']]['input']
+        cut = right.hit['time_s'] - left.hit['time_s']
+        duration = cut + b['duration_s']
+        if (duration > 3.5 or a['camera'] != b['camera'] or a['duration_s'] >= cut
+                or not raw_window(a) or not raw_window(b)):
+            continue
+        points = a['detections'] + [dict(d, time_s=cut+d['time_s']) for d in b['detections']]
+        row = dict(source, input=dict(a, duration_s=duration, detections=points))
+        trial = prepare(row, left.hit, cache, crops)
+        before = left.shot['input']['detections'] or a['detections']
+        after = right.shot['input']['detections']
+        bridge = _bridge(trial, cut, before, after)
+        if bridge:
+            jobs.append((i, cut, bridge, before, after, trial))
+    if not jobs:
+        return
+    trials = [trial for *_, trial in jobs]
+    events = dict(hits=[rows[i].hit for i, *_ in jobs])
+    infer(trials, directory, binary, checkpoint)
+    write_rows(directory / 'events.jsonl', [events])
+    for (i, cut, bridge, before, after, _), joined in zip(jobs, _resolve(trials, directory, events), strict=True):
+        left, right = rows[i:i+2]
+        data = joined.shot['input']
+        if (left.decision['reject_hit'] or not _anchored(data['detections'], data['camera'], cut, before, after)
+                or not _accept_join(left, right, joined, cut)):
+            continue
+        joined.decision.update(continuation=right.hit['id'], bridge=bridge)
+        rows[i] = joined
+        right.decision.update(reject_hit=True, hit_rejection='flight_continuation', choice=None,
+                              reason='flight_continuation', continued_from=left.hit['id'], crop_times_s=[])
+        right.physics = _empty_fit(right.physics, 'flight_continuation')
+        right.shot = dict(right.shot, input=dict(right.shot['input'], detections=[]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('shots', 'events', 'candidates', 'binary', 'checkpoint', 'output'):
@@ -397,12 +529,15 @@ def main():
     parser.add_argument('--crops', type=Path, help='optional native crop measurements by frame')
     parser.add_argument('--contacts', type=Path, help='optional frame and swing scores for raw directional shots')
     parser.add_argument('--swing-video', type=Path, help='search for distant departures in the source video')
+    parser.add_argument('--continuations', action='store_true', help='refit supported continuations across quiet hits')
     for side in ('near', 'far'):
         parser.add_argument(f'--{side}-hand', choices=['right', 'left'], default='right',
                             help=f'racket hand for the tracker {side} court half')
     args = parser.parse_args()
     if args.swing_video and not (args.contacts and args.players):
         parser.error('--swing-video requires --contacts and --players')
+    if args.continuations and not (args.contacts and args.players):
+        parser.error('--continuations requires --contacts and --players')
     events = json.loads(args.events.read_text())
     data = json.loads(args.candidates.read_text())
     if events.get('video_sha256', data['video_sha256']) != data['video_sha256']:
@@ -428,6 +563,9 @@ def main():
                                     args.swing_video, data['video_sha256'], args.output,
                                     args.binary, args.checkpoint))
         write_rows(args.output / 'swing_audit.jsonl', audit)
+    if args.continuations:
+        join_continuations(rows, shots, scores, cache, crops, args.output / 'continuations',
+                           args.binary, args.checkpoint)
     if args.contacts:
         write_rows(args.output / 'contact_edits.jsonl', edits)
         write_rows(args.output / 'contact_events.jsonl', [events])

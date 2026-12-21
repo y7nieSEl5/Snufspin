@@ -1,7 +1,14 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from snufspin.select_shots import (Trial, _crop_choice, choose, launch_penalty, prepare,
-                                    read_cache, read_crops, support)
+import numpy as np
+
+from snufspin.select_shots import (Selection, Trial, _accept_join, _bridge, _crop_choice,
+                                    _possible_continuation, choose, join_continuations, launch_penalty,
+                                    prepare, read_cache, read_crops, support, variants, write_rows)
 from snufspin.trajectory_selector import Peak, distinct, trajectories
 
 
@@ -140,6 +147,93 @@ class TrajectoryTest(unittest.TestCase):
         self.assertEqual(choose(trial, fits)[0], 'path1')
         fits['original'] = fitted(.25)
         self.assertEqual(choose(trial, fits)[0], 'original')
+
+
+class ContinuationTest(unittest.TestCase):
+    def setUp(self):
+        self.cut = 20/60
+        ts = np.arange(40)/60
+        self.scores = SimpleNamespace(times=ts, motion=np.zeros((40, 2)))
+        blobs = [[[800+i*6, 500, 8]] for i in range(40)]
+        self.cache = read_cache(dict(timestamps_s=ts.tolist(), blobs=blobs))
+        self.points = [dict(time_s=i/60, pixel=b[0][:2]) for i, b in enumerate(blobs)]
+        self.rows = []
+        for n in (0, 20):
+            hit = dict(id=str(n), time_s=n/60, direction='incoming_to_far')
+            pts = [dict(self.points[n+i], time_s=i/60) for i in range(20)]
+            shot = dict(id=str(n), input=dict(camera=CAMERA, duration_s=19/60, detections=pts))
+            decision = dict(reject_hit=False, choice='original', held_out_matches=dict(original=4),
+                            evidence=dict(original=dict(incompatible_launch=False)),
+                            contact_activity=dict(near=.4, far=1.6))
+            self.rows.append(Selection(hit, shot, dict(fitted(), id=str(n)), decision, []))
+
+    def test_requires_observed_inactivity_and_protects_real_returns(self):
+        a, b = self.rows
+
+        def eligible():
+            return _possible_continuation(a, b, self.scores)
+
+        self.assertTrue(eligible())
+        b.decision['contact_activity']['near'] = None
+        self.assertFalse(eligible())
+        b.decision['contact_activity']['near'] = 1.09
+        self.assertFalse(eligible())
+        b.decision['contact_activity']['near'] = .3
+        self.scores.motion[22, 0] = .6
+        self.assertFalse(eligible())
+        self.scores.motion[:] = 0
+        a.hit['direction'] = 'incoming_to_near'
+        self.assertFalse(eligible())
+        b.decision['evidence']['original']['incompatible_launch'] = True
+        self.assertTrue(eligible())
+        a.hit['source'] = 'native_swing'
+        self.assertFalse(eligible())
+
+    def test_requires_matching_tracks_and_withheld_support_on_both_sides(self):
+        row = dict(id='0', input=dict(camera=CAMERA, duration_s=39/60, detections=self.points))
+        trial = prepare(row, self.rows[0].hit, self.cache)
+        left, right = [r.shot['input']['detections'] for r in self.rows]
+        self.assertTrue(_bridge(trial, self.cut, left, right))
+        other = [dict(d, pixel=[1500, 300]) for d in right]
+        self.assertIsNone(_bridge(trial, self.cut, left, other))
+        trial.withheld = trial.withheld[:4]
+        self.assertIsNone(_bridge(trial, self.cut, left, right))
+
+    def test_cannot_drop_or_move_a_landing_or_lose_support(self):
+        a, b = self.rows
+        joined = Selection(a.hit, a.shot, fitted(), dict(a.decision), [])
+        b.physics['refined_bounce_s'] = .2
+        self.assertFalse(_accept_join(a, b, joined, self.cut))
+        joined.physics['refined_bounce_s'] = .2
+        self.assertFalse(_accept_join(a, b, joined, self.cut))
+        joined.physics['refined_bounce_s'] += self.cut
+        self.assertTrue(_accept_join(a, b, joined, self.cut))
+        joined.decision['held_out_matches'] = dict(original=3)
+        self.assertFalse(_accept_join(a, b, joined, self.cut))
+
+    def test_join_keeps_the_clock_and_both_bounces_without_a_second_launch(self):
+        def infer_fixture(trials, directory, *_):
+            samples = []
+            for i in range(40):
+                x = 2 + i*.4
+                xyz = [x, 5 + (x+5)*(-160+6*i)/1000, 2 + (x+5)*.04]
+                samples.append(dict(time_s=i/60, position_m=xyz))
+            write_rows(directory/'fits.jsonl', [dict(fitted(.24), id=v['id'], samples=samples)
+                                                for v in variants(trials)])
+
+        for row in self.rows:
+            row.physics.update(refined_bounce_s=.24, landing_m=[11, 5, .033])
+        raw = [r.shot for r in self.rows]
+        with TemporaryDirectory() as tmp, patch('snufspin.select_shots.infer', infer_fixture):
+            join_continuations(self.rows, raw, self.scores, self.cache, None, Path(tmp), None, None)
+        a, b = self.rows
+        self.assertTrue(b.decision['reject_hit'])
+        self.assertEqual(b.physics['method'], 'unresolved')
+        self.assertEqual(b.shot['input']['detections'], [])
+        self.assertEqual(a.physics['refined_bounce_s'], .24)
+        self.assertAlmostEqual(a.physics['additional_bounces'][0]['time_s'], self.cut+.24)
+        self.assertEqual(raw[1]['input']['detections'][0]['time_s'], 0.)
+        np.testing.assert_allclose([d['time_s'] for d in a.shot['input']['detections']], self.scores.times)
 
 
 if __name__ == '__main__':

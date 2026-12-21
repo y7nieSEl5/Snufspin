@@ -57,6 +57,7 @@ def score(events, results, review):
         counts['deep_downtime_fits'] += resolved and any(a+.5 <= t <= b-.5 for a, b in review['downtime'])
         if fit['refined_bounce_s'] is not None:
             bounces.append(t + fit['refined_bounce_s'])
+        bounces.extend(t + b['time_s'] for b in fit.get('additional_bounces', ()))
     for kind, times in [('hit', [h['time_s'] for h in hits]), ('bounce', bounces)]:
         marks = [m['time'] for m in review['marks'] if m['kind'] == kind]
         counts[kind + '_predictions'] = len(times)
