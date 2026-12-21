@@ -13,7 +13,7 @@ def camera(sign):
                 principal_px=[960, 544], focal_px=[500, 500], image_size_px=[1920, 1088])
 
 
-def sample(sides, untimed_xy=(18, 6, .033)):
+def sample(sides, untimed_xy=(18, 6, .033), review_only=()):
     hits, shots, results = [], {}, {}
     for i, side in enumerate(sides):
         direction = 'incoming_to_far' if side == 'N' else 'incoming_to_near'
@@ -22,6 +22,8 @@ def sample(sides, untimed_xy=(18, 6, .033)):
         results[i] = dict(refined_bounce_s=.5 if i == 0 else None, landing_m=[18, 6, .033] if i == 0 else untimed_xy,
                           samples=[], speed_kmh=60+i, stroke='volley',
                           spin={'class': 'topspin', 'rpm': 500})
+    for i in review_only:
+        results[i]['classification'] = dict(review_only='continuing_after_bounce')
     return RallyOverlay(hits, shots, results, 60)
 
 
@@ -99,6 +101,13 @@ class TestRallyOverlay(unittest.TestCase):
             orange = (region[:, :, 2] > 210) & (region[:, :, 1] > 115) & (region[:, :, 0] < 100)
             self.assertTrue(orange.any())
         np.testing.assert_array_equal(self.render(replay, 1.49999)[0], before)
+
+    def test_review_only_events_do_not_advance_history(self):
+        replay = sample('NFN', review_only=[1])
+        self.assertEqual(replay.starts, [1, 5])
+        self.assertEqual(self.render(replay, 3.5)[1].number, 1)
+        self.assertEqual(self.render(replay, 5.5)[1].number, 2)
+        self.assertEqual(replay.history[1], ((0,), ()))
 
     def test_empty_clip(self):
         _, call, active = self.render(sample(''), 5)

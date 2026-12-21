@@ -65,7 +65,7 @@ def pose_evidence(window, side, hand, inputs):
     wrist = 10 if hand == 'right' else 9
     sign = (1 if side == 'near' else -1) * (1 if hand == 'right' else -1)
     axis = camera['world_to_camera'][0][1]
-    offsets, raised, lateral = [], [], []
+    offsets, raised, lateral, motion = [], [], [], []
     for t, p in track:
         joints = p['keypoints']
         torso = [joints[i][0] for i in (5, 6, 11, 12) if joints[i][2] >= .45]
@@ -73,6 +73,8 @@ def pose_evidence(window, side, hand, inputs):
         height = p['box_xyxy_px'][3] - p['box_xyxy_px'][1]
         if height < 25 or score < .45 or len(torso) < 2:
             continue
+        center_y = median(joints[i][1] for i in (5, 6, 11, 12) if joints[i][2] >= .45)
+        motion.append((t, (x - median(torso))/height, (y - center_y)/height))
         if abs(t) <= .09 and joints[wrist-4][2] >= .45:
             raised.append((joints[wrist-4][1] - y) / height)
         if abs(axis) >= .35:
@@ -80,10 +82,21 @@ def pose_evidence(window, side, hand, inputs):
             offsets.append((t, scale * (x - median(torso))))
             if ball and abs(t) < .055 and abs(axis) > .9:
                 lateral.append(scale * (ball[0] - median(torso)))
+    if len(motion) >= 5 and motion[0][0] <= -.08 and motion[-1][0] >= .06:
+        _, xs, ys = zip(*motion)
+        result['wrist_range'] = round(hypot(max(xs)-min(xs), max(ys)-min(ys)), 4)
+    if (ball and positions and abs(result['x_m'] - LENGTH/2) <= SERVICE_DISTANCE
+            and inputs['detections'][0]['time_s'] <= .05):
+        _, player = min(track, key=lambda item: abs(item[0]))
+        left, top, right, bottom = player['box_xyxy_px']
+        height = bottom - top
+        if height >= 25 and abs(ball[0] - (left+right)/2) < .85*height:
+            result['above_head'] = top - .5*height < ball[1] < top
     if lateral and .18 <= abs(median(lateral)) <= .9:
         result['ball'] = round(median(lateral), 4)
     if len(raised) >= 2:
-        result['overhead'] = sorted(raised)[-2] > .115
+        elevation = sorted(raised)[-2]
+        result['overhead'] = elevation > .115 or (elevation > .035 and result.get('above_head', False))
     # Separate preparation and follow-through so crossing the body after
     # contact does not invert the call. No requirement for a second wrist.
     for key, lo, hi in [('prep', -.21, -.09), ('contact', -.09, .04), ('finish', .04, .161)]:
@@ -158,8 +171,10 @@ def classify(hit, inputs, fit, window, previous=None, hands=None):
     if arrival == 'unknown' and at_baseline and (serve_motion or serve_flight):
         family, wing = 'serve', None
         style = serve_style(fit)
-    elif raised and (high or raw == 'smash'):
-        family, wing = 'overhead', None
+    elif raised and (high or raw == 'smash' or pose.get('above_head')):
+        family = 'overhead'
+        if not pose.get('above_head'):
+            wing = None
     elif arrival == 'airborne':
         family = 'volley'
     elif arrival == 'bounced' or raw in ('groundstroke', 'short', 'lob'):
@@ -177,9 +192,43 @@ def display_label(classification):
     family, wing, style = (classification[k] for k in ('family', 'wing', 'style'))
     if family == 'serve':
         return f'{style} serve' if style else 'serve'
+    if family == 'overhead' and wing == 'backhand':
+        return 'backhand overhead'
     if family == 'volley':
         return f'{wing} volley' if wing else 'volley'
     return wing or family or 'unclassified shot'
+
+
+def review_reason(hit, fit, previous):
+    """Exclude doubtful launches from the replay only. Preserve raw events."""
+    c = fit['classification']
+    pose = c['pose']
+    if c['incoming'] == 'airborne' or c['family'] in ('overhead', 'serve'):
+        return None
+    samples = fit.get('samples', [])
+    same_side = previous is not None and previous[0]['direction'] == hit['direction']
+    if not samples:
+        if (fit.get('method') == 'unresolved' and pose.get('wrist_range', 1) < .15
+                and (same_side or fit.get('reason') == 'no_player_support')):
+            return 'quiet_unresolved_contact'
+        return None
+    first = samples[0]
+    t, x = first['time_s'], first['position_m'][0]
+    sign = 1 if hit['direction'] == 'incoming_to_far' else -1
+    if (same_side and previous[2].get('refined_bounce_s') is not None
+            and t <= .12 and sign * (x - LENGTH/2) > 5):
+        return 'continuing_after_bounce'
+    reversed_path = sign * (samples[-1]['position_m'][0] - x) < -2
+    if reversed_path and sign * (x - LENGTH/2) > 5 and t > .2:
+        return 'incoming_fragment'
+    if pose.get('wrist_range', 1) >= .15 or pose.get('x_m') is None:
+        return None
+    # A short blocking motion can be real. Require incompatible flight
+    # evidence too, allowing for travel before the first measurement.
+    travel = abs(x - pose['x_m'])
+    if travel > 2.5 + 35*t or reversed_path or (t > .3 and travel > 8):
+        return 'quiet_incompatible_launch'
+    return None
 
 
 def annotate(hits, shots, physics, windows, hands=None):
@@ -189,6 +238,10 @@ def annotate(hits, shots, physics, windows, hands=None):
         inputs, fit = shots[key]['input'], physics[key]
         if hit.get('direction') in ('incoming_to_near', 'incoming_to_far'):
             fit['classification'] = classify(hit, inputs, fit, windows[key], previous, hands)
-            previous = hit, inputs['duration_s'], fit
+            reason = review_reason(hit, fit, previous)
+            if reason:
+                fit['classification']['review_only'] = reason
+            else:
+                previous = hit, inputs['duration_s'], fit
         else:
             previous = None

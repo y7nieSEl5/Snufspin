@@ -104,3 +104,13 @@ The serve thresholds are provisional. The fitter reports uncertainty for the top
 On the three saved swing-recovery runs at base commit `5ee3a45`, the classifier assigned wings to 32/35 October 2 calls, 6/19 March 4 calls and 13/33 March 9 calls. It assigned groundstroke spin to 32/87 total calls. These are coverage counts across retained detector outputs, including possible false hits. The reference marks identify hit times only.
 
 October 2 at 18.89 s and 59.76 s exercises the ambiguous-wrist fallback on one-handed backhands. At 37.27 s the preceding flight supports a forehand volley. These clips informed rule development. None of the three runs produced a serve call. Evaluate serve recall, serve type and one-handed backhand errors on separately labeled recordings before treating these rules as calibrated.
+
+### Replay filtering
+
+A `classification.review_only` reason keeps an event out of the rally overlay, its history and bounce count. Raw events and fit outputs remain available for hit-detector evaluation. Replay counts from the classification command include review-only events. Reclassify older outputs to apply this filter.
+
+- A fragment traveling toward the supposed hitter or continuing on the opposite half after a same-side bounce can be a continuation of the previous shot.
+- A nearly stationary racket wrist only counts against a hit when the launch is incompatible with player position or an unresolved fit has additional contrary evidence. Missing pose alone cannot establish inactivity. Airborne returns, serves and overheads are protected.
+- Near the net, a ball above the player's head within 50 ms of contact can corroborate a shoulder-height wrist. This preserves the backhand label on a high overhead even when the incoming track is incomplete.
+
+On the October 2 development replay from `d0b7c2b`, 8 of 35 events were marked for review. The remaining 27 matched all 27 marked hits within 100 ms. The rules were developed on this recording. Neither March replay changed. These checks evaluate event timing only. Of the 27 displayed shots, 25 have speed, 13 have RPM, 2 have only a spin class and 12 lack reliable spin. The overlay indicates unavailable measurements without substituting unguarded predictions.

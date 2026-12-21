@@ -144,14 +144,18 @@ def meter(call):
           width=212, condensed=True, bold=True)
     label(d, (WIDTH-15, 21), f'#{call.number:02d}' if call else '—', 22,
           MUTED, anchor='rm', bold=True)
-    value = call.view.speed if call and call.view.speed != '--' else '—'
-    label(d, (153, 62), value, 56, anchor='rm', bold=True, condensed=True, width=150)
-    label(d, (164, 51), 'AVG', 16, MUTED, bold=True)
-    label(d, (164, 72), 'km/h', 21)
+    if call and call.view.speed == '--':
+        label(d, (16, 52), 'Speed unavailable', 22, condensed=True)
+        label(d, (16, 75), 'No reliable 3D fit', 18, MUTED)
+    else:
+        value = call.view.speed if call and call.view.speed != '--' else '—'
+        label(d, (153, 62), value, 56, anchor='rm', bold=True, condensed=True, width=150)
+        label(d, (164, 51), 'AVG', 16, MUTED, bold=True)
+        label(d, (164, 72), 'km/h', 21)
     d.line((232, 42, 232, 79), RULE, 2)
     spin = call.spin if call else {}
     rpm = spin.get('rpm')
-    spin_text = (spin.get('class') or 'Spin —').capitalize()
+    spin_text = (spin.get('class') or ('Spin unavailable' if call else 'Spin —')).capitalize()
     if rpm is not None:
         spin_text += f'  {rpm:+.0f} rpm'
     label(d, (251, 48), spin_text, 22, width=176, condensed=True)
@@ -238,6 +242,7 @@ class RallyOverlay:
 
     def __init__(self, hits, shots, physics, fps):
         self.step = 1 / fps
+        hits = [h for h in hits if not (physics[h['id']].get('classification') or {}).get('review_only')]
         self.calls = [Call.from_model(i, h, shots[h['id']]['input'], physics[h['id']])
                       for i, h in enumerate(hits, 1)]
         self.starts = [c.start for c in self.calls]

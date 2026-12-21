@@ -103,3 +103,35 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(classify(HIT, INPUT, fit, poses(15))['family'], 'serve')
         fit['landing_m'][0] = 20
         self.assertIsNone(classify(HIT, INPUT, fit, poses(15))['family'])
+
+    def test_high_backhand_at_net_with_wrist_near_shoulder(self):
+        inputs = dict(INPUT, detections=[dict(time_s=.01, pixel=[65, -12])])
+        fit = dict(stroke='serve', samples=[dict(time_s=.01, position_m=[7, 4, 2.09])])
+        result = classify(HIT, inputs, fit, poses(-22, height=44, x_m=8))
+        self.assertEqual(display_label(result), 'backhand overhead')
+        low = dict(INPUT, detections=[dict(time_s=.01, pixel=[65, 45])])
+        self.assertEqual(display_label(classify(HIT, low, fit, poses(-22, height=44, x_m=8))),
+                         'backhand')
+
+    def test_quiet_wrist_requires_conflicting_evidence(self):
+        fits = dict(a=flight(), b=dict(method='unresolved', reason='no_player_support'))
+        shots = {k: dict(input=INPUT) for k in fits}
+        windows = dict(a=[], b=poses(-20))
+        annotate([LAST, HIT], shots, fits, windows)
+        self.assertNotIn('review_only', fits['b']['classification'])
+        annotate([HIT], shots, fits, windows)
+        self.assertEqual(fits['b']['classification']['review_only'], 'quiet_unresolved_contact')
+        fits['b'] = dict(samples=[dict(time_s=.02, position_m=[1, 4, 1])])
+        annotate([HIT], shots, fits, windows)
+        self.assertNotIn('review_only', fits['b']['classification'])
+        fits['b']['samples'][0]['position_m'][0] = 19
+        annotate([HIT], shots, fits, windows)
+        self.assertEqual(fits['b']['classification']['review_only'], 'quiet_incompatible_launch')
+
+    def test_continuation_after_bounce_is_retained_for_review(self):
+        first = dict(HIT, id='a', time_s=0.)
+        fits = dict(a=dict(refined_bounce_s=.6), b=flight())
+        shots = {k: dict(input=INPUT) for k in fits}
+        annotate([first, HIT], shots, fits, dict(a=[], b=[]))
+        self.assertEqual(fits['b']['classification']['review_only'], 'continuing_after_bounce')
+        self.assertEqual(fits['b']['samples'], flight()['samples'])
