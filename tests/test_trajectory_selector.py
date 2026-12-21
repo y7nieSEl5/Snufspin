@@ -1,14 +1,15 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 
-from snufspin.select_shots import (Selection, Trial, _accept_join, _bridge, _crop_choice,
-                                    _possible_continuation, choose, join_continuations, launch_penalty,
-                                    prepare, read_cache, read_crops, support, variants, write_rows)
+from snufspin.contact_windows import ContactScores
+from snufspin.select_shots import (Selection, Trial, _accept_join, _bridge, _confirmed_serve, _crop_choice,
+                                    _possible_continuation, _serve_proposal, choose, join_continuations,
+                                    launch_penalty, prepare, read_cache, read_crops, review_weak_contacts,
+                                    support, variants, write_rows)
 from snufspin.trajectory_selector import Peak, distinct, trajectories
 
 
@@ -149,11 +150,62 @@ class TrajectoryTest(unittest.TestCase):
         self.assertEqual(choose(trial, fits)[0], 'original')
 
 
+class ServeTimingTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = np.arange(100)/60
+        self.hit = dict(direction='incoming_to_far', time_s=0.)
+        self.flight = dict(fitted(.9), landing_m=[16, 5, .033], stroke='serve',
+                           samples=[dict(time_s=.4, position_m=[1, 5, 2.6]),
+                                    dict(time_s=.9, position_m=[16, 5, .033])])
+        self.fits = dict(original=fitted(), path0=self.flight, check_path0=dict(self.flight))
+        self.decision = dict(reason='incompatible_launch', choice='original',
+                             held_out_matches=dict(original=3, path0=6),
+                             evidence=dict(path0=dict(crossing=True, competing=None)))
+
+    def propose(self):
+        return _serve_proposal(self.hit, self.decision, self.fits, self.clock)
+
+    def test_requires_a_repeatable_service_landing_and_clear_margin(self):
+        self.assertEqual(self.propose()['time_s'], self.clock[23])
+        self.flight['samples'][0]['time_s'] = .7
+        self.assertIsNone(self.propose())
+        self.flight['samples'][0]['time_s'] = .4
+        self.fits['check_path0']['refined_bounce_s'] = .8
+        self.assertIsNone(self.propose())
+        self.fits['check_path0']['refined_bounce_s'] = .9
+        self.decision['held_out_matches']['original'] = 5
+        self.assertIsNone(self.propose())
+        self.decision['held_out_matches']['original'] = 3
+        self.fits['original']['refined_bounce_s'] = .6
+        self.assertIsNone(self.propose())
+        self.fits['original'] = fitted()
+        self.flight['landing_m'][0] = 21
+        self.assertIsNone(self.propose())
+
+    def test_refit_must_confirm_arm_bounce_and_votes(self):
+        proposal = self.propose()
+        t = proposal['time_s']
+        fit = dict(self.flight, samples=[dict(s, time_s=s['time_s']-t) for s in self.flight['samples']],
+                   refined_bounce_s=.9-t, incoming_span_s=[.4-t, .9-t])
+        row = Selection(dict(self.hit, time_s=t), dict(input=dict(camera=CAMERA, detections=[])), fit,
+                        dict(choice='original', reject_hit=False, held_out_matches=dict(original=6)), [])
+        self.assertFalse(_confirmed_serve(row, proposal, None))
+        with patch('snufspin.select_shots.classify', return_value=dict(family='serve', pose=dict(overhead=True))):
+            self.assertTrue(_confirmed_serve(row, proposal, None))
+            row.decision['held_out_matches']['original'] = 5
+            self.assertFalse(_confirmed_serve(row, proposal, None))
+            row.decision['held_out_matches']['original'] = 6
+            fit['refined_bounce_s'] += .06
+            self.assertFalse(_confirmed_serve(row, proposal, None))
+
+
 class ContinuationTest(unittest.TestCase):
     def setUp(self):
         self.cut = 20/60
         ts = np.arange(40)/60
-        self.scores = SimpleNamespace(times=ts, motion=np.zeros((40, 2)))
+        frames = dict(id='a', classes=['hit'], frame_times_s=ts, probabilities=[[0.]]*40)
+        signals = dict(id='a', video_sha256='v', times_s=ts, motion=np.zeros((40, 2, 2)), frames=frames)
+        self.scores = ContactScores(signals, 'v', ts, 'a')
         blobs = [[[800+i*6, 500, 8]] for i in range(40)]
         self.cache = read_cache(dict(timestamps_s=ts.tolist(), blobs=blobs))
         self.points = [dict(time_s=i/60, pixel=b[0][:2]) for i, b in enumerate(blobs)]
@@ -166,6 +218,37 @@ class ContinuationTest(unittest.TestCase):
                             evidence=dict(original=dict(incompatible_launch=False)),
                             contact_activity=dict(near=.4, far=1.6))
             self.rows.append(Selection(hit, shot, dict(fitted(), id=str(n)), decision, []))
+
+    def test_weak_review_needs_measurements_and_preserves_native_contacts(self):
+        r = self.rows[1]
+        r.decision.update(choice=None, reason='no_motion_support')
+        r.physics = dict(method='unresolved', refined_bounce_s=None)
+
+        def review():
+            review_weak_contacts([r], self.scores)
+            self.assertFalse(r.decision['reject_hit'])
+            return r.physics.pop('contact_review', {}).get('reason')
+
+        self.assertIsNone(review())
+        self.scores.motion[20] = [.12, .9]
+        self.assertEqual(review(), 'weak_unresolved_contact')
+        r.hit['source'] = 'native_swing'
+        self.assertIsNone(review())
+        del r.hit['source']
+        r.decision['contact_activity']['near'] = None
+        self.assertIsNone(review())
+        r.decision['contact_activity']['near'] = 1.5
+        self.scores.motion[21, 0] = .30
+        self.assertIsNone(review())
+        self.scores.motion[21, 0] = .2
+        r.decision.update(choice='original', reason='no_supported_path',
+                          evidence=dict(original=dict(crossing=True, competing=None),
+                                        path0=dict(competing='outside_court')))
+        self.assertIsNone(review())
+        r.decision['evidence']['original']['crossing'] = False
+        self.assertEqual(review(), 'weak_disputed_flight')
+        r.physics['refined_bounce_s'] = .2
+        self.assertIsNone(review())
 
     def test_requires_observed_inactivity_and_protects_real_returns(self):
         a, b = self.rows

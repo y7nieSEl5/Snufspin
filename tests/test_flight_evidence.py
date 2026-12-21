@@ -101,6 +101,19 @@ class FlightEvidenceTest(unittest.TestCase):
 
 
 class SelectorReviewTest(unittest.TestCase):
+    def test_replay_excludes_the_review_only_hit_and_its_bounce(self):
+        from benchmarks.recovery.score_selector import score
+        events = dict(id='clip', hits=[dict(id='a', time_s=1.), dict(id='b', time_s=2.)])
+        results = [dict(id=k, method='two_arc_ode', refined_bounce_s=.5) for k in 'ab']
+        results[0]['classification'] = dict(review_only='weak_disputed_flight')
+        review = dict(key='clip', sha256='hash', downtime=[[0, 1.5]], marks=[dict(kind='hit', time=2.)])
+        self.assertEqual(score(events, results, review)['hit_predictions'], 2)
+        visible = score(events, results, review, replay=True)
+        self.assertEqual(visible['hit_predictions'], 1)
+        self.assertEqual(visible['hit_matches'], 1)
+        self.assertEqual(visible['bounce_predictions'], 1)
+        self.assertEqual(visible['downtime_calls'], 0)
+
     def test_second_bounce_is_scored_on_the_surviving_hit_clock(self):
         from benchmarks.recovery.score_selector import score
         events = dict(id='clip', hits=[dict(id='first', time_s=2.)])

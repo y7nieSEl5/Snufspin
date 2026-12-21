@@ -39,13 +39,16 @@ def separated(predictions, marks, downtime, tolerance=.1):
     return len(eligible), sum(i in pairs and pairs.get(i+1) == pairs[i]+1 for i in eligible)
 
 
-def score(events, results, review):
+def score(events, results, review, *, replay=False):
     if events['id'] != review['key'] or events.get('video_sha256', review['sha256']) != review['sha256']:
         raise ValueError('event and review recording mismatch')
     hits = events['hits']
     if len({h['id'] for h in hits}) != len(hits):
         raise ValueError('duplicate hit ID')
     physics = {f['id']: f for f in results}
+    if replay:
+        from snufspin.shot_classification import replay_hits
+        hits = replay_hits(hits, physics)
     counts = Counter()
     bounces = []
     for h in hits:
@@ -72,6 +75,7 @@ def score(events, results, review):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--review', type=Path, required=True)
+    parser.add_argument('--replay', action='store_true', help='score the calls and bounces shown in the overlay')
     parser.add_argument('runs', type=Path, nargs='+')
     args = parser.parse_args()
     reviews = {r['key']: r for r in json.loads(args.review.read_text())}
@@ -83,7 +87,7 @@ def main():
         if key in report:
             parser.error(f'duplicate recording {key}')
         with (run / 'physics.jsonl').open() as stream:
-            report[key] = score(events, map(json.loads, stream), reviews[key])
+            report[key] = score(events, map(json.loads, stream), reviews[key], replay=args.replay)
         total.update(report[key])
     print(json.dumps(dict(recordings=report, total=total), indent=2))
 

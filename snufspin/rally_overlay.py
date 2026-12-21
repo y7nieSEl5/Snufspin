@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from . import court
-from .shot_classification import display_label
+from .shot_classification import display_label, replay_hits
 from .analysis_overlay import INCOMING, OUTGOING, ShotView, pixel, project, trail
 
 
@@ -242,7 +242,7 @@ class RallyOverlay:
 
     def __init__(self, hits, shots, physics, fps):
         self.step = 1 / fps
-        hits = [h for h in hits if not (physics[h['id']].get('classification') or {}).get('review_only')]
+        hits = replay_hits(hits, physics)
         self.calls = [Call.from_model(i, h, shots[h['id']]['input'], physics[h['id']])
                       for i, h in enumerate(hits, 1)]
         self.starts = [c.start for c in self.calls]

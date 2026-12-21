@@ -107,3 +107,54 @@ Only new windows go through additional fitting. Their raw inputs, variants and f
 March 9 had two additional searches. The 0.453 swing at 30.333 s failed the travel check. The 0.029 swing at 42.833 s became eligible after rejection of the 43.266 s call. The tracked arrival ended at 42.743 s. The new hit at 42.776 s matches the marked frame. Its first 25 observations include 13 inside the player box, with 19 fitting and six confirmation points overall. The guard withheld 3D metrics because the fitted launch was incompatible. The retry at the normal swing threshold alone would have added no hit.
 
 The initial pilot windows and all previous hit and bounce times stayed unchanged. Separated intervals stayed at 41/53. The separate E2 check retained the same windows and 35/36 matches. The March 9 block at 22.122 s and the March 4 near-side tap at 54.230 s still have no call within 500 ms. These are development results on previously inspected footage.
+
+## Returns after gaps, early serves and replay review
+
+These are three independent opt-ins. Use the same inputs as the native departure experiment, including contact scores generated with `--swings`. For the paired replay, add the following options to the selector command above.
+
+```sh
+--swing-video clean.mp4 --continuations --gap-returns --retime-serves --review-weak
+```
+
+Score the two outputs separately from the repository root.
+
+```sh
+python -m benchmarks.recovery.score_selector --review review.json selected
+python -m benchmarks.recovery.score_selector --review review.json --replay selected
+```
+
+The first command scores all surviving calls. The second uses the same history as the overlay. Neither uses review marks during selection.
+
+### When to open a search or move a boundary
+
+- **Return after a gap** (`--gap-returns`). A weak far-player swing peak can trigger the existing native search if the preceding hit was headed toward that player and scored at least 0.50 on the swing model. Require a frame hit peak of at least 0.50 within 100 ms and a tracking gap of at least 450 ms ending within 100 ms. Two observations in the next 150 ms must be within 0.65 body heights of the same visible wrist. The native departure still needs its fitting and reserved frames. If accepted, stop the preceding window before the restart or the new contact, whichever comes first. Refit both. A truncated flight with an incompatible launch and no measured bounce keeps its hit but loses its 3D estimates. Inspect `gap_end_s` in `swing_audit.jsonl` and `trimmed_for_return` in the preceding event.
+- **Early serve** (`--retime-serves`). Only reconsider a retained original without a measured bounce when the selector declined a better path because of its launch. Require a unique supported crossing with at least four held-out matches and a lead of two over the original. The fitter must predict a serve, a first observation at least 200 ms late and 2.1 m high, a service-box landing and agreement within 45 ms on the bounce between full and reduced fits. Try the source frame immediately before the first measurement, within the 450 ms retiming limit and clear of other hits. Refit the raw suffix. Require the serve classification, raised wrist, zero launch penalty, no loss of held-out support and agreement on the absolute bounce time. See `serves/` for refit inputs and `retimed_serve` in `decisions.jsonl` for an accepted change. The original contact files retain their first-pass timestamps.
+- **Replay review** (`--review-weak`). Keep the raw call. Require a measured arm and a nonzero swing peak below 0.30 in the assigned hitter's ±150 ms window. Apply only to unresolved fits or a noncrossing fallback with no supported path and a competing track outside the court. Protect native recoveries, measured bounces, serves, overheads and airborne returns. Inspect `contact_review` in the physics row for the arm and swing measurements. The final display decision is `classification.review_only`.
+
+### Paired development replay
+
+The baseline includes the continuation check from `9ea8904`. Same three reviewed pilots, same source clocks, one-to-one timing matches. Every previous matched hit at both tolerances and every matched bounce at 100 ms survived.
+
+| Output | Calls | Hits within 100 ms / 63 | Unmatched | Hits within 50 ms | Separated / 53 | Bounces within 100 ms / 62 |
+|---|---:|---:|---:|---:|---:|---:|
+| Previous raw | 84 | 57 | 27 | 45 | 44 | 40 |
+| New raw | 85 | 59 | 26 | 47 | 46 | 42 |
+| Previous replay | 78 | 57 | 21 | 45 | 45 | 40 |
+| New replay | 69 | 59 | 10 | 47 | 47 | 42 |
+
+March 4 moved from 44.890 to 45.320 s and recovered a bounce at 45.870 s. March 9 gained a return at 22.155 s, 33 ms after the mark, plus the bounce at 22.914 s. The 21.192 s hit survived without 3D metrics. Only the March 4 near-side tap at 54.230 s still lacks a call within half a second. October 2 retained 27 matches from 27 displayed calls. The separate assisted E2 check retained 35 matches from 35 calls against 36 marks.
+
+### How sensitive is the review cutoff?
+
+Replaying archived observations through v3, contact refinement and the guarded selector gave the following comparison. These 29 recordings include previously inspected and training footage. They use sparse poses where available and omit crops, native video recovery and continuation joins. Both sides of each comparison use identical inputs. Unknown intervals and approximate labels were masked. D3 and the incomplete E3 review were excluded. These are diagnostic controls with a different starting detector from the original assisted reviews.
+
+| Swing cutoff | Hits within 100 ms / 690 | Unmatched replay calls |
+|---|---:|---:|
+| Off | 477 | 352 |
+| 0.10 | 477 | 289 |
+| 0.20 | 477 | 285 |
+| 0.30 | 477 | 284 |
+| 0.40 | 477 | 283 |
+| 0.50 | 476 | 282 |
+
+The sweep holds the original classification context fixed. The full reclassification at 0.30 gave the same counts. A cutoff of 0.50 hid C3 at 34.001 s. A rule based solely on a weak swing and slow arm, even with bounce and stroke protections, lost six reviewed hits. The chosen 0.30 reuses the existing continuation threshold. A larger independent batch is needed before enabling these options by default.

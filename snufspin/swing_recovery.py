@@ -3,17 +3,15 @@ from math import dist
 
 import numpy as np
 
-from .contact_windows import _line, _scores, _slice
+from .contact_windows import _line, _scores, _slice, hitter
 from .flight_evidence import limb_attachment
 from .tracking import file_sha256
 
 
-def proposals(times, swings, clock, players, slot, hits, *, retry=False):
+def proposals(times, swings, clock, players, slot, hits, *, allow_weak=False):
     for pid, values in swings.items():
         scores = _scores(values, times.shape)
-        # Only a retry may consider a weaker peak, subject to an incoming
-        # track, independent frame score and measured change of direction.
-        eligible = scores > 0 if retry else scores >= .30
+        eligible = scores > 0 if allow_weak else scores >= .30
         for i in np.flatnonzero(eligible):
             t = float(times[i])
             a, b = times.searchsorted([t-.35, t+.35])
@@ -248,7 +246,7 @@ def _follow(video, clock, observed, height, t, stop):
     return np.array(points)
 
 
-def _insert(hits, windows, clock, observed, t, slot, key, *, retry=False, camera=None):
+def _insert(hits, windows, clock, observed, t, slot, key, *, retry=False, camera=None, gap_end=None):
     # Swing onset can precede contact. Allow 50 ms of lag, snap to the source
     # clock and stop before the first separated ball.
     first = int(observed[0, 0])
@@ -259,13 +257,16 @@ def _insert(hits, windows, clock, observed, t, slot, key, *, retry=False, camera
     if i < len(hits) and clock[int(observed[-1, 0])] >= hits[i]['time_s']-1e-5:
         return None
     prev = windows[i-1] if i else None
-    if prev and hits[i-1]['time_s'] + prev['input']['duration_s'] >= start-1e-5:
+    stop = min(start, gap_end) if gap_end is not None else start
+    if prev and hits[i-1]['time_s'] + prev['input']['duration_s'] >= stop-1e-5:
         if retry:  # A retry may fill a gap but must not clip an accepted flight.
             return None
-        prev = _slice(prev, 0, start-hits[i-1]['time_s'], prev['id'])
+        prev = _slice(prev, 0, stop-hits[i-1]['time_s'], prev['id'])
         if prev is None:
             return None
         windows[i-1] = prev
+        if gap_end is not None:
+            hits[i-1] = dict(hits[i-1], trimmed_for_return=key)
     direction = 'incoming_to_near' if slot == 'far' else 'incoming_to_far'
     points = [dict(pixel=[x, y], time_s=clock[int(j)]-start) for j, _, x, y in observed]
     data = dict(camera=camera or windows[0]['input']['camera'], detections=points, duration_s=points[-1]['time_s'])
@@ -318,7 +319,35 @@ def _turn(arrival, observed, t, height):
             and dist(origin+dv*dt, start) < .12*height)
 
 
-def recover(events, shots, scores, swings, players, source, digest, *, rejected=(), selected=None):
+def _gap_return(t, person, hits, shots, slot, scores):
+    """Return the first post-gap time. The track may briefly follow another ball."""
+    if scores.peak(t-.10, t+.10)[1] < .5:
+        return None
+    i = sum(h['time_s'] < t for h in hits) - 1
+    if i < 0 or hits[i]['direction'] != 'incoming_to_' + slot:
+        return None
+    data = shots[i]['input']
+    _, side = hitter(hits[i], data['camera'])
+    start = hits[i]['time_s']
+    if (scores.swing_peak(start, side) or 0) < .5:
+        return None
+    points, dt = data['detections'], t-start
+    end = next((b['time_s'] for a, b in zip(points, points[1:])
+                if b['time_s']-a['time_s'] >= .45 and abs(b['time_s']-dt) < .10), None)
+    if end is None:
+        return None
+    _, top, _, bottom = person['box_xyxy_px']
+    # Two measurements at the same wrist only authorize a native search.
+    # The rising arc and its reserved frames still have to pass independently.
+    for x, y, q in person['keypoints'][9:11]:
+        if q >= .4 and sum(0 <= p['time_s']-dt < .15 and dist(p['pixel'], (x, y)) <= .65*(bottom-top)
+                           for p in points) >= 2:
+            return start + end
+    return None
+
+
+def recover(events, shots, scores, swings, players, source, digest, *, rejected=(), selected=None,
+            gap_returns=False):
     """Run once before selection, then only inside newly unblocked gaps."""
     import cv2
 
@@ -333,7 +362,7 @@ def recover(events, shots, scores, swings, players, source, digest, *, rejected=
     anchors = [h for h in events['hits'] if h['id'] not in removed]
     windows = [s for s in shots if s['id'] not in removed]
     hits, audit = list(anchors), []
-    jobs = proposals(scores.times, swings, scores.clock, players, slot, anchors, retry=retry)
+    jobs = proposals(scores.times, swings, scores.clock, players, slot, anchors, allow_weak=retry or gap_returns)
     video = cv2.VideoCapture(str(source))
     try:
         size = (video.get(cv2.CAP_PROP_FRAME_WIDTH), video.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -341,7 +370,7 @@ def recover(events, shots, scores, swings, players, source, digest, *, rejected=
             raise ValueError('swing video geometry or frame count mismatch')
         for t, prob, person in sorted(jobs, key=lambda job: -job[1]):
             info = dict(peak_s=t, score=prob, player=person['track_id'], reason='no_path')
-            arrival = None
+            arrival = gap_end = None
             if retry:
                 blocked = [h['id'] for h in rejected if abs(h['time_s']-t) < .45]
                 if not blocked:
@@ -354,6 +383,11 @@ def recover(events, shots, scores, swings, players, source, digest, *, rejected=
                     # Start looking immediately after the incoming track ends.
                     t = float(scores.clock[scores.clock.searchsorted(arrival[0]+1e-5)])
                     info['arrival_s'] = arrival[0]
+            elif prob < .30:
+                gap_end = _gap_return(t, person, hits, windows, slot, scores)
+                if gap_end is None:
+                    continue
+                info['gap_end_s'] = gap_end
             audit.append(info)
             if any(abs(t-h['time_s']) < .45 for h in hits):
                 info['reason'] = 'window_conflict'
@@ -374,7 +408,8 @@ def recover(events, shots, scores, swings, players, source, digest, *, rejected=
             if key in removed:
                 info['reason'] = 'already_rejected'
                 continue
-            start = _insert(hits, windows, scores.clock, observed, t, slot, key, retry=retry, camera=camera)
+            start = _insert(hits, windows, scores.clock, observed, t, slot, key, retry=retry,
+                            camera=camera, gap_end=gap_end)
             if start is None:
                 info['reason'] = 'window_conflict'
             else:

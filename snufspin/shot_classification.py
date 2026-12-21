@@ -205,6 +205,8 @@ def review_reason(hit, fit, previous):
     pose = c['pose']
     if c['incoming'] == 'airborne' or c['family'] in ('overhead', 'serve'):
         return None
+    if fit.get('contact_review'):
+        return fit['contact_review']['reason']
     samples = fit.get('samples', [])
     same_side = previous is not None and previous[0]['direction'] == hit['direction']
     if not samples:
@@ -229,6 +231,11 @@ def review_reason(hit, fit, previous):
     if travel > 2.5 + 35*t or reversed_path or (t > .3 and travel > 8):
         return 'quiet_incompatible_launch'
     return None
+
+
+def replay_hits(hits, physics):
+    """Use the same history for rendering and replay scoring."""
+    return [h for h in hits if not (physics[h['id']].get('classification') or {}).get('review_only')]
 
 
 def annotate(hits, shots, physics, windows, hands=None):

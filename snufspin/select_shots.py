@@ -10,9 +10,9 @@ import subprocess
 import numpy as np
 
 from .court import LENGTH, DOUBLES_WIDTH
-from .contact_windows import ContactScores, hitter, raw_window, refine
+from .contact_windows import ContactScores, _slice, hitter, raw_window, refine
 from .swing_recovery import recover
-from .shot_classification import annotate
+from .shot_classification import annotate, classify, service_landing
 from .trajectory_selector import Peak, trajectories
 from .flight_evidence import contact_activity, evidence, explanation, player_window, rejection_reason
 
@@ -259,6 +259,13 @@ def _motion_choice(trial, fits, votes, rejected):
     return winner, 'validated_alternative', votes
 
 
+def _repeatable_bounce(full, reduced):
+    if full['method'] == 'unresolved' or reduced['method'] == 'unresolved':
+        return False
+    bounce, check = full['refined_bounce_s'], reduced['refined_bounce_s']
+    return bounce is not None and check is not None and abs(bounce-check) <= .045
+
+
 def _crop_choice(fits, votes, target, incumbent, rejected):
     """A recovery can add a confirmed bounce but cannot replace an existing one."""
     if 'crop' not in votes or 'crop' in rejected or 'check_crop' not in fits:
@@ -266,10 +273,7 @@ def _crop_choice(fits, votes, target, incumbent, rejected):
     if incumbent and fits[incumbent]['refined_bounce_s'] is not None:
         return False
     full, reduced = fits['crop'], fits['check_crop']
-    if full['method'] == 'unresolved' or reduced['method'] == 'unresolved':
-        return False
-    bounce, check = full['refined_bounce_s'], reduced['refined_bounce_s']
-    if bounce is None or check is None or abs(bounce-check) > .045:
+    if not _repeatable_bounce(full, reduced):
         return False
     # Crop-only validation would let a self-consistent distractor confirm
     # itself. Require independent WASB support and preserve existing coverage.
@@ -330,7 +334,41 @@ class Selection:
     poses: list
 
 
-def _resolve(trials, directory, events):
+def _serve_proposal(hit, decision, fits, clock):
+    """Question an early boundary only for a repeatable high service-box flight."""
+    if (decision['reason'] != 'incompatible_launch' or decision['choice'] != 'original'
+            or fits['original']['refined_bounce_s'] is not None or hit.get('source') == 'native_swing'):
+        return None
+    votes = decision['held_out_matches']
+    names = [k for k, m in decision['evidence'].items()
+             if k.startswith('path') and m['crossing'] and not m['competing']
+             and votes[k] >= max(4, votes['original'] + 2)]
+    if len(names) != 1:
+        return None
+    name, = names
+    fit = fits[name]
+    side = 'near' if hit['direction'] == 'incoming_to_far' else 'far'
+    if (fit.get('stroke') != 'serve' or not service_landing(fit, side)
+            or 'check_' + name not in fits or not _repeatable_bounce(fit, fits['check_' + name])):
+        return None
+    first = fit['samples'][0]
+    if first['position_m'][2] < 2.1 or first['time_s'] < .20:
+        return None
+    # The first observed point can already be well away from the racket.
+    # Require a source frame immediately before it, then check the arm on refit.
+    t = hit['time_s'] + first['time_s']
+    i = bisect_left(clock, t - 1e-5)
+    if not 0 < i < len(clock) or abs(clock[i]-t) > 1e-5 or t-clock[i-1] > .05:
+        return None
+    # Stay within the ordinary contact adjustment window. A much later
+    # serve could be a new point, even with a convincing flight.
+    if clock[i-1] - hit['time_s'] > .45:
+        return None
+    return dict(path=name, previous_s=hit['time_s'], time_s=float(clock[i-1]),
+                bounce_s=hit['time_s'] + fit['refined_bounce_s'], votes=votes[name])
+
+
+def _resolve(trials, directory, events, *, serve_clock=None):
     if events is not None and len(events['hits']) != len(trials):
         raise ValueError('expected a hit per trial')
     with (directory / 'fits.jsonl').open() as stream:
@@ -341,10 +379,16 @@ def _resolve(trials, directory, events):
         audit = {}
         choice, reason, votes = choose(trial, fits, audit)
         row = trial.original
-        if (events is not None and events['hits'][i].get('source') == 'native_swing'
+        hit = events['hits'][i] if events is not None else None
+        if (hit and hit.get('source') == 'native_swing'
                 and choice == 'original' and votes[choice] < 2 + launch_penalty(fits[choice], trial.target)):
             # Native frames can support the hit without validating depth.
             choice, reason = None, 'unconfirmed_swing_fit'
+        if (hit and hit.get('trimmed_for_return') and choice and fits[choice]['refined_bounce_s'] is None
+                and audit['evidence'][choice]['incompatible_launch']):
+            # A short prefix may fit on the wrong half after losing the tail.
+            # Keep the contact without publishing an impossible launch.
+            choice, reason = None, 'unconfirmed_prefix_fit'
         decision = dict(id=row['id'], choice=choice, reason=reason,
                         motion_scores=trial.scores, held_out_matches=votes, **audit)
         if choice is None:
@@ -355,9 +399,55 @@ def _resolve(trials, directory, events):
             fit = fits[choice]
             detections = trial.options[choice]
         shot = dict(row, input=dict(row['input'], detections=detections))
-        hit = events['hits'][i] if events is not None else None
+        if serve_clock is not None and (proposal := _serve_proposal(hit, decision, fits, serve_clock)):
+            decision['serve_proposal'] = proposal
         rows.append(Selection(hit, shot, dict(fit, id=row['id']), decision, trial.poses))
     return rows
+
+
+def _confirmed_serve(row, proposal, hands):
+    fit, decision = row.physics, row.decision
+    choice = decision['choice']
+    if not choice or decision['reject_hit'] or fit['refined_bounce_s'] is None:
+        return False
+    target = row.hit['direction'].removeprefix('incoming_to_')
+    side, _ = hitter(row.hit, row.shot['input']['camera'])
+    if (abs(row.hit['time_s'] + fit['refined_bounce_s'] - proposal['bounce_s']) > .045
+            or not service_landing(fit, side) or launch_penalty(fit, target) != 0
+            or decision['held_out_matches'][choice] < proposal['votes']):
+        return False
+    c = classify(row.hit, row.shot['input'], fit, row.poses, hands=hands)
+    return c['family'] == 'serve' and bool(c['pose'].get('overhead'))
+
+
+def retime_serves(rows, shots, cache, crops, directory, binary, checkpoint, hands):
+    """Refit the suffix of a disputed window. Never change neighboring windows."""
+    raw = {s['id']: s for s in shots}
+    jobs = []
+    for i, row in enumerate(rows):
+        proposal = row.decision.get('serve_proposal')
+        if not proposal or row.decision['reject_hit'] or 'continuation' in row.decision:
+            continue
+        t = proposal['time_s']
+        if any(other is not row and not other.decision['reject_hit']
+               and abs(other.hit['time_s']-t) < .45 for other in rows):
+            continue
+        key = row.hit['id']
+        shot = _slice(raw[key], t-row.hit['time_s'], inf, key)
+        if shot:
+            hit = dict(row.hit, time_s=t)
+            jobs.append((i, hit, prepare(shot, hit, cache, crops)))
+    if not jobs:
+        return
+    events = dict(hits=[hit for _, hit, _ in jobs])
+    trials = [trial for _, _, trial in jobs]
+    infer(trials, directory, binary, checkpoint)
+    write_rows(directory / 'events.jsonl', [events])
+    for (i, _, _), candidate in zip(jobs, _resolve(trials, directory, events), strict=True):
+        proposal = rows[i].decision['serve_proposal']
+        if _confirmed_serve(candidate, proposal, hands):
+            candidate.decision['retimed_serve'] = proposal
+            rows[i] = candidate
 
 
 def _publish(rows, directory, events, hands):
@@ -395,6 +485,36 @@ def retry_rejected(events, shots, rows, scores, swings, cache, source, digest, d
     return audit
 
 
+def _weak_swing(row, scores):
+    """Check the assigned hitter only. Missing wrist observations are inconclusive."""
+    slot, side = hitter(row.hit, row.shot['input']['camera'])
+    arm = row.decision['contact_activity'][slot]
+    swing = scores.swing_peak(row.hit['time_s'], side)
+    if arm is not None and swing is not None and swing < .30:
+        return dict(arm=arm, swing=swing)
+    return None
+
+
+def review_weak_contacts(rows, scores):
+    """Mark doubtful calls for replay review without changing raw hits or fits."""
+    for row in rows:
+        d = row.decision
+        if (d['reject_hit'] or row.hit.get('source') == 'native_swing'
+                or row.physics['refined_bounce_s'] is not None):
+            continue
+        if d['choice'] is None:
+            reason = 'weak_unresolved_contact'
+        elif (d['reason'] == 'no_supported_path' and not d['evidence'][d['choice']]['crossing']
+              and any(m['competing'] == 'outside_court' for m in d['evidence'].values())):
+            reason = 'weak_disputed_flight'
+        else:
+            continue
+        # All-zero timing scores can indicate a missing model input.
+        weak = _weak_swing(row, scores)
+        if weak and weak['swing'] > 0:
+            row.physics['contact_review'] = dict(weak, reason=reason)
+
+
 def _possible_continuation(left, right, scores):
     """Only question a measured quiet contact. Never undo native recoveries."""
     if any(r.decision['reject_hit'] or r.hit.get('source') == 'native_swing'
@@ -407,10 +527,8 @@ def _possible_continuation(left, right, scores):
     if (left.hit['direction'] != right.hit['direction']
             and not right.decision['evidence'][choice]['incompatible_launch']):
         return False
-    slot, side = hitter(right.hit, right.shot['input']['camera'])
-    arm = right.decision['contact_activity'][slot]
-    local = scores.motion[abs(scores.times - right.hit['time_s']) < .15, side]
-    return arm is not None and arm < .9 and local.size > 0 and local.max() < .30
+    weak = _weak_swing(right, scores)
+    return weak is not None and weak['arm'] < .9
 
 
 def _anchored(path, camera, cut, before, after):
@@ -529,15 +647,19 @@ def main():
     parser.add_argument('--crops', type=Path, help='optional native crop measurements by frame')
     parser.add_argument('--contacts', type=Path, help='optional frame and swing scores for raw directional shots')
     parser.add_argument('--swing-video', type=Path, help='search for distant departures in the source video')
+    parser.add_argument('--gap-returns', action='store_true', help='check far returns after a long tracking gap')
     parser.add_argument('--continuations', action='store_true', help='refit supported continuations across quiet hits')
+    parser.add_argument('--retime-serves', action='store_true', help='refit a high launch after an early serve call')
+    parser.add_argument('--review-weak', action='store_true', help='keep weak unsupported calls in review only')
     for side in ('near', 'far'):
         parser.add_argument(f'--{side}-hand', choices=['right', 'left'], default='right',
                             help=f'racket hand for the tracker {side} court half')
     args = parser.parse_args()
-    if args.swing_video and not (args.contacts and args.players):
-        parser.error('--swing-video requires --contacts and --players')
-    if args.continuations and not (args.contacts and args.players):
-        parser.error('--continuations requires --contacts and --players')
+    if args.gap_returns and not args.swing_video:
+        parser.error('--gap-returns requires --swing-video')
+    for option in ('swing_video', 'continuations', 'retime_serves', 'review_weak'):
+        if getattr(args, option) and not (args.contacts and args.players):
+            parser.error(f"--{option.replace('_', '-')} requires --contacts and --players")
     events = json.loads(args.events.read_text())
     data = json.loads(args.candidates.read_text())
     if events.get('video_sha256', data['video_sha256']) != data['video_sha256']:
@@ -554,10 +676,11 @@ def main():
             if 'swings' not in signals:
                 parser.error('generate contacts with --swings for --swing-video')
             events, shots, audit = recover(events, shots, scores, signals['swings'], cache[3],
-                                           args.swing_video, data['video_sha256'])
+                                           args.swing_video, data['video_sha256'], gap_returns=args.gap_returns)
     trials = [prepare(r, e, cache, crops) for r, e in zip(shots, events['hits'], strict=True)]
     infer(trials, args.output, args.binary, args.checkpoint)
-    rows = _resolve(trials, args.output, events)
+    hands = dict(near=args.near_hand, far=args.far_hand)
+    rows = _resolve(trials, args.output, events, serve_clock=cache[0] if args.retime_serves else None)
     if args.swing_video:
         audit.extend(retry_rejected(events, shots, rows, scores, signals['swings'], cache,
                                     args.swing_video, data['video_sha256'], args.output,
@@ -566,11 +689,15 @@ def main():
     if args.continuations:
         join_continuations(rows, shots, scores, cache, crops, args.output / 'continuations',
                            args.binary, args.checkpoint)
+    if args.retime_serves:
+        retime_serves(rows, shots, cache, crops, args.output / 'serves', args.binary, args.checkpoint, hands)
+    if args.review_weak:
+        review_weak_contacts(rows, scores)
     if args.contacts:
         write_rows(args.output / 'contact_edits.jsonl', edits)
         write_rows(args.output / 'contact_events.jsonl', [events])
         write_rows(args.output / 'contact_shots.jsonl', shots)
-    _publish(rows, args.output, events, dict(near=args.near_hand, far=args.far_hand))
+    _publish(rows, args.output, events, hands)
 
 
 if __name__ == '__main__':

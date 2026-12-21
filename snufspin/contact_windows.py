@@ -51,6 +51,10 @@ class ContactScores:
         i = a + self.ball[a:b].argmax()
         return float(self.clock[i]), float(self.ball[i])
 
+    def swing_peak(self, t, side):
+        local = self.motion[abs(self.times-t) < .15, side]
+        return float(local.max()) if local.size else None
+
     def adjust(self, t, side):
         swing = self.motion[:, side]
         a, b = self.times.searchsorted([t-.45, t+.45])

@@ -113,6 +113,18 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(display_label(classify(HIT, low, fit, poses(-22, height=44, x_m=8))),
                          'backhand')
 
+    def test_review_flag_survives_classification_but_preserves_volleys_and_serves(self):
+        fits = dict(a=flight(), b=dict(method='unresolved', contact_review=dict(reason='weak_unresolved_contact')))
+        shots = {k: dict(input=INPUT) for k in fits}
+        windows = dict(a=[], b=poses(-20))
+        annotate([HIT], shots, fits, windows)
+        self.assertEqual(fits['b']['classification']['review_only'], 'weak_unresolved_contact')
+        annotate([LAST, HIT], shots, fits, windows)
+        self.assertNotIn('review_only', fits['b']['classification'])
+        fits['b'].update(stroke='serve', samples=[dict(time_s=.05, position_m=[1, 4, 2.5])])
+        annotate([HIT], shots, fits, dict(b=poses(0, height=25)))
+        self.assertNotIn('review_only', fits['b']['classification'])
+
     def test_quiet_wrist_requires_conflicting_evidence(self):
         fits = dict(a=flight(), b=dict(method='unresolved', reason='no_player_support'))
         shots = {k: dict(input=INPUT) for k in fits}

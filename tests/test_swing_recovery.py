@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from snufspin.select_shots import prepare, select, write_rows
-from snufspin.swing_recovery import (_follow, _insert, departure, measurements,
+from snufspin.swing_recovery import (_follow, _gap_return, _insert, departure, measurements,
                                       proposals, recover, spots)
 
 
@@ -106,6 +106,17 @@ class SwingRecoveryTest(unittest.TestCase):
         self.assertIsNone(_insert(hits, rows, clock, obs, 1., 'near', 'duplicate'))
         self.assertEqual(len(rows), 2)
 
+    def test_gap_split_excludes_the_unrelated_restart_before_contact(self):
+        hits = [dict(id='old', time_s=.1)]
+        points = [dict(time_s=t, pixel=[0, 0]) for t in [.1, .4, .9, 1.3]]
+        rows = [dict(id='old', input=dict(camera={}, detections=points, duration_s=1.3))]
+        obs = np.array(flight())
+        obs[:, 0] += 60
+        start = _insert(hits, rows, np.arange(180)/60, obs, 1., 'far', 'new', gap_end=1.)
+        self.assertGreater(start, 1.)
+        self.assertEqual(hits[0]['trimmed_for_return'], 'new')
+        self.assertEqual(rows[0]['input']['detections'], points[:2])
+
     def test_cannot_destroy_previous_shot(self):
         hits = [dict(id='old', time_s=.1)]
         rows = [dict(id='old', input=dict(detections=[dict(time_s=.2), dict(time_s=1.3)], duration_s=1.3))]
@@ -142,6 +153,27 @@ class SwingRecoveryTest(unittest.TestCase):
             self.assertEqual(result['reason'], 'unconfirmed_swing_fit')
             self.assertIsNone(result['speed_kmh'])
 
+    def test_incompatible_short_prefix_keeps_contact_without_speed(self):
+        clock = [i/60 for i in range(13)]
+        empty = [[] for _ in clock]
+        camera = dict(image_size_px=[640, 480], position_m=[-5, 5, 2])
+        event = dict(id='old', time_s=0., direction='incoming_to_far', trimmed_for_return='new')
+        points = [dict(time_s=t, pixel=[200+t*50, 150]) for t in clock]
+        row = dict(id='old', input=dict(camera=camera, duration_s=.2, detections=points))
+        trial = prepare(row, event, (clock, empty, empty, None, None))
+        fit = dict(id='0_original', method='one_arc_spline', refined_bounce_s=None,
+                   samples=[dict(time_s=t, position_m=[19+10*t, 5, 1]) for t in clock],
+                   incoming_span_s=[0, .2], speed_kmh=36.)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_rows(root/'fits.jsonl', [fit, dict(id='0_check_original', method='unresolved')])
+            select([trial], root, dict(hits=[event]))
+            self.assertEqual(json.loads((root/'events.jsonl').read_text())['hits'], [event])
+            result = json.loads((root/'physics.jsonl').read_text())
+            self.assertEqual(result['reason'], 'unconfirmed_prefix_fit')
+            self.assertIsNone(result['speed_kmh'])
+            self.assertNotIn('review_only', result['classification'])
+
 
 @unittest.skipUnless(find_spec('cv2'), 'requires video support')
 class NativeVideoTest(unittest.TestCase):
@@ -174,6 +206,35 @@ class NativeVideoTest(unittest.TestCase):
                 video.read.side_effect = frames
                 result = _follow(video, clock, obs, 100, 0., stop)
                 self.assertEqual(result[-1, 0], last)
+
+    def test_gap_search_requires_an_incoming_hit_and_two_points_at_one_wrist(self):
+        scores = Mock()
+        scores.peak.return_value = (1., .7)
+        scores.swing_peak.return_value = .8
+        person = dict(box_xyxy_px=[165, 100, 204, 200],
+                      keypoints=[[0, 0, 0]]*9 + [[100, 152, .9], [201, 152, .9]])
+        hits = [dict(time_s=0., direction='incoming_to_far')]
+        points = [dict(time_s=t, pixel=[x, 150]) for t, x in [(.3, 400), (1., 600), (1.06, 220), (1.1, 240)]]
+        shots = [dict(input=dict(camera=dict(position_m=[-4, 5, 2]), detections=points))]
+
+        def eligible():
+            return _gap_return(1., person, hits, shots, 'far', scores)
+
+        self.assertTrue(eligible())
+        points[-1]['pixel'][0] = 100
+        self.assertFalse(eligible())
+        points[-1]['pixel'][0] = 240
+        points[0]['time_s'] = .8
+        self.assertFalse(eligible())
+        points[0]['time_s'] = .3
+        scores.swing_peak.return_value = None
+        self.assertFalse(eligible())
+        scores.swing_peak.return_value = .8
+        hits[0]['direction'] = 'incoming_to_near'
+        self.assertFalse(eligible())
+        hits[0]['direction'] = 'incoming_to_far'
+        scores.peak.return_value = (1., .4)
+        self.assertFalse(eligible())
 
     def test_retry_only_reopens_rejected_gap_and_validates_weak_peak(self):
         import cv2
