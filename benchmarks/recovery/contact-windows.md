@@ -64,7 +64,7 @@ Run the adapter above with `--swings` and add `--swing-video clean.mp4` to the s
 
 The adapter scans each distant player with all ball samples removed before pose features are built. This avoids choosing the player via the existing ball track. A visible player's local peak of at least 0.30 within ±350 ms can open a search at least 450 ms from another contact. A peak alone cannot create a call.
 
-1. In the next 20–560 ms, look for bright yellow-green spots against both the local background and the same pixels four frames earlier and later. Exclude visible player boxes. Keep up to 24 peaks per frame.
+1. In the next 20–560 ms, look for bright yellow-green spots against both the local background and the same pixels four frames earlier and later. Keep up to 24 peaks per frame, including spots inside visible player boxes. Try fitting outside the boxes first.
 2. Fit a quadratic to short straight-line seeds. Count each frame once. Reserve every fourth source frame and its temporal references for confirmation. Require at least eight fitting frames spanning 300 ms, the first within 150 ms, and at least three reserved frames spanning 120 ms. The inlier radius is 4% of player height. These are checks on a local track, not independent test data.
 3. Require at least one player height of travel, an initially rising arc with downward curvature, and a launch within 0.65 heights of a visible wrist. Estimate contact at the swing peak plus up to 50 ms, snapped to the source clock and capped one frame before the first observed point.
 4. Follow measured spots for up to 2.2 s from the swing, stopping at the next hit or a gap over 140 ms. Allow a single velocity change at a possible rebound. Only the fitter can declare a bounce. Trim an overlapping preceding window and refit both shots. Never transfer the old tail by default.
@@ -72,7 +72,7 @@ The adapter scans each distant player with all ball samples removed before pose 
 
 Inspect `swing_audit.jsonl` for every search and its outcome. `contact_edits.jsonl` still lists the earlier retiming and split edits. Recovered calls carry `source: native_swing` in the contact and surviving event files. Read `decisions.jsonl` for the final fit and ownership checks.
 
-### Development replay
+### Development replay before the retry pass
 
 The same three assisted pilot reviews informed this pass. All prior hit matches at 50 and 100 ms and bounce matches at 100 ms survived the full replay.
 
@@ -88,3 +88,22 @@ The same three assisted pilot reviews informed this pass. All prior hit matches 
 - March 4 had seven rejected searches. October 2 had no eligible peak. Nine downtime calls remain across the pilots. On the separate assisted E2 check, both proposals failed the travel or span requirements. Inputs stayed unchanged at 35 matches from 35 calls against 36 marks. E2 used the nearest sparse pose within 25 ms for the crop checks and has no aligned bounce truth.
 
 The phase, reach and travel thresholds are development choices. The measured precision of 64.4% and recall of 88.9% at 100 ms do not establish performance on new footage. A coherent background flight coinciding with a swing is still a possible false positive.
+
+
+### Player crossings and a single retry after selection
+
+The same `--swing-video` command now permits a trajectory to cross a player. When the exterior fit fails its geometry checks, fit a second arc with all training points. Require at least four exterior fitting frames spanning 75 ms, no gap over 120 ms in the fitting arc, and at least one exterior confirmation frame. Choose the fit before consulting confirmation points. Reject a path when half or more of the fitting points follow the same wrist or ankle at a nearly fixed offset, with at least five observations. The existing flight ownership test still checks the fitted result separately.
+
+Once the selector has rejected calls, retry only the newly unblocked 450 ms intervals. Keep clearance from every surviving call. Do not shorten any retained flight. The ordinary search threshold remains 0.30. A weaker local peak may open a retry only if the last selected flight was headed toward this end and stopped near the player's wrist within 150 ms of that peak. Require a frame hit score of at least 0.50 within 100 ms of the arrival, a coherent incoming track and a close lateral reversal into the new arc. Start the search on the next frame after arrival. The retry never uses review marks or changes the swing model.
+
+Only new windows go through additional fitting. Their raw inputs, variants and fits go to `retry/` if present. The top-level raw windows and fits still describe the first pass. The combined `decisions.jsonl`, `shots.jsonl` and `physics.jsonl` retain rejected IDs for audit. Join the final `events.jsonl` by ID. A retry lists the blocking IDs under `unblocked_by` in `swing_audit.jsonl`. A recovered window in this log can still fail selection.
+
+| Pilot replay | Calls | Within 100 ms | Within 50 ms | Unmatched | Bounces within 100 ms |
+|---|---:|---:|---:|---:|---:|
+| Previous native pass | 87 | 56/63 | 44/63 | 31 | 39/62 |
+| Allow player crossings before retry | 87 | 56/63 | 44/63 | 31 | 39/62 |
+| Add the retry with incoming evidence | 88 | 57/63 | 45/63 | 31 | 39/62 |
+
+March 9 had two additional searches. The 0.453 swing at 30.333 s failed the travel check. The 0.029 swing at 42.833 s became eligible after rejection of the 43.266 s call. The tracked arrival ended at 42.743 s. The new hit at 42.776 s matches the marked frame. Its first 25 observations include 13 inside the player box, with 19 fitting and six confirmation points overall. The guard withheld 3D metrics because the fitted launch was incompatible. The retry at the normal swing threshold alone would have added no hit.
+
+The initial pilot windows and all previous hit and bounce times stayed unchanged. Separated intervals stayed at 41/53. The separate E2 check retained the same windows and 35/36 matches. The March 9 block at 22.122 s and the March 4 near-side tap at 54.230 s still have no call within 500 ms. These are development results on previously inspected footage.

@@ -55,7 +55,7 @@ def _players(poses, side, start, end):
     return list(tracks.values())
 
 
-def _attachment(detections, poses):
+def limb_attachment(detections, poses, *, start=.12):
     """Look for a persistent small offset from the same hand or foot."""
     if not poses:
         return 0.
@@ -64,7 +64,7 @@ def _attachment(detections, poses):
     count = 0
     for d in detections:
         t = d['time_s']
-        if t < .12:
+        if t < start:
             continue
         i = bisect_left(times, t-.009)
         if i == len(times) or abs(times[i]-t) > .009:
@@ -107,7 +107,7 @@ def interaction(poses, detections, samples, positive):
         return max((v for v in values if v is not None), default=None)
 
     return dict(hitter=hitter, swing=best(swing), preparation=best(preparation), closing_m=best(closing),
-                attached=_attachment(detections, poses))
+                attached=limb_attachment(detections, poses))
 
 
 def evidence(fit, detections, votes, poses, target=None):

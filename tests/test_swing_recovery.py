@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -57,6 +57,38 @@ class SwingRecoveryTest(unittest.TestCase):
         for path, wrist in [(rolling, (200, 160, .9)), (flight(), (300, 160, .9)),
                             (flight(), (200, 160, .1))]:
             self.assertIsNone(departure(path, (200, 150), 100, [wrist], {}))
+
+    def test_crossing_requires_separation_and_independent_motion(self):
+        def search(right, joint=None, hide_checks=False):
+            players = [dict(near=[], far=[]) for _ in range(34)]
+            for i, _, x, y in flight():
+                joints = [[0, 0, 0]] * 17
+                if joint is not None:
+                    joints[joint] = [x+2, y-2, .9]
+                edge = 400 if hide_checks and i % 4 == 0 else right
+                person = dict(visible=True, track_id='p', box_xyxy_px=[180, 20, edge, 165],
+                              keypoints=joints)
+                players[i]['far'].append(person)
+            audit = {}
+            path = departure(flight(), (200, 150), 100, [(210, 165, .9)], audit, players)
+            return path, audit
+
+        path, audit = search(285)
+        np.testing.assert_allclose(path, flight())
+        self.assertGreater(audit['inside_fit_frames'], 0)
+        self.assertEqual(search(400)[1]['reason'], 'no_separation')
+        self.assertEqual(search(285, hide_checks=True)[1]['reason'], 'no_confirmation')
+        for joint in (9, 10, 15, 16):
+            self.assertEqual(search(285, joint)[1]['reason'], 'limb_motion')
+
+    def test_retry_does_not_trim_a_retained_window(self):
+        hits = [dict(id='old', time_s=0.)]
+        rows = [dict(id='old', input=dict(duration_s=1.2))]
+        obs = np.array(flight())
+        obs[:, 0] += 60
+        self.assertIsNone(_insert(hits, rows, np.arange(180)/60, obs, 1., 'far', 'new', retry=True))
+        self.assertEqual(rows[0]['input']['duration_s'], 1.2)
+        self.assertEqual(len(hits), 1)
 
     def test_clipping_preserves_clock_and_flips_camera_direction(self):
         clock = np.arange(180)/60
@@ -113,18 +145,17 @@ class SwingRecoveryTest(unittest.TestCase):
 
 @unittest.skipUnless(find_spec('cv2'), 'requires video support')
 class NativeVideoTest(unittest.TestCase):
-    def test_static_and_player_attached_spots_are_excluded(self):
+    def test_static_spots_excluded_and_moving_spots_retained_for_fitting(self):
         blank = np.zeros((80, 80, 3), np.uint8)
         bright = blank.copy()
         bright[36:41, 36:41] = [30, 240, 200]
         self.assertFalse(list(spots(bright, bright, bright)))
         self.assertIn((38, 38), list(spots(blank, bright, blank)))
         clock = np.arange(30)/60
-        person = dict(visible=True, box_xyxy_px=[30, 30, 50, 50])
-        players = [dict(near=[], far=[person]) for _ in clock]
         with patch('cv2.VideoCapture') as cap:
             cap.read.side_effect = [(True, bright if i == 12 else blank) for i in range(30)]
-            self.assertEqual(list(measurements(cap, clock, players, 0, (40, 40), 30, 1)), [])
+            self.assertEqual(list(measurements(cap, clock, 0, (40, 40), 30, 1)),
+                             [(12, .2, 38, 38)])
 
     def test_extension_stops_at_gap_and_respects_next_contact(self):
         blank = np.zeros((400, 480, 3), np.uint8)
@@ -143,6 +174,53 @@ class NativeVideoTest(unittest.TestCase):
                 video.read.side_effect = frames
                 result = _follow(video, clock, obs, 100, 0., stop)
                 self.assertEqual(result[-1, 0], last)
+
+    def test_retry_only_reopens_rejected_gap_and_validates_weak_peak(self):
+        import cv2
+
+        clock = np.arange(180)/60
+        scores = Mock(clock=clock, times=clock[::2])
+        scores.peak.return_value = (1., .7)
+        person = dict(track_id='p', visible=True, box_xyxy_px=[165, 100, 204, 200],
+                      keypoints=[[0, 0, 0]]*10 + [[201, 152, .9]] + [[0, 0, 0]]*6)
+        players = [dict(near=[], far=[person]) for _ in clock]
+        camera = dict(position_m=[-4, 5, 2], image_size_px=[640, 480])
+        hits = [dict(id='a', time_s=0., direction='incoming_to_far'),
+                dict(id='b', time_s=1.4, direction='incoming_to_near')]
+        points = [dict(time_s=1+dt, pixel=[200-300*dt, 150+250*dt]) for dt in np.arange(-6, 1)/60]
+        shots = [dict(id=h['id'], input=dict(camera=camera, duration_s=1., detections=points))
+                 for h in hits]
+        events = dict(id='clip', hits=hits)
+        swings = np.zeros(len(scores.times))
+        swings[32] = .03
+        selected = {'a': shots[0]}
+
+        def run(rejected, path):
+            video = Mock()
+            video.get.side_effect = {cv2.CAP_PROP_FRAME_WIDTH: 640, cv2.CAP_PROP_FRAME_HEIGHT: 480,
+                                     cv2.CAP_PROP_FRAME_COUNT: len(clock)}.__getitem__
+            with patch('cv2.VideoCapture', return_value=video), \
+                    patch('snufspin.swing_recovery.file_sha256', return_value='ok'), \
+                    patch('snufspin.swing_recovery.measurements', return_value=path), \
+                    patch('snufspin.swing_recovery._follow', side_effect=lambda v, c, obs, *args: obs):
+                return recover(events, shots, scores, dict(p=swings), players, Path('clip'), 'ok',
+                               rejected=rejected, selected=selected)
+
+        outgoing = [(i+61, t, x, y) for i, t, x, y in flight()]
+        self.assertEqual(run([], outgoing), (events, shots, []))
+        updated, windows, audit = run([hits[1]], outgoing)
+        self.assertEqual(audit[0]['unblocked_by'], ['b'])
+        self.assertEqual(audit[0]['reason'], 'recovered')
+        self.assertEqual(windows[0], shots[0])
+        self.assertEqual(updated['hits'][-1]['time_s'], clock[62])
+        self.assertEqual(len(events['hits']), 2)
+        parallel = [(i, t, 400-x, y) for i, t, x, y in outgoing]
+        self.assertEqual(run([hits[1]], parallel)[2][0]['reason'], 'no_reversal')
+        scores.peak.return_value = (1., .1)
+        self.assertEqual(run([hits[1]], outgoing)[2], [])
+        swings[32] = .8
+        self.assertEqual(run([], outgoing), (events, shots, []))
+        self.assertEqual(run([hits[1]], outgoing)[2][0]['reason'], 'recovered')
 
     def test_wrong_video_rejected_before_decoding(self):
         with self.assertRaisesRegex(ValueError, 'video mismatch'):

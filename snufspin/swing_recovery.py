@@ -3,14 +3,18 @@ from math import dist
 
 import numpy as np
 
-from .contact_windows import _scores, _slice
+from .contact_windows import _line, _scores, _slice
+from .flight_evidence import limb_attachment
 from .tracking import file_sha256
 
 
-def proposals(times, swings, clock, players, slot, hits):
+def proposals(times, swings, clock, players, slot, hits, *, retry=False):
     for pid, values in swings.items():
         scores = _scores(values, times.shape)
-        for i in np.flatnonzero(scores >= .30):
+        # Only a retry may consider a weaker peak, subject to an incoming
+        # track, independent frame score and measured change of direction.
+        eligible = scores > 0 if retry else scores >= .30
+        for i in np.flatnonzero(eligible):
             t = float(times[i])
             a, b = times.searchsorted([t-.35, t+.35])
             if i != a + scores[a:b].argmax() or any(abs(t-h['time_s']) < .45 for h in hits):
@@ -40,7 +44,7 @@ def spots(before, now, after):
         yield int(xs[i]), int(ys[i])
 
 
-def measurements(video, clock, players, t, center, height, stop):
+def measurements(video, clock, t, center, height, stop):
     import cv2
 
     x, y = center
@@ -60,12 +64,8 @@ def measurements(video, clock, players, t, center, height, stop):
         if len(frames) < 9:
             continue
         i = j-4
-        boxes = [p['box_xyxy_px'] for side in ('near', 'far')
-                 for p in players[i][side] if p['visible']]
         for dx, dy in spots(frames[0], frames[4], frames[8]):
-            px, py = left+dx, top+dy
-            if not any(l-3 <= px <= r+3 and a-3 <= py <= b+3 for l, a, r, b in boxes):
-                yield i, clock[i]-t, px, py
+            yield i, clock[i]-t, left+dx, top+dy
         frames.pop(0)
 
 
@@ -115,11 +115,16 @@ def _error(coef, times, xy):
     return np.linalg.norm((a*times[:, None] + v)*times[:, None] + origin - xy, axis=1)
 
 
-def departure(points, center, height, wrists, audit):
-    """Choose one path before examining every fourth frame for confirmation."""
-    data = np.asarray(points, dtype=float).reshape(-1, 4)
-    test = data[:, 0] % 4 == 0
-    train, check = data[~test], data[test]
+def _inside(points, players):
+    return np.array([
+        any(l-3 <= x <= r+3 and a-3 <= y <= b+3
+            for side in ('near', 'far') for p in players[int(i)][side] if p['visible']
+            for l, a, r, b in [p['box_xyxy_px']])
+        for i, _, x, y in points
+    ], dtype=bool)
+
+
+def _candidate(train, center, height, wrists, audit):
     if len(train) < 8:
         return None
     result = _fit(train[:, 0], train[:, 1], train[:, 2:], center, height)
@@ -128,26 +133,64 @@ def departure(points, center, height, wrists, audit):
     coef, match = result
     arc = train[match]
     start, end = arc[0, 1], arc[-1, 1]
-    errors = _error(coef, check[:, 1], check[:, 2:])
-    held = _closest(check[:, 0], errors, (errors < .04*height)
-                    & (check[:, 1] >= start) & (check[:, 1] <= end))
     travel = np.linalg.norm(np.ptp(arc[:, 2:], axis=0)) / height
     a, v, origin = coef
     reach = min((dist(origin, (x, y))/height for x, y, p in wrists if p >= .3), default=None)
-    audit.update(fit_frames=len(arc), check_frames=len(held), span_s=end-start,
-                 travel_heights=travel, wrist_heights=reach, rise_heights_s=-v[1]/height)
+    audit.update(fit_frames=len(arc), span_s=end-start, travel_heights=travel,
+                 wrist_heights=reach, rise_heights_s=-v[1]/height)
     if len(arc) < 8 or start > .15 or end-start < .30 or travel < 1:
         audit['reason'] = 'short_path'
     elif reach is None or reach > .65:
         audit['reason'] = 'outside_reach'
     elif v[1] > -height or a[1] <= 0:
         audit['reason'] = 'no_rising_arc'
-    elif len(held) < 3 or np.ptp(check[held, 1]) < .12:
-        audit['reason'] = 'no_confirmation'
     else:
-        observed = np.vstack((arc, check[held]))
-        return observed[np.argsort(observed[:, 0])]
+        return coef, arc
     return None
+
+
+def departure(points, center, height, wrists, audit, players=None):
+    """Prefer a free flight. Allow a crossing before consulting the reserved frames."""
+    data = np.asarray(points, dtype=float).reshape(-1, 4)
+    test = data[:, 0] % 4 == 0
+    train, check = data[~test], data[test]
+    inside = _inside(train, players) if players else np.zeros(len(train), dtype=bool)
+    result = _candidate(train[~inside], center, height, wrists, audit)
+    crossing = result is None and inside.any()
+    if crossing:
+        result = _candidate(train, center, height, wrists, audit)
+    if result is None:
+        return None
+    coef, arc = result
+    if players:
+        # A hand or shoe can trace a smooth arc. Test its offset from the
+        # same joint over time, including the earliest part of the flight.
+        poses = [(dt, players[int(j)]) for j, dt, _, _ in arc]
+        obs = [dict(time_s=dt, pixel=[x, y]) for _, dt, x, y in arc]
+        attached = limb_attachment(obs, poses, start=0.)
+        audit['attached'] = attached
+        if attached >= .5:
+            audit['reason'] = 'limb_motion'
+            return None
+        if crossing:
+            outside = arc[~_inside(arc, players)]
+            audit['inside_fit_frames'] = len(arc)-len(outside)
+            if (len(outside) < 4 or np.ptp(outside[:, 1]) < .075
+                    or np.diff(arc[:, 1]).max() > .12):
+                audit['reason'] = 'no_separation'
+                return None
+        else:
+            check = check[~_inside(check, players)]
+    errors = _error(coef, check[:, 1], check[:, 2:])
+    held = _closest(check[:, 0], errors, (errors < .04*height)
+                    & (check[:, 1] >= arc[0, 1]) & (check[:, 1] <= arc[-1, 1]))
+    audit['check_frames'] = len(held)
+    if (len(held) < 3 or np.ptp(check[held, 1]) < .12
+            or (crossing and _inside(check[held], players).all())):
+        audit['reason'] = 'no_confirmation'
+        return None
+    observed = np.vstack((arc, check[held]))
+    return observed[np.argsort(observed[:, 0])]
 
 
 def _follow(video, clock, observed, height, t, stop):
@@ -205,7 +248,7 @@ def _follow(video, clock, observed, height, t, stop):
     return np.array(points)
 
 
-def _insert(hits, windows, clock, observed, t, slot, key):
+def _insert(hits, windows, clock, observed, t, slot, key, *, retry=False, camera=None):
     # Swing onset can precede contact. Allow 50 ms of lag, snap to the source
     # clock and stop before the first separated ball.
     first = int(observed[0, 0])
@@ -217,20 +260,66 @@ def _insert(hits, windows, clock, observed, t, slot, key):
         return None
     prev = windows[i-1] if i else None
     if prev and hits[i-1]['time_s'] + prev['input']['duration_s'] >= start-1e-5:
+        if retry:  # A retry may fill a gap but must not clip an accepted flight.
+            return None
         prev = _slice(prev, 0, start-hits[i-1]['time_s'], prev['id'])
         if prev is None:
             return None
         windows[i-1] = prev
     direction = 'incoming_to_near' if slot == 'far' else 'incoming_to_far'
     points = [dict(pixel=[x, y], time_s=clock[int(j)]-start) for j, _, x, y in observed]
-    data = dict(camera=windows[0]['input']['camera'], detections=points, duration_s=points[-1]['time_s'])
+    data = dict(camera=camera or windows[0]['input']['camera'], detections=points, duration_s=points[-1]['time_s'])
     windows.insert(i, dict(id=key, input=data))
     hits.insert(i, dict(id=key, time_s=start, direction=direction, source='native_swing'))
     return start
 
 
-def recover(events, shots, scores, swings, players, source, digest):
-    """Run after contact refinement, before the selector and the fitter."""
+def _arrival(t, hits, selected, slot, scores, person):
+    """For weak swings, require a measured approach to this wrist from the other end."""
+    previous = next((h for h in reversed(hits) if h['time_s'] < t), None)
+    if not previous or previous['direction'] != 'incoming_to_' + slot:
+        return None
+    points = selected[previous['id']]['input']['detections']
+    if not points:
+        return None
+    end = previous['time_s'] + points[-1]['time_s']
+    if abs(t-end) > .15 or scores.peak(end-.10, end+.10)[1] < .5:
+        return None
+    tail = [p for p in points if points[-1]['time_s']-p['time_s'] <= .20]
+    xy = np.array([p['pixel'] for p in tail])
+    times = np.array([p['time_s']-tail[-1]['time_s'] for p in tail])
+    if len(times) < 4 or -times[0] < .08:
+        return None
+    velocity, origin, error = _line(times, xy)
+    _, top, _, bottom = person['box_xyxy_px']
+    height = bottom-top
+    if error > .06*height or np.linalg.norm(velocity) < 2*height:
+        return None
+    if not any(q >= .4 and dist(origin, [x, y]) <= .6*height
+               for x, y, q in person['keypoints'][9:11]):
+        return None
+    if end+1e-5 >= scores.clock[-1]:
+        return None
+    return end, velocity, origin
+
+
+def _turn(arrival, observed, t, height):
+    """Require a close lateral reversal between the last arrival and first departure."""
+    end, incoming, origin = arrival
+    head = observed[observed[:, 1] <= observed[0, 1]+.15]
+    if len(head) < 4 or np.ptp(head[:, 1]) < .07:
+        return False
+    outgoing, start, error = _line(head[:, 1]+(t-end), head[:, 2:])
+    if incoming[0]*outgoing[0] >= 0 or error > .06*height:
+        return False
+    dv = incoming-outgoing
+    dt = float((start-origin) @ dv / (dv @ dv))
+    return (-.02 <= dt <= t-end+head[0, 1]+.02
+            and dist(origin+dv*dt, start) < .12*height)
+
+
+def recover(events, shots, scores, swings, players, source, digest, *, rejected=(), selected=None):
+    """Run once before selection, then only inside newly unblocked gaps."""
     import cv2
 
     if file_sha256(source) != digest:
@@ -239,8 +328,12 @@ def recover(events, shots, scores, swings, players, source, digest):
         return events, shots, []
     camera = shots[0]['input']['camera']
     slot = 'far' if camera['position_m'][0] < 0 else 'near'
-    hits, windows, audit = list(events['hits']), list(shots), []
-    jobs = proposals(scores.times, swings, scores.clock, players, slot, events['hits'])
+    retry = bool(rejected)
+    removed = {h['id'] for h in rejected}
+    anchors = [h for h in events['hits'] if h['id'] not in removed]
+    windows = [s for s in shots if s['id'] not in removed]
+    hits, audit = list(anchors), []
+    jobs = proposals(scores.times, swings, scores.clock, players, slot, anchors, retry=retry)
     video = cv2.VideoCapture(str(source))
     try:
         size = (video.get(cv2.CAP_PROP_FRAME_WIDTH), video.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -248,6 +341,19 @@ def recover(events, shots, scores, swings, players, source, digest):
             raise ValueError('swing video geometry or frame count mismatch')
         for t, prob, person in sorted(jobs, key=lambda job: -job[1]):
             info = dict(peak_s=t, score=prob, player=person['track_id'], reason='no_path')
+            arrival = None
+            if retry:
+                blocked = [h['id'] for h in rejected if abs(h['time_s']-t) < .45]
+                if not blocked:
+                    continue
+                info['unblocked_by'] = blocked
+                if prob < .30:
+                    arrival = _arrival(t, anchors, selected, slot, scores, person)
+                    if arrival is None:
+                        continue
+                    # Start looking immediately after the incoming track ends.
+                    t = float(scores.clock[scores.clock.searchsorted(arrival[0]+1e-5)])
+                    info['arrival_s'] = arrival[0]
             audit.append(info)
             if any(abs(t-h['time_s']) < .45 for h in hits):
                 info['reason'] = 'window_conflict'
@@ -255,14 +361,20 @@ def recover(events, shots, scores, swings, players, source, digest):
             l, top, r, bottom = person['box_xyxy_px']
             center, height = (round((l+r)/2), round((top+bottom)/2)), round(bottom-top)
             stop = min((h['time_s'] for h in hits if h['time_s'] > t), default=np.inf)
-            points = measurements(video, scores.clock, players, t, center, height, stop)
-            observed = departure(list(points), center, height, person['keypoints'][9:11], info)
+            points = measurements(video, scores.clock, t, center, height, stop)
+            observed = departure(list(points), center, height, person['keypoints'][9:11], info, players)
             if observed is None:
+                continue
+            if arrival is not None and not _turn(arrival, observed, t, height):
+                info['reason'] = 'no_reversal'
                 continue
             observed = _follow(video, scores.clock, observed, height, t, stop)
             info['observations'] = len(observed)
             key = f"{events['id']}-swing-{int(scores.clock.searchsorted(t))}"
-            start = _insert(hits, windows, scores.clock, observed, t, slot, key)
+            if key in removed:
+                info['reason'] = 'already_rejected'
+                continue
+            start = _insert(hits, windows, scores.clock, observed, t, slot, key, retry=retry, camera=camera)
             if start is None:
                 info['reason'] = 'window_conflict'
             else:

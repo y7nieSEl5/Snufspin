@@ -315,10 +315,21 @@ def _empty_fit(fit, reason):
                 neural_spin_rad_s=None, stroke=None)
 
 
-def select(trials, directory, events=None, hands=None):
+@dataclass
+class Selection:
+    hit: dict | None
+    shot: dict
+    physics: dict
+    decision: dict
+    poses: list
+
+
+def _resolve(trials, directory, events):
+    if events is not None and len(events['hits']) != len(trials):
+        raise ValueError('expected a hit per trial')
     with (directory / 'fits.jsonl').open() as stream:
         results = {r['id']: r for r in map(json.loads, stream)}
-    shots, physics, decisions = [], [], []
+    rows = []
     for i, trial in enumerate(trials):
         fits = {k: results[f'{i}_{k}'] for k in trial.options}
         audit = {}
@@ -328,8 +339,8 @@ def select(trials, directory, events=None, hands=None):
                 and choice == 'original' and votes[choice] < 2 + launch_penalty(fits[choice], trial.target)):
             # Native frames can support the hit without validating depth.
             choice, reason = None, 'unconfirmed_swing_fit'
-        decisions.append(dict(id=row['id'], choice=choice, reason=reason,
-                              motion_scores=trial.scores, held_out_matches=votes, **audit))
+        decision = dict(id=row['id'], choice=choice, reason=reason,
+                        motion_scores=trial.scores, held_out_matches=votes, **audit)
         if choice is None:
             # Keep all rows addressable by their original IDs for review.
             fit = _empty_fit(fits['original'], reason)
@@ -337,16 +348,45 @@ def select(trials, directory, events=None, hands=None):
         else:
             fit = fits[choice]
             detections = trial.options[choice]
-        shots.append(dict(row, input=dict(row['input'], detections=detections)))
-        physics.append(dict(fit, id=row['id']))
+        shot = dict(row, input=dict(row['input'], detections=detections))
+        hit = events['hits'][i] if events is not None else None
+        rows.append(Selection(hit, shot, dict(fit, id=row['id']), decision, trial.poses))
+    return rows
+
+
+def _publish(rows, directory, events, hands):
     if events is not None:
-        hits = [dict(hit, id=d['id']) for hit, d in zip(events['hits'], decisions, strict=True)
-                if not d['reject_hit']]
-        annotate(hits, {s['id']: s for s in shots}, {f['id']: f for f in physics},
-                 {t.original['id']: t.poses for t in trials}, hands)
+        hits = [dict(r.hit, id=r.shot['id']) for r in rows if not r.decision['reject_hit']]
+        annotate(hits, {r.shot['id']: r.shot for r in rows}, {r.physics['id']: r.physics for r in rows},
+                 {r.shot['id']: r.poses for r in rows}, hands)
         write_rows(directory / 'events.jsonl', [dict(events, hits=hits)])
-    for name, rows in [('shots', shots), ('physics', physics), ('decisions', decisions)]:
-        write_rows(directory / f'{name}.jsonl', rows)
+    for name, field_name in [('shots', 'shot'), ('physics', 'physics'), ('decisions', 'decision')]:
+        write_rows(directory / f'{name}.jsonl', (getattr(r, field_name) for r in rows))
+
+
+def select(trials, directory, events=None, hands=None):
+    _publish(_resolve(trials, directory, events), directory, events, hands)
+
+
+def retry_rejected(events, shots, rows, scores, swings, cache, source, digest, directory, binary, checkpoint):
+    """One additional pass. Retain every previous decision and fit only new, disjoint windows."""
+    rejected = [r.hit for r in rows if r.decision['reject_hit']]
+    if not rejected:
+        return []
+    selected = {r.shot['id']: r.shot for r in rows if not r.decision['reject_hit']}
+    updated, windows, audit = recover(events, shots, scores, swings, cache[3], source, digest,
+                                      rejected=rejected, selected=selected)
+    additions = [(h, s) for h, s in zip(updated['hits'], windows, strict=True) if h['id'] not in selected]
+    if additions:
+        extra = dict(events, hits=[h for h, _ in additions])
+        trials = [prepare(s, h, cache) for h, s in additions]
+        retry = directory / 'retry'
+        infer(trials, retry, binary, checkpoint)
+        write_rows(retry / 'contact_events.jsonl', [extra])
+        write_rows(retry / 'contact_shots.jsonl', [s for _, s in additions])
+        rows.extend(_resolve(trials, retry, extra))
+        rows.sort(key=lambda row: row.hit['time_s'])
+    return audit
 
 
 def main():
@@ -382,13 +422,17 @@ def main():
                                            args.swing_video, data['video_sha256'])
     trials = [prepare(r, e, cache, crops) for r, e in zip(shots, events['hits'], strict=True)]
     infer(trials, args.output, args.binary, args.checkpoint)
+    rows = _resolve(trials, args.output, events)
     if args.swing_video:
+        audit.extend(retry_rejected(events, shots, rows, scores, signals['swings'], cache,
+                                    args.swing_video, data['video_sha256'], args.output,
+                                    args.binary, args.checkpoint))
         write_rows(args.output / 'swing_audit.jsonl', audit)
     if args.contacts:
         write_rows(args.output / 'contact_edits.jsonl', edits)
         write_rows(args.output / 'contact_events.jsonl', [events])
         write_rows(args.output / 'contact_shots.jsonl', shots)
-    select(trials, args.output, events, dict(near=args.near_hand, far=args.far_hand))
+    _publish(rows, args.output, events, dict(near=args.near_hand, far=args.far_hand))
 
 
 if __name__ == '__main__':
