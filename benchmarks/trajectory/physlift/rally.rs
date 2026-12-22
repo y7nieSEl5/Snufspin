@@ -47,7 +47,7 @@ fn supported(p: &Problem, a: Impact) -> bool {
             let good = obs
                 .iter()
                 .zip(states)
-                .filter(|&(&o, s)| sample_output(p, *s, o).residual_px <= 8.)
+                .filter(|&(&o, s)| sample_output(p, s, o).residual_px <= 8.)
                 .count();
             5 * good >= 3 * obs.len()
         })
