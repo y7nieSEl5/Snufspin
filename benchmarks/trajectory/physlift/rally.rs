@@ -11,6 +11,28 @@ struct Pair {
     radius_s: f64,
     rescue: bool,
     times: [Vec<f64>; 2],
+    #[serde(default)]
+    anchors: [Vec<Anchor>; 2],
+}
+
+#[derive(Deserialize)]
+struct Anchor {
+    time_s: f64,
+    depth_m: f64,
+    sigma_m: f64,
+}
+
+// Substitute for the midpoint residual only when an explicit anchor set
+// is supplied. All arms use identical independently fitted starting points.
+fn residual(p: &Problem, a: Impact, anchors: &[Anchor], out: &mut Vec<f64>) {
+    p.residual(a, out, true);
+    if !anchors.is_empty() {
+        out.pop();
+        for q in anchors {
+            let depth = p.cameras[0].distance(sample(a, q.time_s).position_m);
+            out.push((depth - q.depth_m) / q.sigma_m);
+        }
+    }
 }
 
 fn sample(a: Impact, t: f64) -> FlightState {
@@ -106,10 +128,10 @@ fn optimize_pair(
     };
     let result = minimize(init, &bounds, |v, out| {
         let (l, r, h) = unpack(v);
-        a.residual(l, out, true);
+        residual(a, l, &pair.anchors[0], out);
         // residual() resizes its buffer on invalid states, so isolate each block.
         let mut other = vec![];
-        b.residual(r, &mut other, true);
+        residual(b, r, &pair.anchors[1], &mut other);
         out.extend(other);
         let u = sample(l, h).position_m;
         let w = sample(r, h).position_m;
@@ -167,6 +189,24 @@ fn sparse_control(pair: &Pair) -> Result<Value, &'static str> {
     Ok(describe(a, &pair.times[0]))
 }
 
+fn anchored(c: &Case, times: &[f64], sets: Vec<Vec<Anchor>>) -> Result<Value, &'static str> {
+    let p = Problem::new(c)?;
+    let base = fit(c)?;
+    let (x, bounds) = start(&p, c, Some(&base));
+    let mut rows = vec![];
+    for anchors in sets {
+        let best = minimize(x.to_vec(), &bounds, |v, out| {
+            residual(&p, Impact::from_ratios(v), &anchors, out)
+        });
+        let value = best
+            .map(|r| Impact::from_ratios(&r.x))
+            .filter(|&a| supported(&p, a))
+            .map(|a| describe(a, times));
+        rows.push(value);
+    }
+    Ok(json!({"fits":rows}))
+}
+
 pub(crate) fn run() -> Result<()> {
     for line in io::stdin().lock().lines() {
         let v: Value = serde_json::from_str(&line?)?;
@@ -174,6 +214,16 @@ pub(crate) fn run() -> Result<()> {
             let x: Params = serde_json::from_value(params.clone())?;
             let times: Vec<f64> = serde_json::from_value(v["times"].clone())?;
             println!("{}", describe(Impact::from_physical(&x), &times));
+            continue;
+        }
+        if let Some(sets) = v.get("anchor_sets") {
+            let case: Case = serde_json::from_value(v["case"].clone())?;
+            let times: Vec<f64> = serde_json::from_value(v["times"].clone())?;
+            println!(
+                "{}",
+                anchored(&case, &times, serde_json::from_value(sets.clone())?)
+                    .unwrap_or_else(|e| json!({"error":e}))
+            );
             continue;
         }
         if let Some(case) = v.get("single") {
