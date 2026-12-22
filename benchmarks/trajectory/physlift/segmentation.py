@@ -86,22 +86,17 @@ def compare(proc, camera, t, xy, held, bounces, candidates):
                  trials=len(candidates), failures=Counter())
     if len(held)<6:
         return dict(audit, reason="few_held")
-    singles, splits = [], []
-    for cut in bounces:
+    singles = []
+    # A continuing shot can bounce elsewhere, including between the proposed
+    # turns. Give it an additional 100 ms grid and rank by training cost.
+    grid = np.searchsorted(t, np.arange(t[0]+.12, t[-1]-.05, .1))
+    for cut in sorted(set(bounces).union(i for i in grid if 6<=i<=len(t)-2)):
         fit = request(proc, single=case(camera, t, xy, cut), times=times)
         if "error" in fit:
             audit["failures"]["single_"+fit["error"]] += 1
         else:
             singles.append(fit)
-    for i, player in candidates:
-        a, b = bounces
-        shots = [case(camera, t[:i], xy[:i], a), case(camera, t[i:], xy[i:], b-i)]
-        fit = request(proc, shots=shots, times=[times, times], rescue=False,
-                      player=player, hit_s=(t[i-1]+t[i])/2, radius_s=.12)
-        if "error" in fit:
-            audit["failures"]["split_"+fit["error"]] += 1
-        else:
-            splits.append(fit)
+    splits = fit_splits(proc, camera, t, xy, times, bounces, candidates, audit["failures"])
     if not singles or not splits:
         return dict(audit, reason="no_single" if not singles else "no_split")
     single = min(singles, key=lambda x:x["cost"])
@@ -128,6 +123,20 @@ def compare(proc, camera, t, xy, held, bounces, candidates):
     return dict(audit, reason="ambiguous")
 
 
+def fit_splits(proc, camera, t, xy, times, bounces, candidates, failures):
+    splits = []
+    for i, player in candidates:
+        a, b = bounces
+        shots = [case(camera, t[:i], xy[:i], a), case(camera, t[i:], xy[i:], b-i)]
+        fit = request(proc, shots=shots, times=[times, times], rescue=False,
+                      player=player, hit_s=(t[i-1]+t[i])/2, radius_s=.12)
+        if "error" in fit:
+            failures["split_"+fit["error"]] += 1
+        else:
+            splits.append(fit)
+    return splits
+
+
 def proposals(t, xy, a, b, pose, frames, windows):
     for i in range(a+2, b-5):
         h = (t[i-1]+t[i])/2
@@ -145,7 +154,7 @@ def proposals(t, xy, a, b, pose, frames, windows):
                     yield i, [p["x_m"], p["y_m"]]
 
 
-def scan(proc, track, pose, windows, fold):
+def scan(proc, track, pose, windows, fold, center=None):
     frames = np.array(pose["timestamps_s"])
     for t, xy, held in tracks(track["samples"], fold):
         turns = bounce_candidates(t, xy)
@@ -158,6 +167,16 @@ def scan(proc, track, pose, windows, fold):
                 continue
             options = list(proposals(t, xy, a, b, pose, frames, windows))
             if not options:
+                continue
+            if center is not None:
+                options = [(i, p) for i, p in options if abs((t[i-1]+t[i])/2-center)<=.08]
+                if not options:
+                    continue
+                candidates = fit_splits(proc, track["camera"], t[lo:hi], xy[lo:hi], [],
+                                        (a-lo, b-lo), [(i-lo,p) for i,p in options], Counter())
+                for fit in candidates:
+                    if abs(fit["hit_s"]-center)<=.08:
+                        yield dict(fit, turns_s=[t[a], t[b]])
                 continue
             withheld = [q for q in held if t[lo]<=q["time_s"]<=t[hi-1]]
             result = compare(proc, track["camera"], t[lo:hi], xy[lo:hi], withheld,
@@ -181,7 +200,47 @@ def edits(rows, windows):
     return added, removed
 
 
-def replay(proc, root, review, key, fold):
+def decode(proc, track, pose, windows, folds=range(4)):
+    base = [a for a, _ in windows]
+    decisions = []
+    for fold in folds:
+        rows = list(scan(proc, track, pose, windows, fold))
+        added, removed = edits(rows, windows)
+        decisions.append(dict(fold=fold, added=added, removed=removed, rows=rows))
+    added, removed, groups = [], [], []
+    if len(decisions)==1:
+        added, removed = decisions[0]["added"], decisions[0]["removed"]
+    else:
+        # Group only edits already supported by held-out comparisons.
+        # A full-data fit refines timing and parameters but cannot propose a hit.
+        pending = sorted((h, d["fold"]) for d in decisions for h in d["added"])
+        while pending:
+            votes = [p for p in pending if p[0]-pending[0][0]<=.16]
+            pending = pending[len(votes):]
+            center = float(np.median([h for h, _ in votes]))
+            event = dict(votes=votes, center=center)
+            groups.append(event)
+            if len({i for _,i in votes})<2:
+                event["reason"] = "insufficient_votes"
+                continue
+            fits = list(scan(proc, track, pose, windows, None, center))
+            fits = [f for f in fits if any(a<f["hit_s"]<b for a,b in windows)
+                    and all(abs(f["hit_s"]-t)>.25 for t in base+added)]
+            if not fits:
+                event["reason"] = "no_refit"
+                continue
+            # Compare costs only inside the same turn pair.
+            turns = min((f["turns_s"] for f in fits),
+                        key=lambda ts:abs(sum(ts)/2-center))
+            best = min((f for f in fits if f["turns_s"]==turns), key=lambda f:f["cost"])
+            event.update(reason="split", refit=best)
+            added.append(best["hit_s"])
+        removed = [t for t in base if sum(t in d["removed"] for d in decisions)>=2]
+    return dict(base=base, added=added, removed=removed, groups=groups, folds=decisions,
+                revised=sorted([t for t in base if t not in removed]+added))
+
+
+def replay(proc, root, review, key, folds):
     track = next(r for r in lines(root/f"verify-{key}/tracks.jsonl") if r["id"].endswith("_branch"))
     pose = load(review/f"players/{key}/players.json")
     folder = root/"final-branch"/key
@@ -190,27 +249,34 @@ def replay(proc, root, review, key, fold):
     windows = [(h["time_s"], h["time_s"]+durations[h["id"]])
                for h in next(lines(folder/"events.jsonl"))["hits"]
                if not (physics[h["id"]].get("classification") or {}).get("review_only")]
-    rows = list(scan(proc, track, pose, windows, fold))
-    added, removed = edits(rows, windows)
-    base = [a for a, _ in windows]
-    return dict(base=base, added=added, removed=removed,
-                revised=sorted([t for t in base if t not in removed]+added), rows=rows)
+    return decode(proc, track, pose, windows, folds)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("spacing", type=Path)
-    parser.add_argument("review", type=Path)
-    parser.add_argument("--fold", type=int, choices=range(4), default=1)
+    parser.add_argument("spacing", type=Path, nargs="?")
+    parser.add_argument("review", type=Path, nargs="?")
+    parser.add_argument("--input", type=Path)
+    parser.add_argument("--fold", type=int, choices=range(4))
     parser.add_argument("--binary", default="rust/shot-model/target/release/snufspin-shot")
     parser.add_argument("--output", type=Path, default=Path("segmentation.json"))
     args = parser.parse_args()
+    folds = range(4) if args.fold is None else [args.fold]
+    if args.input:
+        data = load(args.input)
+        with Popen([args.binary, "rally"], text=True, stdin=PIPE, stdout=PIPE) as proc:
+            result = decode(proc, data["track"], data["pose"], data["windows"], folds)
+            proc.stdin.close()
+        args.output.write_text(json.dumps(result, allow_nan=False))
+        raise SystemExit
+    if not args.spacing or not args.review:
+        parser.error("provide spacing and review directories or --input")
     report = {}
     with Popen([args.binary, "rally"], text=True, stdin=PIPE, stdout=PIPE) as proc:
         for k in ("mar4", "mar9", "oct2"):
-            r = replay(proc, args.spacing, args.review, k, args.fold)
+            r = replay(proc, args.spacing, args.review, k, folds)
             report[k] = r
-            print(k, Counter(x["reason"] for x in r["rows"]), r["added"], r["removed"])
+            print(k, Counter(x["reason"] for d in r["folds"] for x in d["rows"]), r["added"], r["removed"])
             args.output.write_text(json.dumps(report, allow_nan=False))
         proc.stdin.close()
     refs = load(args.spacing.parent/"refs.json")
