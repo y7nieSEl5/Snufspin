@@ -123,6 +123,22 @@ fn solve(pair: &Pair, fits: &[Result<Fit, &'static str>; 2]) -> Result<Value, &'
         "shots":[describe(l,&pair.times[0]),describe(r,&pair.times[1])]}))
 }
 
+// Same sparse seed, support and bounds as the rescue arm, without a neighbour.
+fn sparse_control(pair: &Pair) -> Result<Value, &'static str> {
+    let left = &pair.shots[0];
+    let p = Problem::with_minimum(left, 2)?;
+    let (x, bounds) = p.seed_and_bounds(&left.seed);
+    let solution = minimize(x.to_vec(), &bounds, |v, out| {
+        p.residual(Impact::from_ratios(v), out, true)
+    })
+    .ok_or("no_solution")?;
+    let a = Impact::from_ratios(&solution.x);
+    if !supported(&p, a) {
+        return Err("reprojection_support");
+    }
+    Ok(describe(a, &pair.times[0]))
+}
+
 pub(crate) fn run() -> Result<()> {
     for line in io::stdin().lock().lines() {
         let v: Value = serde_json::from_str(&line?)?;
@@ -142,8 +158,14 @@ pub(crate) fn run() -> Result<()> {
                 Err(e) => json!({"error":e}),
             })
             .collect();
+        let control = pair
+            .rescue
+            .then(|| sparse_control(&pair).unwrap_or_else(|e| json!({"error":e})));
         let joint = solve(&pair, &fits).unwrap_or_else(|e| json!({"error":e}));
-        println!("{}", json!({"independent":independent,"joint":joint}));
+        println!(
+            "{}",
+            json!({"independent":independent,"joint":joint,"control":control})
+        );
     }
     Ok(())
 }

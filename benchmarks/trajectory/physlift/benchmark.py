@@ -170,6 +170,8 @@ def evaluate(proc, records, predictions=None):
             def score(shots):
                 return [metrics(s, d, cam) for s, d in zip(shots, data)]
             row["base"] = score(result["independent"])
+            if result["control"] is not None:
+                row["control"] = metrics(result["control"], data[0], cam)
             if "error" in joint:
                 row["error"] = joint["error"]
             else:
@@ -181,11 +183,21 @@ def evaluate(proc, records, predictions=None):
 def summary(rows):
     for arm in ("A", "B", "B2", "C", "T", "B2T"):
         group = [r for r in rows if r["arm"]==arm]
+        if not group:
+            continue
         ok = [r for r in group if "new" in r]
         print(arm, len(ok), "/", len(group), Counter(r["error"] for r in group if "error" in r),
               "base pairs", sum(all(r.get("base", [None])) for r in group))
         if not ok:
             continue
+        if arm.startswith("B2"):
+            common = [r for r in ok if r.get("control")]
+            print("sparse independent", sum(bool(r.get("control")) for r in group),
+                  "common", len(common))
+            if common:
+                for metric in common[0]["control"]:
+                    print(metric, np.median([r["control"][metric] for r in common]),
+                          "=>", np.median([r["new"][0][metric] for r in common]))
         for i in (0, 1):
             paired = [r for r in ok if r["base"][i]]
             def med(which, subset):
