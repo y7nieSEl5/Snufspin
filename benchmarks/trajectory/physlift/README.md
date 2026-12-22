@@ -152,3 +152,85 @@ one match and two unmatched calls. Both extras fell outside decoded shots.
 Restricting splits to displayed shot intervals removed them. These choices
 were made after inspecting the clips. The final counts are development
 results and need replication on untouched recordings.
+
+## E. Full ODE segmentation comparison
+
+[segmentation.py](segmentation.py) runs a separate offline decoder. It consumes
+the same recorded tracks, player tracks and displayed windows as D. The D
+ballistic score is no longer required to propose a split. After rebuilding
+the archive above with the current rally.rs, run on sc4 with the same variables.
+
+```sh
+$py -m unittest -v benchmarks.trajectory.physlift.test_pair benchmarks.trajectory.physlift.test_segmentation
+$py -u -m benchmarks.trajectory.physlift.segmentation "$space" \
+  "$space/outputs/caltennis-review-ca6ff52-e4d1c13/data" --output combined.json
+```
+
+Use `--fold 0` through `--fold 3` for a single partition without consensus
+or a final refit. For an unlabeled clip, replace both directory arguments
+with `--input clip.json`. Supply a JSON object with these fields.
+
+* `track` contains the fixed Rust-format camera and sorted measured
+  `samples` with `time_s` and `pixel` as in the spacing replay.
+* `pose` is the corresponding players.json with frame timestamps and
+  near/far player boxes and court positions.
+* `windows` is an array of [hit time, window end] pairs on the same clock.
+
+The output contains the revised event times, edit lists, per-fold comparisons
+and final split parameters. The benchmark wraps this output by clip ID.
+No production shot files, classification or rendered replays are rewritten.
+
+### Decision procedure
+
+1. Hold out every fourth measured pixel before filtering and generating
+   candidates. Rotate the offset across four passes. The upstream track,
+   player tracks and initial replay windows stay frozen across passes.
+2. Within each continuous track, find neighboring downward-to-upward image
+   turns. Search the cuts between them near a player. Include up to 450 ms
+   before the first turn and 270 ms after the second. Evidence can extend
+   beyond a displayed window. A new event must fall inside one.
+3. Fit the one-shot model with a bounce at either turn or on a 100 ms
+   candidate grid. Fit the two-shot model with a bounce at each turn, a
+   6 cm continuity scale and a 1.2 m horizontal player prior. Reject contacts
+   beyond 2.5 m of the player. Refine hit time within each training sample
+   bracket and at most 120 ms from its midpoint. Both alternatives fit all
+   training observations in the comparison window, including late rebound
+   points. Both use the same relaxed minimum of two outgoing measurements.
+4. Choose each model's lowest training cost fit before revealing the held-out
+   pixels. On those pixels sum squared errors in 3 px units capped at 25
+   per point. Subtract the split cost and a heuristic 12 log(N) complexity
+   charge from the single cost, where N counts training points. Require at
+   least six evaluation points and at least two on either side. A split
+   needs gain above 6 and 70% within 8 px. Merges require gain below −6,
+   a supported single fit, 80% within 8 px and no higher raw held-out loss.
+   Failed physical fits alone cannot justify edits.
+5. Group split votes spanning at most 160 ms. Require two distinct folds
+   and refit on the full filtered track within 80 ms of the median vote.
+   Merge votes must target the same isolated existing hit in two folds.
+   This is a heuristic consensus over overlapping fits. The votes are
+   correlated and do not represent independent replications.
+
+### Reviewed development results
+
+| Policy | Calls | Matches within 100 ms | Matches within 50 ms | Unmatched at 100 ms |
+|---|---:|---:|---:|---:|
+| Frozen replay | 70 | 59/63 | 47/63 | 11 |
+| Local ballistic split (D) | 71 | 60/63 | 48/63 | 11 |
+| ODE comparison (E) | 72 | 61/63 | 48/63 | 11 |
+
+Both additions were on March 4. No events were removed. The first miss
+at 7.325213 s had votes at 7.325213 and 7.425330 s. The other two folds
+lacked a supported turn pair. The refit returned 7.375271 s, 50.058 ms
+late, with 4.94 cm endpoint separation. The first shot's topspin and
+second shot's sidespin reached bounds. Treat this timing as tentative
+and avoid interpreting fitted spin as measured spin. The second miss at
+54.229935 s received four votes from 54.213249 to 54.246621 s and refit
+at 54.246621 s, 16.686 ms late, with 2.52 cm endpoint separation.
+
+Of 97 candidate windows across folds, 25 favored a split, one was
+ambiguous and 71 lacked a valid split. Existing calls and window guards
+prevented most split decisions from adding events. Coverage depends on
+two visible turns and tracked players. The experiment gives no evidence
+of useful false-hit removal yet. The four-fold policy was developed after
+inspecting March 4 support failures. These clips cannot establish how well
+the policy generalizes to new recordings.
