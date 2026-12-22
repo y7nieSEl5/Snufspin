@@ -70,6 +70,21 @@ fn solve(pair: &Pair, fits: &[Result<Fit, &'static str>; 2]) -> Result<Value, &'
     }
     let (x, bx) = start(&a, left, fits[0].as_ref().ok());
     let (y, by) = start(&b, right, fits[1].as_ref().ok());
+    optimize_pair(pair, &a, &b, [(x, bx), (y, by)], weak, None)
+}
+
+type Start = (Params, [(f64, f64); DIM]);
+
+fn optimize_pair(
+    pair: &Pair,
+    a: &Problem,
+    b: &Problem,
+    starts: [Start; 2],
+    weak: bool,
+    player: Option<[f64; 2]>,
+) -> Result<Value, &'static str> {
+    let [left, right] = &pair.shots;
+    let [(x, bx), (y, by)] = starts;
     let mut init = [x, y].concat();
     let mut bounds = [bx, by].concat();
     let t = pair.hit_s;
@@ -101,13 +116,18 @@ fn solve(pair: &Pair, fits: &[Result<Fit, &'static str>; 2]) -> Result<Value, &'
         for k in 0..3 {
             out.push((u[k] - w[k]) / 0.06);
         }
+        if let Some(xy) = player {
+            for k in 0..2 {
+                out.push(((u[k] + w[k]) * 0.5 - xy[k]) / 1.2);
+            }
+        }
         if pair.radius_s > 0. {
             out.push((h - t) / (pair.radius_s / 2.));
         }
     })
     .ok_or("no_solution")?;
     let (l, r, h) = unpack(&result.x);
-    if !supported(&a, l) || !supported(&b, r) {
+    if !supported(a, l) || !supported(b, r) {
         return Err("reprojection_support");
     }
     let u = sample(l, h).position_m;
@@ -119,8 +139,16 @@ fn solve(pair: &Pair, fits: &[Result<Fit, &'static str>; 2]) -> Result<Value, &'
     {
         return Err("contact_guard");
     }
-    Ok(json!({"hit_s":h,"gap_m":gap,"rescued":weak,
-        "shots":[describe(l,&pair.times[0]),describe(r,&pair.times[1])]}))
+    if let Some(xy) = player {
+        let reach = ((u[0] + w[0]) * 0.5 - xy[0]).hypot((u[1] + w[1]) * 0.5 - xy[1]);
+        if reach > 2.5 {
+            return Err("player_reach");
+        }
+    }
+    Ok(
+        json!({"cost":result.cost,"contact_m":u,"hit_s":h,"gap_m":gap,"rescued":weak,
+        "shots":[describe(l,&pair.times[0]),describe(r,&pair.times[1])]}),
+    )
 }
 
 // Same sparse seed, support and bounds as the rescue arm, without a neighbour.
@@ -148,6 +176,24 @@ pub(crate) fn run() -> Result<()> {
             println!("{}", describe(Impact::from_physical(&x), &times));
             continue;
         }
+        if let Some(case) = v.get("single") {
+            let c: Case = serde_json::from_value(case.clone())?;
+            let times: Vec<f64> = serde_json::from_value(v["times"].clone())?;
+            println!(
+                "{}",
+                single(&c, &times).unwrap_or_else(|e| json!({"error":e}))
+            );
+            continue;
+        }
+        if let Some(player) = v.get("player") {
+            let xy: [f64; 2] = serde_json::from_value(player.clone())?;
+            let pair: Pair = serde_json::from_value(v)?;
+            println!(
+                "{}",
+                split(&pair, xy).unwrap_or_else(|e| json!({"error":e}))
+            );
+            continue;
+        }
         let pair: Pair = serde_json::from_value(v)?;
         let fits = pair.shots.each_ref().map(fit);
         let independent: Vec<_> = fits
@@ -168,4 +214,79 @@ pub(crate) fn run() -> Result<()> {
         );
     }
     Ok(())
+}
+
+// Segmentation trials must fit the same full window. Keep the original
+// support rules around impact but do not silently truncate later evidence.
+fn complete(c: &Case) -> Result<Problem, &'static str> {
+    if c.views.len() != 1 {
+        return Err("expected_single_view");
+    }
+    let mut p = Problem::with_minimum(c, 2)?;
+    let v = &c.views[0];
+    if p.incoming.len() != v.incoming.len()
+        || v.outgoing.iter().any(|q| q.confidence < MIN_CONFIDENCE)
+    {
+        return Err("filtered_measurement");
+    }
+    if v.outgoing.last().unwrap().time_s - v.incoming[0].time_s > 3.5 {
+        return Err("long_window");
+    }
+    p.outgoing = v
+        .outgoing
+        .iter()
+        .map(|&pixel| Measurement { view: 0, pixel })
+        .collect();
+    Ok(p)
+}
+
+// A single long arc can have a poor geometric seed when a hit is missing.
+// Try a higher vertical speed and lower horizontal speeds to keep the
+// backward integration finite. Rank starts on training residuals alone.
+fn initialize(p: &Problem, c: &Case) -> Result<(Start, f64), &'static str> {
+    let (seed, bounds) = p.seed_and_bounds(&c.seed);
+    let before = seed[0] - p.incoming.last().unwrap().pixel.time_s;
+    let after = p.outgoing.last().unwrap().pixel.time_s - seed[0];
+    let mut attempts = vec![seed];
+    if p.states(Impact::from_ratios(&seed)).is_none() {
+        for factor in [0.8, 0.45, 0.2] {
+            let mut x = seed;
+            x[3] *= factor;
+            x[4] *= factor;
+            x[5] = -(6.5 * before.max(after / 0.74)).clamp(1., 35.);
+            x[6..].copy_from_slice(&[0.72, 0., 0.74, 0., 0.]);
+            attempts.push(x);
+        }
+    }
+    let best = attempts
+        .into_iter()
+        .filter(|x| p.states(Impact::from_ratios(x)).is_some())
+        .filter_map(|x| {
+            minimize(x.to_vec(), &bounds, |v, out| {
+                p.residual(Impact::from_ratios(v), out, true)
+            })
+        })
+        .filter(|r| p.states(Impact::from_ratios(&r.x)).is_some())
+        .min_by(|x, y| x.cost.total_cmp(&y.cost))
+        .ok_or("no_physical_start")?;
+    Ok(((best.x.try_into().unwrap(), bounds), best.cost))
+}
+
+fn single(c: &Case, times: &[f64]) -> Result<Value, &'static str> {
+    let p = complete(c)?;
+    let ((x, _), cost) = initialize(&p, c)?;
+    let a = Impact::from_ratios(&x);
+    // Keep poor fits as competitors. Only a supported fit can authorize a merge.
+    Ok(json!({"shot":describe(a,times),"cost":cost,"supported":supported(&p,a)}))
+}
+
+fn split(pair: &Pair, xy: [f64; 2]) -> Result<Value, &'static str> {
+    let [l, r] = &pair.shots;
+    let a = complete(l)?;
+    let b = complete(r)?;
+    if json!(l.views[0].camera) != json!(r.views[0].camera) {
+        return Err("camera_mismatch");
+    }
+    let starts = [initialize(&a, l)?.0, initialize(&b, r)?.0];
+    optimize_pair(pair, &a, &b, starts, false, Some(xy))
 }

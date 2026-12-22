@@ -42,6 +42,23 @@ class PairTests(unittest.TestCase):
         self.assertIn("error", fit["independent"][0])
         self.assertTrue(fit["joint"]["rescued"])
 
+    def test_full_window_competitors(self):
+        shots = prepare(self.camera, self.data, "A")
+        times = [self.hit-.02, self.hit+.02]
+        player = self.data[0][3][-1, :2].tolist()
+        split = request(self.proc, shots=shots, hit_s=self.hit, radius_s=.08,
+                        rescue=False, times=[times, times], player=player)
+        self.assertLess(split["gap_m"], .06)
+        self.assertEqual(len(split["shots"][1]["path"]), len(times))
+        single = request(self.proc, single=shots[0], times=times)
+        self.assertTrue(single["supported"])
+        self.assertEqual(len(single["shot"]["path"]), len(times))
+        # A late outlier beyond the usual 600 ms cutoff still contributes.
+        shots[0]["views"][0]["outgoing"].append(
+            dict(time_s=.65, pixel=[100., 300.], confidence=1.))
+        late = request(self.proc, single=shots[0], times=times)
+        self.assertGreater(late["cost"], single["cost"])
+
     def test_continuation(self):
         t = np.arange(-8, 9)/60
         xyz = np.array([12, 5, 1.2])+np.outer(t, [16, 2, 1])+np.outer(t*t, [0, 0, -4.903325])
