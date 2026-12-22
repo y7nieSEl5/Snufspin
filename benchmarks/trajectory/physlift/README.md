@@ -234,3 +234,9 @@ two visible turns and tracked players. The experiment gives no evidence
 of useful false-hit removal yet. The four-fold policy was developed after
 inspecting March 4 support failures. These clips cannot establish how well
 the policy generalizes to new recordings.
+
+## F. Archived motion heads and depth priors
+
+[Continuous 3D and event selection](motion.md) reports the subsequent A–D
+diagnostics, including the exported auxiliary heads, reranking with explicit
+velocity changes, Stage 2 depth weighting and observation interventions.
