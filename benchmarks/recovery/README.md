@@ -74,3 +74,5 @@ each with a zero-based, contiguous `<stem>.labels.csv`. For `amateur-clay`,
 review and control files. Additional recordings require local
 `<stem>.json` reviews in the same frame-indexed format. The videos and private
 review exports are excluded. Only the aggregate counts are committed.
+
+[Temporal spacing and crop continuation](spacing.md) evaluates additional measurements before hit decoding on the three reviewed pilots.

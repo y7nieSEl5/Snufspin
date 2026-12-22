@@ -2,6 +2,7 @@
 
 from collections import defaultdict, deque
 from contextlib import closing
+from itertools import islice
 from pathlib import Path
 import subprocess
 import sys
@@ -42,10 +43,7 @@ def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None):
         yield frame_index, select(frame_index)
 
 
-def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4,
-             *, peak_sink=None, candidate_sink=None, recovery_threshold: float | None = None) -> dict:
-    if recovery_threshold is not None and not .1 <= recovery_threshold <= .5:
-        raise ValueError("recovery peak threshold must be in [0.1, 0.5]")
+def _detector(video, upstream, weights, device, threads):
     if threads < 1:
         raise ValueError("--threads must be positive")
     try:
@@ -85,10 +83,8 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         "dataloader": OmegaConf.load(config_dir / "dataloader" / "default.yaml"),
         "tracker": OmegaConf.load(config_dir / "tracker" / "online.yaml"),
     }
-    post_cfg = cfg["detector"]["postprocessor"]
     input_wh = (cfg["model"]["inp_width"], cfg["model"]["inp_height"])
     output_wh = (cfg["model"]["out_width"], cfg["model"]["out_height"])
-    window_size = cfg["model"]["frames_in"]
     _, transform = build_img_transforms(cfg)
 
     torch.set_num_threads(threads)
@@ -103,7 +99,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
     frame_shape = (video.height, video.width, 3)
     geometry = np.empty(frame_shape, dtype=np.uint8)
     forward = get_transform(geometry, input_wh)
-    inverse = {0: torch.from_numpy(get_transform(geometry, output_wh, inv=1)).unsqueeze(0)}
+    inverse = torch.from_numpy(get_transform(geometry, output_wh, inv=1))
 
     def prepare(pixels):
         bgr = np.frombuffer(pixels, dtype=np.uint8).reshape(frame_shape)
@@ -111,13 +107,75 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
         warped = cv2.warpAffine(rgb, forward, input_wh, flags=cv2.INTER_LINEAR)
         return transform(Image.fromarray(warped))
 
+    def predict(windows):
+        batch = torch.stack([torch.cat(tuple(w), dim=0) for w in windows]).to(device)
+        matrices = {0: inverse.expand(len(windows), -1, -1)}
+        return postprocessor.run(model(batch), matrices)
+
+    return cfg, tracker, prepare, predict
+
+
+def _spaced_windows(frames, size, requests):
+    """Share each triplet across requested frames and keep only a rolling input buffer."""
+    jobs = defaultdict(set)
+    for i, step in requests:
+        if type(step) is not int or type(i) is not int or step < 2 or not 0 <= i < size:
+            raise ValueError("invalid frame or spacing")
+        for offset in range(3):
+            start = i - step*offset
+            stop = start + 2*step
+            if start >= 0 and stop < size:
+                jobs[stop].add(step)
+    if not jobs:
+        return
+    history = deque(maxlen=1 + 2*max(max(steps) for steps in jobs.values()))
+    for i, frame in enumerate(islice(frames, max(jobs)+1)):
+        history.append(frame)
+        for step in sorted(jobs.get(i, ())):
+            ids = (i-2*step, i-step, i)
+            yield ids, step, (history[-1-2*step], history[-1-step], frame)
+
+
+def spaced_candidates(video, upstream, weights, requests, device="cpu", threads=4, batch_size=8):
+    """Collect strong blobs for requested (frame, spacing) pairs without updating the tracker."""
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    requests = set(requests)
+    results = {key: [] for key in requests}
+    if not requests:
+        return results
+    _, _, prepare, predict = _detector(video, upstream, weights, device, threads)
+    import torch
+
+    with torch.inference_mode(), closing(decode_bgr_frames(video)) as frames:
+        jobs = _spaced_windows(map(prepare, frames), len(video.timestamps_s), requests)
+        while batch := list(islice(jobs, batch_size)):
+            outputs = predict([window for _, _, window in batch])
+            for n, (ids, step, _) in enumerate(batch):
+                for offset, i in enumerate(ids):
+                    if (i, step) in requests:
+                        results[i, step].extend((float(x), float(y)) for x, y in outputs[n][offset][0]["xys"]
+                                                if 0 <= x < video.width and 0 <= y < video.height)
+    return results
+
+
+def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4,
+             *, peak_sink=None, candidate_sink=None, recovery_threshold: float | None = None) -> dict:
+    if recovery_threshold is not None and not .1 <= recovery_threshold <= .5:
+        raise ValueError("recovery peak threshold must be in [0.1, 0.5]")
+    cfg, tracker, prepare, predict = _detector(video, upstream, weights, device, threads)
+    import numpy as np
+    import torch
+
+    post_cfg = cfg["detector"]["postprocessor"]
+    input_wh = (cfg["model"]["inp_width"], cfg["model"]["inp_height"])
+    window_size = cfg["model"]["frames_in"]
     peaks = [[] for _ in video.timestamps_s] if recovery_threshold is not None else None
     window_start = 0
 
     def detect(window):
         nonlocal window_start
-        tensor = torch.cat(tuple(window), dim=0).unsqueeze(0).to(device)
-        outputs = postprocessor.run(model(tensor), inverse)[0]
+        outputs = predict([window])[0]
         for offset in range(cfg["model"]["frames_out"]):
             heatmap = outputs[offset][0]
             if peak_sink is not None or peaks is not None:
@@ -152,7 +210,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
 
     report = track_report(video, tuple(points), {
         "engine": "wasb-tennis",
-        "upstream_revision": revision,
+        "upstream_revision": REVISION,
         "weights_sha256": WEIGHTS_SHA256,
         "input_width": input_wh[0],
         "input_height": input_wh[1],

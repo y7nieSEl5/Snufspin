@@ -43,3 +43,18 @@ class WasbWindowTest(unittest.TestCase):
 
         frames = list(_selected_frames(range(2), 3, detect, CandidateRecorder()))
         self.assertEqual(frames, [(0, []), (1, [])])
+
+    def test_spaced_windows_share_work_and_handle_both_edges(self):
+        from snufspin.wasb import _spaced_windows
+        jobs = list(_spaced_windows(range(9), 9, [(0, 2), (4, 2), (4, 2), (8, 2), (4, 4)]))
+        self.assertEqual([(ids, step) for ids, step, _ in jobs], [
+            ((0, 2, 4), 2), ((2, 4, 6), 2), ((4, 6, 8), 2), ((0, 4, 8), 4)])
+        for ids, _, frames in jobs:
+            self.assertEqual(ids, frames)
+        self.assertEqual(list(_spaced_windows(range(3), 3, [(1, 2)])), [])
+
+    def test_spaced_windows_validate_frame_and_step(self):
+        from snufspin.wasb import _spaced_windows
+        for request in [(-1, 2), (5, 2), (4, 1), (0, 2.5)]:
+            with self.assertRaises(ValueError):
+                list(_spaced_windows(range(5), 5, [request]))
