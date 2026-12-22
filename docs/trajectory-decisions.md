@@ -12,7 +12,17 @@ The product workflow is on `main`. Research comparisons include `real-physics-tw
 - **Player observations.** Optional YOLO11m pose tracking on `main` supports player sidecars, frame review, and context export. Use the position provenance when interpreting clipping or occlusion. [Player CLI](../README.md#track-and-review-players)
 - **Use 3D where it adds information.** Metric flight helps with average speed, net clearance, apex and short occlusions. A visible bounce can be mapped directly to the metric court plane. Swing cues and event timing serve forehand/backhand, volleys and dead-time removal. Flight and bounce features can supplement shot and spin classification.
 
+## Framework and deployment decisions
+
+Keep Python for the current CLI, vision integrations and evaluation. Retain the existing Rust/Burn training and inference code for learned shot and rally models. A full rewrite would duplicate work while model inputs, contact timing and fit selection are still changing. Keep those experiments on their branches until a comparison on independent recordings supports adoption. [Runtime boundaries](architecture.md#framework-and-runtime-boundaries)
+
+Before choosing a mobile runtime, profile one complete recording on the intended device. Measure decoding, ball and pose inference, event selection, fitting and rendering separately. Record time per minute of video, peak memory and sustained power use. Compare equivalent models and precision settings before attributing a speed advantage to a language or backend.
+
+Once a model stabilizes, compare reduced precision or quantization against the same full-precision checkpoint. Check localization at matched false alarms, contact timing, shot separation and metric errors alongside latency and memory. A shared native library with Swift or Kotlin bindings remains an option. No mobile packaging or runtime choice is settled.
+
 ## 2D tracking and candidate selection
+
+**Keep weak-peak recovery opt-in.** Across 25 clips and recordings, no shared peak floor recovered extra visible balls at the original absent-frame false-alarm count. On the three targeted amateur reviews alone, a floor of 0.35 raised correct positions from 34 to 38 of 52 with unchanged errors. The 0.45 floor selected on broadcast and amateur clips added three correct positions and three false alarms on the separate CalTennis gap review. Reuse the [threshold sweep](https://github.com/y7nieSEl5/Snufspin/blob/6d2c08313b6851d29a2d20e72f6988243c397a1b/benchmarks/recovery/README.md) before repeating this comparison.
 
 | Work | Result and decision |
 | --- | --- |
