@@ -86,7 +86,7 @@ def stereo(root):
                     view = cases[r["id"]]["views"][j]
                     obs = [dict(q, time_s=q["time_s"]+offset)
                            for q in view["incoming"]+view["outgoing"]]
-                    truth = [r["bounce_s"]+offset, *r["contact_m"][:2]]
+                    truth = [r["bounce_s"]+offset, *r["contact_m"][:2], offset]
                     data.append((obs, truth[0], (np.array(r["time_s"])+offset).tolist(),
                                  np.array(r["xyz_m"]), truth))
                 assert view["camera"] == cases[a["id"]]["views"][j]["camera"]
@@ -122,24 +122,47 @@ def metrics(fit, ref, camera):
         return np.linalg.norm(np.diff(x, axis=0), axis=1).sum()/np.ptp(np.array(ts)[pre])
     # Smooth stereo before taking differences.
     t = np.array(ts)[pre]
-    target = np.vander(t, 3) @ np.polyfit(t, xyz[pre], 2) if len(truth)==3 else xyz[pre]
+    target = np.vander(t, 3) @ np.polyfit(t, xyz[pre], 2) if len(truth)==4 else xyz[pre]
     result = dict(landing_m=np.linalg.norm(np.subtract(p[1:3], truth[1:3])),
                   depth_m=np.mean(abs(((path-xyz)*ray).sum(axis=1))),
                   rmse_m=np.sqrt(np.mean(np.sum((path-xyz)**2, axis=1))),
                   speed_kmh=3.6*abs(speed(path[pre])-speed(target)))
-    if len(truth)>3:
+    if len(truth)>4:
         result["spin_rpm"] = abs(p[9]-truth[9])*30/np.pi
     return result
 
 
-def evaluate(proc, records):
+def anchor(shots, key, predictions, data):
+    # Frozen single-view Stage 2 replay, never used in masked trials.
+    split, a, b, view = key.split("/")
+    for shot, name, d in zip(shots, (a, b), data):
+        fit = predictions[split][name+"-"+("W", "E")[int(view)]]
+        if fit["method"] != "two_arc_ode":
+            return False
+        pre = shot["views"][0]["incoming"]
+        # Both the saved prediction and current case have crop-relative clocks
+        # once the right-hand shift is removed by the caller.
+        mid = (pre[0]["time_s"]+pre[-1]["time_s"])/2 - d[4][3]
+        times = [s["time_s"] for s in fit["samples"]]
+        if not times or not min(times) <= mid <= max(times):
+            return False
+        xyz = [np.interp(mid, times, x) for x in zip(*(s["position_m"] for s in fit["samples"]))]
+        shot["seed"]["depth_m"] = float(np.linalg.norm(np.subtract(xyz, shot["views"][0]["camera"]["position_m"])))
+    return True
+
+
+def evaluate(proc, records, predictions=None):
     for index, (key, cam, hit, data) in enumerate(records):
-        for arm in ("A", "B", "B2", "C", "T", "B2T"):
+        for arm in (("A", "T") if predictions else ("A", "B", "B2", "C", "T", "B2T")):
             shots = prepare(cam, data, arm)
             row = dict(key=key, arm=arm)
             if shots is None:
                 yield dict(row, error="short_crop")
                 continue
+            if predictions:
+                if not anchor(shots, key, predictions, data):
+                    yield dict(row, error="no_anchor")
+                    continue
             t = hit + (.04*(-1)**(index//2) if arm=="C" else 0)
             result = request(proc, shots=shots, times=[d[2] for d in data], hit_s=t,
                              radius_s={"C": .08, "T": .16, "B2T": .16}.get(arm, 0), rescue=arm.startswith("B2"))
@@ -177,6 +200,7 @@ def summary(rows):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("stereo", type=Path)
+    parser.add_argument("--anchors", type=Path)
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--binary", default="rust/shot-model/target/release/snufspin-shot")
     args = parser.parse_args()
@@ -187,5 +211,14 @@ if __name__ == "__main__":
             rows = list(evaluate(proc, records))
             Path(name+".json").write_text(json.dumps(rows, allow_nan=False))
             print(name)
+            summary(rows)
+        if args.anchors:
+            predictions = {}
+            for split in ("validation", "test"):
+                with (args.anchors/f"{split}-predictions.jsonl").open() as f:
+                    predictions[split] = {r["id"]:r for r in map(json.loads, f)}
+            rows = list(evaluate(proc, real, predictions))
+            Path("anchored.json").write_text(json.dumps(rows, allow_nan=False))
+            print("anchored")
             summary(rows)
         proc.stdin.close()
