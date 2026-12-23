@@ -6,9 +6,9 @@
     "start_s": 0,
     "end_s": 75,
     "calibration": "calibration/g1.json",
-    "calibration_source": "u3",
+    "calibration_source": "Court paint in the median image of this recording; camera.py",
     "split": "held-out match, previously seen date and venue",
-    "calibration_sha256": "fa1a39650dbec764c6a0ecd308135c465ed4c03e0b231a8419c9102bead60300"
+    "calibration_sha256": "8912f6235b48f62f549494316794d1e5be8449e5553a4746f848a76382d8d264"
   },
   "g2": {
     "video": "games/20260328_CB_M04_S01_G01.mp4",
@@ -17,8 +17,8 @@
     "start_s": 0,
     "end_s": 75,
     "calibration": "calibration/g2.json",
-    "calibration_source": "u6",
+    "calibration_source": "Court paint in the median image of this recording; camera.py",
     "split": "held-out match, previously seen date and venue",
-    "calibration_sha256": "7e466579ec8b658cc99275a3766f1911a596e6ffa2dbbc06984fe005df904e12"
+    "calibration_sha256": "ef2fc2ea256c95a833348491f2595dc0b0c3b715bb9c22a50646ca4bf70ec495"
   }
 }
