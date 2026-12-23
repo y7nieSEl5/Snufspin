@@ -17,6 +17,17 @@ A Python checkout can consume saved predictions without containing Rust source. 
 
 Preserve the source frame clock when exchanging observations. Keep measured points separate from interpolated positions and fitted trajectories. In the analysis renderers, solid cyan and orange trails show the fit before and after a bounce. Use `--debug-detections` to inspect the raw white points against that fit.
 
+### Experimental rally detection
+
+On `experiment/physlift-rally`, the rally benchmark keeps several plausible ball paths alive until it scores events. This head runs in PyTorch. It can score hits and bounces without a Burn checkpoint. The learned Stage 2 flight fitter remains a separate downstream consumer. The default CLI on `main` still selects one WASB track.
+
+1. **Collect observations.** Combine full-frame, tiled and zoom WASB detections. The anchored run uses a 2×2 grid at step 2, keeps up to six peaks per tile at probability ≥0.15, then assigns component mass where available. Suppress duplicates within 7 native pixels. The separate weak-peak recovery stream is excluded.
+2. **Link short tracks.** Keep each linked ID as a variable-length sequence without a fixed top-K cutoff. On a 60 Hz timeline, encode observation time offsets, camera rays, valid ground intersections, incoming and outgoing motion, and available player context. The grid preserves the time offset of a measurement rather than treating each tick as a new observation.
+3. **Score two paths in parallel.** A frozen encoder reads the continuous selected track. A second encoder processes each short track independently, then pools competing observations at each tick. It can select none. The continuous path bypasses this competition and remains available if the linker splits the ball track at contact.
+4. **Combine event scores.** A temporal network uses both sets of logits, local observation density and association confidence to blend the hit and bounce scores separately. The evaluation suppresses nearby peaks within 180 ms and matches hits one-to-one within 100 ms. A matched hit alone says nothing about landing accuracy.
+
+[Input features](https://github.com/y7nieSEl5/Snufspin/blob/5cad807868d41b192c94dce381e594843a52c453/benchmarks/trajectory/physlift/hybrid/features.py) · [Temporal model](https://github.com/y7nieSEl5/Snufspin/blob/5cad807868d41b192c94dce381e594843a52c453/benchmarks/trajectory/physlift/hybrid/path_net.py) · [Training and anchor checks](https://github.com/y7nieSEl5/Snufspin/blob/5cad807868d41b192c94dce381e594843a52c453/benchmarks/trajectory/physlift/hybrid/anchor.md) · [Evaluation decisions](trajectory-decisions.md#rally-detection-with-competing-tracks)
+
 ## 1. Pipeline and data contracts
 
 ```mermaid
