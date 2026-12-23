@@ -1,6 +1,8 @@
 # Multi-tracklet rally pilot
 
-The latest 29-clip experiment reached 83.85% hit F1 across six session groups. [Player activity, learned fusion and contact-time refinement](activity.md)
+The latest 29-clip experiment tested neighboring-court decoys, positive loss weight and timing shrinkage. [Controlled comparison](neighbor.md)
+
+The activity baseline reached 83.85% hit F1 across six session groups. [Player activity, learned fusion and contact-time refinement](activity.md)
 
 The earlier comparisons cover the [original six holdouts](holdouts.md) and the [availability-aware gate](availability.md).
 

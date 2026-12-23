@@ -5,7 +5,7 @@ import numpy as np
 import torch
 
 from activity_context import activity, supervision
-from compete import refine_hits, soft_offset
+from compete import contact_offset, refine_hits
 from features import WIDTH
 from path_net import court_ownership
 from tracks import inject_neighbor, latch_anchor, neighboring_track
@@ -86,8 +86,13 @@ class ActivityTests(unittest.TestCase):
     def test_soft_offset(self):
         seconds = np.array([0, 0.015, 0.035, 0.0525, 0.07, 0.14])
         expected = [0, 0, 0, 0.02625, 0.07, 0.14]
-        np.testing.assert_allclose(soft_offset(seconds), expected)
-        np.testing.assert_allclose(soft_offset(-seconds), -np.array(expected))
+        np.testing.assert_allclose(contact_offset(seconds), expected)
+        np.testing.assert_allclose(contact_offset(-seconds), -np.array(expected))
+        np.testing.assert_array_equal(
+            contact_offset(seconds, "hard35"), np.where(seconds > 0.035, seconds, 0)
+        )
+        np.testing.assert_allclose(contact_offset(seconds, "soft0to35")[2:], seconds[2:])
+        np.testing.assert_array_equal(contact_offset(seconds, "full"), seconds)
 
     def test_separate_stream_ownership(self):
         anchor = torch.zeros(1, 4, WIDTH)

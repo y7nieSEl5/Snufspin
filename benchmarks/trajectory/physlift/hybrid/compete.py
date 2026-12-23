@@ -222,7 +222,7 @@ def train(seed, training_keys=None, hit_weight=4):
 
 
 @torch.no_grad()
-def predict(models, key, trace=None):
+def predict(models, key, trace=None, *, timing="soft35to70"):
     clip = Clip("paths-" + key + ".npz")
     # Score only interiors of overlapping crops to retain temporal context.
     n = len(clip.y)
@@ -273,7 +273,7 @@ def predict(models, key, trace=None):
     if trace is not None:
         trace["unrefined"] = out.copy()
     raw = out[:, 0].copy()
-    applied = soft_offset(shifts * CONTACT_RADIUS)
+    applied = contact_offset(shifts * CONTACT_RADIUS, timing)
     out[:, 0] = refine_hits(raw, applied / CONTACT_RADIUS)
     return dict(
         frame_times_s=(np.arange(n) / RATE).tolist(),
@@ -285,9 +285,16 @@ def predict(models, key, trace=None):
     )
 
 
-def soft_offset(seconds):
-    """Keep <=35 ms fixed, transition smoothly to the full shift at 70 ms."""
-    phase = np.clip((np.abs(seconds) - 0.035) / 0.035, 0, 1)
+def contact_offset(seconds, timing="soft35to70"):
+    """Signed peak displacement in seconds for the evaluated timing policies."""
+    if timing == "full":
+        return seconds
+    if timing == "hard35":
+        return np.where(np.abs(seconds) > 0.035, seconds, 0)
+    if timing not in ("soft0to35", "soft35to70"):
+        raise ValueError(f"Unknown timing policy {timing!r}")
+    start = 0 if timing == "soft0to35" else 0.035
+    phase = np.clip((np.abs(seconds) - start) / 0.035, 0, 1)
     return seconds * (phase**2 * (3 - 2 * phase))
 
 

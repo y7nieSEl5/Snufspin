@@ -1,0 +1,69 @@
+group,key,time_s,score,nearest_s,offset_ms,nearest_already_matched,anchor,fragments,weight,bucket,confidence,review,extra_nearby_s,nearest_label_found
+bc,b1,1.983333,0.90829,0.83,1153,False,0.00947,0.90888,0.99891,1,L,Receiver stops after wide first serve with stray motion high left,,False
+bc,b1,11.183333,0.87001,10.678333,505,True,0.92516,0.02137,0.07756,N,H,Forehand dies at net then drops,11.183333333333334,True
+bc,b1,14.716667,0.84867,16.915,-2198,True,0.00021,0.85025,0.99888,1,M,Player approaches net to retrieve ball,,True
+bc,b1,16.65,0.8875,16.915,-265,True,0.0056,0.8888,0.99814,1,L,Stooping for pickup before another tap already matched,,True
+bc,b1,21.6,0.84745,16.915,4685,True,0.00021,0.84952,0.99848,1,M,Player walking away during ball return,,True
+bc,b1,24.6,0.92314,16.915,7685,True,0.04252,0.92566,0.99373,2,L,Right background activity while foreground pair reset,24.55,True
+bc,b1,27.783333,0.85527,16.915,10868,True,0.87529,0.42741,0.10093,2,M,Selected arc beyond right divider during reset,27.783333333333335,True
+bc,b2,25.266667,0.93482,25.101667,165,False,0.94341,0.13345,0.03356,T,H,Far volley precedes peak,25.216666666666665,False
+bc,b3,24.716667,0.84237,22.846667,1870,True,0.01188,0.85146,0.99024,3,H,Sharp reversal at left baseline while receiver lets ball pass,24.716666666666665,True
+bc,b3,26.8,0.97853,26.931667,-132,False,0.78984,0.98298,0.91508,T,H,Far serve immediately after peak,26.8,False
+bc,b4,9.916667,0.95696,10.05,-133,False,0.96703,0.33934,0.06115,T,M,Near backhand preparation with simultaneous far bounce,,True
+bc,b4,18.233333,0.84337,11.666667,6567,True,0.00027,0.84531,0.99851,1,M,Near player waits as far player handles ball,,True
+bc,b4,19.416667,0.85268,11.666667,7750,True,0.0002,0.85437,0.99877,1,M,Far player collects or feeds while receiver waits,,True
+bc,b4,24.383333,0.9505,29.016667,-4633,False,0.00052,0.95099,0.99902,1,L,Far baseline preparation with short player-localized detections,,False
+bc,b5,25.133333,0.87741,25.271667,-138,False,0.79105,0.88117,0.66296,T,H,Far player takes backhand just after peak,25.133333333333333,False
+bc,b6,5.75,0.94524,20.349167,-14599,False,0.11451,0.95063,0.98204,1,H,Player bent over collecting balls as partner prepares,5.783333333333333,False
+bc,b6,6.95,0.91205,20.349167,-13399,False,0.92263,0.04841,0.02613,2,H,Selected path follows right court stroke during pickup,6.95,False
+bc,b6,7.383333,0.89025,20.349167,-12966,False,0.92155,0.41877,0.0763,2,H,Same right court flight while near player stretches,7.4,False
+bc,b6,28.55,0.9282,21.699167,6851,True,0.0813,0.93337,0.97821,1,M,Near players walk as far player handles ball,,True
+bc,b8,8.5,0.88969,7.8078,692,False,0.05185,0.89243,0.99461,N,M,Ball descends into net then drops at its base,,False
+bc,c1,8.35,0.9099,6.948333,1402,True,0.49175,0.88121,0.54107,1,M,Fault runs wide past right sideline and receiver stops,8.35,True
+bc,c1,28.916667,0.8712,29.288333,-372,False,0.88018,0.82052,0.48127,1,H,Second serve toss before labeled serve,28.916666666666668,False
+bc,c1,31.133333,0.88258,30.643333,490,True,0.95063,0.05643,0.1457,N,M,Forehand trajectory terminates at net and point ends,31.133333333333333,True
+bc,c1,37.1,0.90556,36.983333,117,False,0.52242,0.92809,0.72096,T,H,Far backhand shortly before peak,37.18333333333333,False
+bc,c1,43.466667,0.98059,43.626667,-160,False,0.34385,0.98225,0.97709,T,H,Far player taking forehand just after peak,,True
+bc,c1,48.183333,0.95286,48.338333,-155,False,0.95859,0.05838,0.0231,T,H,Far volley just after peak,,True
+bc,c1,52.066667,0.92805,53.796667,-1730,False,0.00548,0.93182,0.99324,1,M,Dead ball rising behind far baseline after point,,True
+bc,c2,21.716667,0.95894,22.505817,-789,False,0.01117,0.95932,0.99875,1,M,Players resetting before feed with passer behind baseline,21.733333333333334,False
+bc,c2,31.75,0.92227,31.98195,-232,False,0.00786,0.92299,0.99863,T,M,Near left player preparing stroke,,False
+bc,c2,49.1,0.9861,49.265883,-166,False,0.06078,0.98631,0.99775,T,M,Near right stroke follows peak,,True
+bc,c2,53.3,0.86684,52.469083,831,True,0.04024,0.86851,0.99725,4,L,Disconnected high detections over far player during exchange,,True
+bc,c2,56.75,0.93501,56.90685,-157,False,0.63457,0.9553,0.85296,T,M,Left player about to swing,,True
+bc,c3,6.716667,0.89708,4.487817,2229,False,0.00083,0.89796,0.999,1,L,Drill reset with motion near ball basket,,True
+bc,c3,17.433333,0.89513,15.482133,1951,False,0.00038,0.89602,0.99905,1,L,Ball sent from basket side during reset,,False
+bc,c3,19.2,0.96361,15.482133,3718,False,0.00035,0.96386,0.99934,1,L,Players rotating with ball activity by net,,False
+bc,c3,39.516667,0.95599,34.000633,5516,False,0.0003,0.95627,0.99939,1,L,Players walking between drill feeds,39.516666666666666,False
+bc,c4,24.85,0.93148,24.402956,447,False,0.00382,0.93186,0.99928,3,L,Brief low reversal near center service area after shot,,False
+bc,c4,27.516667,0.95309,29.103533,-1587,True,0.95224,0.95243,0.21951,2,H,Selected path turns at left court player,27.483333333333334,True
+bc,c4,30.166667,0.84305,30.703722,-537,False,0.47226,0.73719,0.55394,3,M,Low right service area change before forehand,,False
+bc,c4,32.966667,0.92163,32.770644,196,False,0.92045,0.68673,0.0566,T,M,Late peak on outgoing arc with simultaneous left court flight,32.96666666666667,False
+bc,c4,38.0,0.87477,32.770644,5229,False,0.00046,0.87553,0.99921,2,L,Left court player active while foreground pair walk,38.0,False
+bc,c4,39.583333,0.94871,32.770644,6813,False,7e-05,0.94902,0.99947,1,M,White shirt collects ball at net while receiver walks,,False
+bc,c4,51.0,0.9293,51.1062,-106,False,0.93325,0.91941,0.39351,T,H,Near player swings just after peak,50.96666666666667,False
+ud,d1,16.35,0.92859,18.134783,-1785,True,0.93709,0.01017,0.01787,1,M,Far server bouncing ball while receivers wait,,True
+ud,d1,19.116667,0.98191,19.252567,-136,False,0.98796,0.79884,0.15974,T,M,Early near return with competing right court path,19.116666666666667,False
+ud,d1,23.05,0.87506,21.538183,1512,True,0.0047,0.93156,0.92128,3,M,Low V shaped path in front of net as point ends,,True
+ud,d1,30.966667,0.84408,21.538183,9428,True,0.1306,0.86978,0.94225,1,M,Near pair strolling back into position,,True
+ud,d1,39.8,0.93973,41.39135,-1591,True,0.72227,0.95128,0.40773,1,H,Far baseline pre-serve dribble,39.8,True
+ud,d2,19.233333,0.85774,29.16,-9927,False,0.00396,0.85993,0.99771,1,M,Both near players reposition and far pair exchange ball,,False
+ud,d2,24.333333,0.9225,29.16,-4827,False,0.00419,0.92302,0.99912,1,M,Pre-serve exchange while near pair wait,,False
+ud,d2,29.316667,0.93612,29.16,157,False,0.00425,0.9366,0.99902,T,H,Late peak following serve,,False
+ud,d2,44.8,0.91884,39.62,5180,False,0.45626,0.92634,0.96215,1,H,Player seated and others approach net after point,,False
+ud,d2,47.3,0.93307,39.62,7680,False,0.33993,0.9506,0.87791,1,H,Player remains seated and partner walking,,False
+ud,d4,2.083333,0.85258,16.78,-14697,True,0.0076,0.85405,0.99824,1,M,Near players walking together during reset,,False
+ud,d4,29.1,0.91921,23.44,5660,True,0.95317,0.11484,0.11532,1,H,Loose ball comes back during serve preparation,29.05,False
+ud,d4,38.283333,0.89433,38.74,-457,False,0.04735,0.89769,0.99454,1,H,Toss before serve,,False
+ud,u1,24.616667,0.8534,25.37535,-759,True,0.36991,0.95113,0.56313,3,H,Down and up in near service box before return,,True
+ud,u2,25.533333,0.98008,26.059367,-526,False,0.98632,0.0065,0.04831,2,H,Anchor tracks left court player while main ball crosses center,25.55,False
+ud,u2,25.783333,0.94079,26.059367,-276,False,0.00604,0.96592,0.93306,4,L,Detached far-side fragment before labeled return,,False
+ud,u3,3.483333,0.93832,4.85485,-1372,True,0.4921,0.93656,0.45669,1,H,Near player lofts ball before first labeled stroke,,True
+ud,u3,7.45,0.90681,6.15615,1294,True,0.8127,0.7001,0.38142,1,L,Wide outgoing ball and players stop after point,7.466666666666667,True
+ud,u5,5.35,0.87411,5.138467,212,False,0.89939,0.00153,0.02749,T,M,Late outgoing backhand with right court activity,,False
+ud,u5,9.083333,0.84669,8.35835,725,True,0.87668,0.00058,0.0265,4,L,Abrupt switch between high central lob and right edge,,True
+ud,u5,12.983333,0.95653,12.445767,538,True,0.95724,0.60931,0.00652,N,M,Ball stops at net then drops as players relax,12.983333333333333,True
+ud,u6,5.816667,0.92878,24.407717,-18591,True,0.95448,0.00062,0.04355,2,H,Clear left court trajectory while server holds balls,,True
+ud,u7,9.1,0.96936,8.641967,458,True,0.97695,0.00206,0.02986,2,H,Selected track jumps to right court player as central flight continues,,True
+ud,u7,13.916667,0.99046,13.146467,770,False,0.99325,0.00246,0.02586,2,H,Selected path reverses at right court player,13.916666666666666,False
+ud,u7,15.65,0.93637,15.06505,585,False,0.94103,0.18202,0.01802,2,M,Selected arc exits upper right while fragment stays central,15.65,False
