@@ -29,7 +29,7 @@ def main():
         model = AnchoredPathNet().cuda().eval()
         model.load_state_dict(torch.load(frozen / f"multi-{seed}.pt", weights_only=True))
         models.append(model)
-    tiles = load(ROOT / "snufspin-tracker-benchmark/upstream").half().to(memory_format=torch.channels_last)
+    tiles = None
     scorer = archive()
     sealed = {}
     for k in read(root / "plan.json"):
@@ -37,7 +37,10 @@ def main():
         row = read(folder / "contact.jsonl")
         pose = read(folder / f"{k}-30.jsonl")
         assert row["video_sha256"] == pose["video_sha256"]
-        detect(tiles, k, row)
+        if not Path(k + ".tile").exists():
+            if tiles is None:
+                tiles = load(ROOT / "snufspin-tracker-benchmark/upstream").half().to(memory_format=torch.channels_last)
+            detect(tiles, k, row)
         t = np.array(row["frame_times_s"])
         anchor = real(row, dict(truth=[], unknown_s=[], approx_s=[]), pose)[:, :WIDTH].astype("f")
         grid = np.arange(len(anchor)) / RATE

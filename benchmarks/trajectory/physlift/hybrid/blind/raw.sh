@@ -11,10 +11,11 @@ cd "$base"
 "$py" "$prev/raw_gpu.py" "$work/raw" "$k"
 dir="$work/raw/$k"
 if [[ ! -f "$dir/zoom.json" ]]; then
-    "$py" "$prev/far_wasb.py" "$dir/clip.mp4" "$dir/$k-30.jsonl" "$HOME/Projects/snufspin-tracker-benchmark/upstream" "$dir/zoom.json"
+    PYTHONPATH="$prev:$PYTHONPATH" "$py" "$work/crop_input.py" "$dir" "$HOME/Projects/snufspin-tracker-benchmark/upstream"
 fi
 cd "$work"
 export PYTHONPATH="$PWD/benchmarks/trajectory/rally-tagger:$PYTHONPATH"
 if [[ ! -f "$dir/$k-pixels.npz" ]]; then
     "$py" -c 'from pathlib import Path; import sys,json; from phase_pixels import capture; k=sys.argv[1]; d=Path("raw")/k; capture((Path("preview"),d,k,json.loads((d/"cal.json").read_text())))' "$k"
 fi
+touch "$dir/ready"

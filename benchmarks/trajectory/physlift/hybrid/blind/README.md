@@ -1,6 +1,8 @@
 # Frozen comparison on two CalTennis reserve recordings
 
-Both windows use 600–675 s from the original recording. F1 is February 24, court 1. F2 is March 3, court 6. Source digests, CalTennis revision and calibrations are in plan.json. These low sideline views were selected from the release index by provenance and camera metadata before watching footage or running either contact model. Neither window was selected for rally content or neighboring-court activity.
+Both comparison windows use 600–675 s from the original recording. F2 is March 3, court 6. F3 is February 25, court 1. Source digests, CalTennis revision and calibrations are in plan.json. These low sideline views were selected by provenance and camera metadata, before watching footage or consulting contact predictions. Neighboring-court activity was not a selection criterion.
+
+The original February 24 window (F1) failed live-play's geometric input check. Its designated baseline is 4.53 m behind the camera. The frozen implementation raises an error for this case. F1 remains recorded in unsupported.json and is excluded from the paired denominator. F3 is the first compatible recording in the next day's reserve entries. When the frozen pose geometry returns no far-court crop, both systems receive an empty optional crop stream for that recording.
 
 Train the weight-12 decoy ensemble with the archived 768 synthetic timelines, 244 stereo examples, auxiliary training data and seeds 801/802. Use exactly one cutoff across recordings. For each of the six development folds, obtain soft0to35 predictions only for that fold’s held-out group. Maximize pooled one-to-one hit F1 at 100 ms over thresholds 0.05–0.99 in 0.01 steps, taking the lowest tie. Refit both models on all 29 development clips. Keep the archived live-play pipeline at 5c79b50 through the final contact-ownership pass.
 

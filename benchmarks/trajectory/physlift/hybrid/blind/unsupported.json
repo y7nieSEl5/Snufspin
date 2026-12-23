@@ -1,0 +1,17 @@
+{
+  "f1": {
+    "video": "02_24_2026_16_30_court1/02_24_2026_17_14_46_000_1_W_01_18_29_03_015.mp4",
+    "date": "02_24_2026",
+    "session": "02_24_2026_16_30_court1",
+    "split": "reserve",
+    "sha256": "8d1728f71cd280a723b4f4de14ce3c040294f4ee8e6e3df0df0cf6161b01f20f",
+    "revision": "f87fd59e6eef5ee1d0201c54ebd8f3707da9a476",
+    "timestamps": "02_24_2026_16_30_court1/02_24_2026_17_14_46_000_1_W_01_18_29_03_015_timestamps.npy",
+    "calibration": "camera_calibration/02_24_2026_16_30_court1/02_24_2026_17_14_46_000_1_W_01_18_29_03_015/calib.json",
+    "duplicate_of": null,
+    "start_s": 600,
+    "end_s": 675,
+    "reason": "Frozen court_contacts.baseline raises ValueError: Baseline behind camera",
+    "target_depth_m": -4.529630833761907
+  }
+}

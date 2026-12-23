@@ -8,12 +8,13 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
 export PYTHONPATH="$work/compat:$tagger:$base:$base/benchmarks/trajectory/rally-tagger:$HOME/Projects/snufspin-tracker-benchmark/deps"
 (cd ../frozen-model && sha256sum -c model.sha256)
 sha256sum -c baseline.sha256
-"$py" freeze.py prepare blind f1 f2
+while [[ ! -f raw/f3/ready ]]; do sleep 10; done
+"$py" freeze.py prepare blind f2 f3
 "$base/target/release/snufspin-shot" --gpu 0 infer-rallies "$base/../abcd/v5b-real" replay/blind.jsonl engine --thresholds 0.55,0.55,0.4
 cp engine/frames.jsonl replay/blind-frames.jsonl
 "$py" freeze.py freeze blind
 mkdir -p sealed
-for k in f1 f2; do
+for k in f2 f3; do
     "$py" "$tagger/contact_ownership.py" replay/blind.jsonl replay/blind-frames.jsonl "raw/$k/$k-30.jsonl" "replay/$k-flights.json" context-model.json "replay/$k-live.json"
 done
 cd ..

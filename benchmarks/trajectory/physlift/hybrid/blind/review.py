@@ -76,6 +76,7 @@ def score(session,results):
     exported=session.directory/"reviewed.json"
     require(exported.exists(),"Complete both clips and export the review first")
     reviewed=json.loads(exported.read_text())
+    require(reviewed.keys() == results.keys(), "Incomplete exported review")
     current=session.reviews(session.state)
     report=dict(review="Model-assisted, model identities hidden",label_sha256=digest(exported),clips={})
     totals={arm:[0,0,[]] for arm in ARMS}
