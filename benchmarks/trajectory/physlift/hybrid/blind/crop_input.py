@@ -1,4 +1,5 @@
 """Respect the frozen camera gate when it declines a distant-court crop."""
+
 import json
 import sys
 from pathlib import Path
@@ -12,8 +13,11 @@ dest = folder / "zoom.json"
 if report["distant_crop"] is None:
     track = json.loads((folder / "contact.jsonl").read_text())
     assert track["video_sha256"] == report["video_sha256"]
-    data = dict(video_sha256=track["video_sha256"], crop=None,
-                blobs=[[] for _ in track["frame_times_s"]])
+    data = {
+        "video_sha256": track["video_sha256"],
+        "crop": None,
+        "blobs": [[] for _ in track["frame_times_s"]],
+    }
     with dest.open("x") as stream:
         json.dump(data, stream)
 else:
