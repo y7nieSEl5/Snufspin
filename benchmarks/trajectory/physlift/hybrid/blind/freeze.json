@@ -1,0 +1,89 @@
+{
+  "hybrid": {
+    "training_revision": "69d21d8",
+    "base_revision": "7aa5980",
+    "seeds": [
+      801,
+      802
+    ],
+    "hit_weight": 12,
+    "neighbor_decoys": true,
+    "timing": "soft0to35",
+    "training_keys": [
+      "b1",
+      "b2",
+      "b3",
+      "b4",
+      "b5",
+      "b6",
+      "b8",
+      "c1",
+      "c2",
+      "c3",
+      "c4",
+      "d1",
+      "d2",
+      "d4",
+      "e1",
+      "e2",
+      "p2",
+      "p3",
+      "t1",
+      "t2",
+      "t3",
+      "u1",
+      "u2",
+      "u3",
+      "u4",
+      "u5",
+      "u6",
+      "u7",
+      "v5"
+    ],
+    "threshold": 0.88,
+    "calibration": {
+      "protocol": "pooled source-group out-of-fold predictions",
+      "folds": 6,
+      "truth": 690,
+      "calls": 619,
+      "matched": 553,
+      "extra": 66,
+      "missed": 137,
+      "f1": 0.8449197860962567
+    },
+    "artifacts_sha256": {
+      "policy.json": "b6aa3e8aacd42f6aeed5913ac926cc1f071fc7d39b2685033e557e457ddf4a51",
+      "oof-peaks.json": "94c71b82e773d867ce443f7ae9a53f1ef99d4f2de4f96d8d64af2a133e08c727",
+      "multi-801.pt": "ce10302dfec616c1d8def361cd6d385fc4ab5bc97da71495b85a3d7f58d3cfac",
+      "multi-802.pt": "391ea0975f8bc2466c695c448ea2b0d653fa50b601046c748f166dc29fa6d032"
+    }
+  },
+  "live_play": {
+    "revision": "5c79b505eac239f787446d373a6495fcbaa914f9",
+    "final_pass": "contact_ownership",
+    "e1_reference_hit_times_match": true
+  },
+  "evaluation": {
+    "split": "Recording and match holdout. Dates and venues represented in development.",
+    "keys": [
+      "g1",
+      "g2"
+    ],
+    "source_window_s": [
+      0,
+      75
+    ],
+    "frames": {
+      "g1": 4496,
+      "g2": 4496
+    },
+    "predictions_sha256": "56280d0ed9a223b15c70f374b19a9f2af3219562020368f371374491a2e6952c",
+    "review": "Anonymous union of two frozen models, labels pending",
+    "tolerance_s": 0.1,
+    "unavailable_live_play_ids": [
+      "f1",
+      "f2",
+      "f3"
+    ]
+  }
+}
