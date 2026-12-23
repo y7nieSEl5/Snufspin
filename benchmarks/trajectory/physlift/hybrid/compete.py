@@ -9,7 +9,7 @@ from torch.nn import functional as F
 
 from data import read
 from features import POSE, WIDTH
-from path_net import AnchoredPathNet
+from path_net import AnchoredPathNet, local_support
 
 LENGTH = 360
 
@@ -45,6 +45,36 @@ def augment_sources(inputs, simulated):
     inputs[..., 40] = torch.where(valid, codes[choice], inputs[..., 40])
 
 
+def augment_anchors(anchor, records, rng):
+    """Apply one mutually exclusive corruption per sampled training window."""
+    clean = anchor.copy()
+    lengths = [min(len(c.y) - left, anchor.shape[1]) for c, left in records]
+    observed = [np.flatnonzero(row[:, 0]) for row in clean]
+    for i, length in enumerate(lengths):
+        draw = rng.random()
+        if draw >= 0.50:
+            continue
+        size = min(length, int(rng.integers(60, 241)))
+        if draw < 0.35:
+            if rng.random() < 0.25:
+                size = length
+            start = rng.integers(length - size + 1)
+            anchor[i, start : start + size] = 0
+        else:
+            donors = [
+                j
+                for j, (clip, _) in enumerate(records)
+                if clip is not records[i][0] and observed[j].size
+            ]
+            if not donors:
+                continue
+            j = rng.choice(donors)
+            size = min(size, lengths[j])
+            src = np.clip(rng.choice(observed[j]) - size // 2, 0, lengths[j] - size)
+            start = rng.integers(length - size + 1)
+            anchor[i, start : start + size] = clean[j, src : src + size]
+
+
 def batch(records, length, device, rng=None):
     # Keep every overlapping tid. Pad only within this batch; blank windows have a null token.
     parts = []
@@ -77,6 +107,8 @@ def batch(records, length, device, rng=None):
         active[first + ii, jj] = clip.a[o[ii] + jj]
         simulated[first : first + len(l)] = clip.simulated_sources
         first += len(l)
+    if rng is not None:
+        augment_anchors(anchor, records, rng)
     inputs = torch.from_numpy(x).to(device)
     anchor = torch.from_numpy(anchor).to(device)
     if rng is not None:
@@ -107,7 +139,7 @@ def losses(net, records, rng):
     truth = torch.where(exists, positive, null)
     association = (-truth.clamp_min(1e-7).log() * known).sum() / known.sum().clamp_min(1)
     selected = net.anchor(anchor).reshape(n, 2)
-    combined = net.combine(selected, pred)
+    combined, _ = net.combine(selected, pred, local_support(anchor, x, index), null)
     # Also train the competing decoder directly while the anchor dominates early updates.
     raw = F.binary_cross_entropy_with_logits(
         torch.stack([combined, pred]),
@@ -176,16 +208,18 @@ def predict(models, key, trace=None):
         end = min(n, start + 480)
         length = min(n, end + 200) - left
         x, index, *_ = batch([(clip, left)], length, "cuda")
+        support = local_support(continuous[:, left : left + length], x, index)
         values = []
         fragments = []
         weights = []
         for m, a in zip(models, selected, strict=True):
             a = a[left : left + length]
-            f = m.paths(x, index, length)[0]
-            values.append(m.combine(a, f).sigmoid())
+            f, _, null = m.paths(x, index, length)
+            combined, weight = m.combine(a, f, support, null)
+            values.append(combined.sigmoid())
             if trace is not None:
                 fragments.append(f.sigmoid())
-                weights.append(m.blend(torch.cat([a, f], dim=-1)).sigmoid())
+                weights.append(weight)
 
         def interior(rows):
             return torch.stack(rows).mean(0)[start - left : end - left].cpu().numpy()

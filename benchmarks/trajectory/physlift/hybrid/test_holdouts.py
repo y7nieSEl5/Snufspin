@@ -1,7 +1,7 @@
 import unittest
 from collections import Counter
 
-from holdout_score import candidates, metrics
+from holdout_score import calibration_groups, candidates, metrics
 from holdouts import GROUPS, split
 
 
@@ -11,6 +11,12 @@ class TestHoldouts(unittest.TestCase):
         counts = [Counter() for _ in range(3)]
         for group in GROUPS:
             subsets = split(group, keys)
+            previous, first, second = calibration_groups(group, keys)
+            self.assertEqual(first, subsets[1])
+            self.assertEqual(split(previous, keys)[2], second)
+            self.assertTrue(set(first).isdisjoint(second + subsets[2]))
+            self.assertTrue(set(second).isdisjoint(subsets[2]))
+            self.assertTrue(set(split(previous, keys)[0]).isdisjoint(subsets[2]))
             for c, s in zip(counts, subsets):
                 c.update(s)
             self.assertEqual(Counter(sum(subsets, [])), Counter(keys))

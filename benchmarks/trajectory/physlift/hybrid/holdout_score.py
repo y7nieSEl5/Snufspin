@@ -125,8 +125,54 @@ def fold(group):
                     )
                 )
             print(group, name, th, official["matched"], n, official["total"], flush=True)
+        torch.save(calibration, Path(group) / (name + "-dev.pt"))
         torch.save(frames, Path(group) / (name + "-frames.pt"))
     (Path(group) / "scores.json").write_text(json.dumps(result))
+
+
+def calibration_groups(group, keys):
+    """Both predictors must exclude the target session from fitting."""
+    previous = GROUPS[GROUPS.index(group) - 1]
+    train, dev, test = split(group, keys)
+    other_train, other_dev, other_test = split(previous, keys)
+    assert other_dev == test and set(other_test).isdisjoint(dev)
+    assert set(test).isdisjoint(train + other_train + dev + other_test)
+    return previous, dev, other_test
+
+
+def pooled_calibration(scorer, labels, records):
+    for group in GROUPS:
+        previous, dev, other = calibration_groups(group, labels)
+        for model in ("selected", "anchored"):
+
+            def load(g, kind):
+                return torch.load(Path(g) / f"{model}-{kind}.pt", weights_only=True)
+
+            # Use raw scores only. The previous fold's tuned threshold depends
+            # on this test session and must never be used here.
+            first = load(group, "dev")
+            second = load(previous, "frames")
+            assert sorted(first) == dev and sorted(second) == other
+            threshold, f1 = tune(scorer, candidates(scorer, labels, first | second))
+            frames = load(group, "frames")
+            points = candidates(scorer, labels, frames)
+            ids, calls = matched(scorer, points, threshold)
+            official = scorer.evaluate(
+                frames, labels, {k: dict(samples=[]) for k in labels}, threshold
+            )
+            assert (len(ids), calls) == (official["matched"], official["calls"])
+            for r in records:
+                if (r["mode"], r["group"], r["model"]) == ("calibrated", group, model):
+                    k = r["key"]
+                    yield dict(
+                        r,
+                        mode="pooled",
+                        dev=r["dev"] + "+" + previous,
+                        threshold=threshold,
+                        dev_f1=f1,
+                        calls=sum(p >= threshold for _, p in points[k][1]),
+                        found=sorted(i for clip, i in ids if clip == k),
+                    )
 
 
 def summarize():
@@ -135,6 +181,8 @@ def summarize():
     empty = {k: dict(samples=[]) for k in labels}
     records = [r for g in GROUPS for r in read(Path(g) / "scores.json")]
     assert len(records) == 29 * 4
+    records += list(pooled_calibration(scorer, labels, records))
+    assert len(records) == 29 * 6
     pool = {}
     for model in ("selected", "anchored"):
         frames = {}
@@ -146,7 +194,7 @@ def summarize():
         pool[model] = scorer.evaluate(frames, labels, empty, 0.55)
         assert pool[model]["total"] == 690
     table = []
-    for mode in ("calibrated", "fixed"):
+    for mode in ("pooled", "calibrated", "fixed"):
         for group in (*GROUPS, "all"):
             for model in ("selected", "anchored"):
                 rows = [
@@ -175,7 +223,7 @@ def summarize():
                     )
                 )
     clips = []
-    for mode in ("calibrated", "fixed"):
+    for mode in ("pooled", "calibrated", "fixed"):
         for key in sorted(labels):
             a, b = [r for r in records if r["mode"] == mode and r["key"] == key]
             assert a["model"] == "selected" and b["model"] == "anchored" and a["hits"] == b["hits"]
@@ -194,7 +242,7 @@ def summarize():
                     lost=len(x - y),
                 )
             )
-    for filename, rows in [("holdouts.csv", table), ("holdout_clips.csv", clips)]:
+    for filename, rows in [("availability.csv", table), ("availability_clips.csv", clips)]:
         with open(filename, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
             w.writeheader()

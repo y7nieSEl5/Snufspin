@@ -7,6 +7,33 @@ from features import WIDTH
 from model import Temporal
 
 
+def local_support(anchor, x, index):
+    """Per-stream observation and continuity densities over ±100 and ±300 ms."""
+    batch, length, _ = anchor.shape
+
+    def evidence(rows):
+        # Only count actual observations. Columns 15/19 are the nearest same-path
+        # backward/forward gaps in sixths of a second, with 1 for a missing link.
+        seen = rows[..., 0] > 0
+        linked = seen & (rows[..., 15] <= 0.45) & (rows[..., 19] <= 0.45)
+        return torch.stack([seen, linked], -1).float()
+
+    valid = index >= 0
+    counts = x.new_zeros(batch * length, 2)
+    counts.index_add_(0, index[valid], evidence(x)[valid])
+    # Multiple coincident detections cover only one tick.
+    ticks = torch.cat([evidence(anchor), counts.clamp_max(1).view(batch, length, 2)], -1)
+    return torch.cat(
+        [
+            nn.functional.avg_pool1d(
+                ticks.transpose(1, 2), 2 * r + 1, 1, r, count_include_pad=False
+            )
+            for r in (6, 18)
+        ],
+        1,
+    ).transpose(1, 2)
+
+
 class PathNet(nn.Module):
     def __init__(self):
         super().__init__()
@@ -59,10 +86,10 @@ class AnchoredPathNet(PathNet):
     def __init__(self):
         super().__init__()
         self.anchor = PathNet().requires_grad_(False).eval()
-        # A separate per-event weight can favor fragments when the anchor is uncertain.
-        self.blend = nn.Sequential(nn.Linear(4, 16), nn.GELU(), nn.Linear(16, 2))
+        # Four logits, eight local densities and fragment association confidence.
+        self.blend = nn.Sequential(nn.Linear(13, 32), nn.GELU(), Temporal(32, 2), nn.Linear(32, 2))
         nn.init.zeros_(self.blend[-1].weight)
-        nn.init.constant_(self.blend[-1].bias, -2.0)
+        nn.init.zeros_(self.blend[-1].bias)
 
     @torch.no_grad()
     def initialize(self, weights):
@@ -76,6 +103,20 @@ class AnchoredPathNet(PathNet):
         self.anchor.eval()
         return self
 
-    def combine(self, selected, fragments):
-        weight = self.blend(torch.cat([selected, fragments], dim=-1)).sigmoid()
-        return torch.lerp(selected, fragments, weight)
+    def combine(self, selected, fragments, support, null):
+        shape = (*support.shape[:2], 2)
+        features = torch.cat(
+            [
+                selected.reshape(shape),
+                fragments.reshape(shape),
+                support,
+                (1 - null).reshape(*shape[:2], 1),
+            ],
+            -1,
+        )
+        # Start near the continuous path at >=30 observations/s and favor
+        # fragments in anchor gaps. The temporal head can override either prior.
+        density = 0.75 * support[..., :1] + 0.25 * support[..., 4:5]
+        prior = 3 - 5 * (2 * density).clamp_max(1)
+        weight = (prior + self.blend(features)).sigmoid().reshape_as(selected)
+        return torch.lerp(selected, fragments, weight), weight

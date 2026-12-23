@@ -10,10 +10,10 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
-from compete import Clip, augment_sources, batch
+from compete import Clip, augment_anchors, augment_sources, batch
 from dense import tile_points
 from features import WIDTH, encode_path, synthetic
-from path_net import AnchoredPathNet, PathNet
+from path_net import AnchoredPathNet, PathNet, local_support
 from proposals import project
 from tracks import detectors, pack
 
@@ -150,11 +150,41 @@ class TestParity(unittest.TestCase):
         torch.testing.assert_close(a, base(x))
         self.assertFalse(a.requires_grad)
         b = torch.randn_like(a, requires_grad=True)
-        combined = joint.combine(a, b)
+        support = torch.zeros(2, 50, 8)
+        support[1] = 1
+        combined, weight = joint.combine(a, b, support, torch.zeros(100))
+        self.assertTrue((weight[0] > 0.95).all())
+        self.assertTrue((weight[1] < 0.12).all())
         combined.sum().backward()
         self.assertTrue((b.grad > 0).all())
         self.assertTrue(joint.blend[-1].weight.grad.abs().sum() > 0)
         torch.testing.assert_close(joint.anchor(x), a)
+
+    def test_support(self):
+        anchor = torch.zeros(2, 40, WIDTH)
+        anchor[0, 39, 0] = 1
+        anchor[0, 39, 15] = 1
+        x = torch.zeros(2, 2, WIDTH)
+        x[..., 0] = 1
+        s = local_support(anchor, x, torch.tensor([[40, -1], [40, -1]]))
+        self.assertFalse(s[1, :, 0].any())
+        self.assertFalse(s[0, :, 1:4].any())
+        self.assertAlmostEqual(float(s[1, 0, 3]), 1 / 7)
+        self.assertEqual(float(s[1, 7, 2]), 0)
+        self.assertAlmostEqual(float(s[1, 7, 6]), 1 / 26)
+
+    def test_anchor_augmentation(self):
+        n = 200
+        records = [(SimpleNamespace(y=range(360)), 0) for _ in range(n)]
+        anchor = np.broadcast_to(np.arange(1, n + 1)[:, None, None], (n, 360, 1)).copy()
+        clean = anchor.copy()
+        augment_anchors(anchor, records, np.random.default_rng(27))
+        changed = (anchor != clean).sum(axis=(1, 2))
+        dropout = (anchor == 0).any(axis=(1, 2))
+        donor = (changed > 0) & ~dropout
+        self.assertTrue(dropout.any() and donor.any() and (changed == 0).any())
+        self.assertTrue(((changed[donor] >= 60) & (changed[donor] <= 240)).all())
+        self.assertTrue((changed == 360).any())
 
     def test_noise_replaces_existing_pixels(self):
         r = dict(
