@@ -1,0 +1,5 @@
+key,ref_s,visible,detected,tracks,longest,crosses,before_visible,before_detected,before_longest,after_visible,after_detected,after_longest
+d2,29.16,8,2,2,2,False,0,0,0,8,2,2
+d2,38.4,12,12,3,8,False,0,0,0,12,12,8
+d4,18.74,19,10,7,2,False,11,8,2,7,2,2
+d4,41.76,21,9,3,5,False,10,9,5,10,0,0

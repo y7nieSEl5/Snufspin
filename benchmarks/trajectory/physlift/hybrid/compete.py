@@ -159,25 +159,41 @@ def train(seed, training_keys=None):
 
 
 @torch.no_grad()
-def predict(models, key):
+def predict(models, key, trace=None):
     clip = Clip("paths-" + key + ".npz")
     # Score only interiors of overlapping crops to retain temporal context.
     n = len(clip.y)
     out = np.empty((n, 2))
     continuous = torch.from_numpy(clip.anchor).cuda()[None]
     selected = [m.anchor(continuous)[0] for m in models]
+    if trace is not None:
+        trace["anchor"] = torch.stack(selected).sigmoid().mean(0).cpu().numpy()
+        trace["support"] = clip.anchor.any(-1)
+        trace["fragments"] = np.empty_like(out)
+        trace["weight"] = np.empty_like(out)
     for start in range(0, n, 480):
         left = max(0, start - 200)
         end = min(n, start + 480)
         length = min(n, end + 200) - left
         x, index, *_ = batch([(clip, left)], length, "cuda")
-        values = torch.stack(
-            [
-                m.combine(a[left : left + length], m.paths(x, index, length)[0]).sigmoid()
-                for m, a in zip(models, selected, strict=True)
-            ]
-        ).mean(0)
-        out[start:end] = values[start - left : end - left].cpu().numpy()
+        values = []
+        fragments = []
+        weights = []
+        for m, a in zip(models, selected, strict=True):
+            a = a[left : left + length]
+            f = m.paths(x, index, length)[0]
+            values.append(m.combine(a, f).sigmoid())
+            if trace is not None:
+                fragments.append(f.sigmoid())
+                weights.append(m.blend(torch.cat([a, f], dim=-1)).sigmoid())
+
+        def interior(rows):
+            return torch.stack(rows).mean(0)[start - left : end - left].cpu().numpy()
+
+        out[start:end] = interior(values)
+        if trace is not None:
+            trace["fragments"][start:end] = interior(fragments)
+            trace["weight"][start:end] = interior(weights)
     return dict(frame_times_s=(np.arange(n) / 60).tolist(), probabilities=out.tolist())
 
 
