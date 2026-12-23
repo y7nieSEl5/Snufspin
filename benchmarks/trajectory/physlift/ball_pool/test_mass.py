@@ -69,6 +69,11 @@ class TestMass(unittest.TestCase):
         self.assertEqual(
             diag, [[30, 10, self.blobs[1][2]], [11, 11, 1.625], [41, 10, 0.2]]
         )
+        args = (data, "4", "1", [0], [])
+        self.assertEqual(
+            additions(*args, 0.5, raw_scores=True), [[30, 10, 0.95], [11, 11, 0.875]]
+        )
+        self.assertEqual(additions(*args, 0.5), diag[:2])
         with self.assertRaises(ValueError):
             additions({"records": {}}, "4", "1", [0], [])
 

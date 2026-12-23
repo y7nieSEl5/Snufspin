@@ -40,6 +40,10 @@ ARMS = (
 )
 
 
+if sys.argv[3:] == ["clutter"]:
+    ARMS = ("control", "peak15", "peak25", "peak50", "roi50", "roi")
+
+
 def batch(k):
     return Path(ROOTS[k[0]]).expanduser().parent
 
@@ -79,6 +83,7 @@ def inputs(k, arm):
                     GRIDS.get(source, range(13, 16)),
                     b,
                     floor,
+                    raw_scores=source == "peak",
                 )
             )
     return tr, pose, lens, a, z, w

@@ -36,7 +36,11 @@ trial_clip 1 d4 d4 & bpid=$!
 trial_clip 2 e1 e1 c4 u7 & cpid=$!
 trial_clip 3 d1 c1 c3 & d=$!
 for job in "$a" "$bpid" "$cpid" "$d"; do wait "$job"; done
-"$py" -m unittest -v test_pool test_tiles
+mkdir clutter
+ln -s ../{roots,meta,e1}.json clutter/
+(cd clutter && replay_clip e1 2 .. clutter)
+"$py" -m unittest -v test_pool test_tiles test_mass
+"$py" mass_report.py
 "$py" tile_score.py
 "$py" tile_events.py
 CUDA_VISIBLE_DEVICES=2 "$py" tile_cost.py > speed.log

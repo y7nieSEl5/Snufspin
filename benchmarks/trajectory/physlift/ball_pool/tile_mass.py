@@ -3,7 +3,9 @@
 from tiles import merge
 
 
-def additions(cache, frame, mode, tiles, existing, score_only_floor=None):
+def additions(
+    cache, frame, mode, tiles, existing, score_only_floor=None, *, raw_scores=False
+):
     if "components" not in cache or "memberships" not in cache:
         raise ValueError("Peak-only cache. Rerun rescan.py for component masses.")
     blobs = cache["components"].get(frame, {}).get(mode, {})
@@ -20,9 +22,9 @@ def additions(cache, frame, mode, tiles, existing, score_only_floor=None):
             points = peaks.get(j, [])
             ids = labels.get(j, [0] * len(points))
             for (x, y, p), label in zip(points, ids, strict=True):
-                if p >= score_only_floor:
+                if p >= score_only_floor and not (p == score_only_floor == 0.5):
                     assert bool(label) == (p > 0.5)
-                    mass = blobs[j][label - 1][2] if label else p
+                    mass = blobs[j][label - 1][2] if label and not raw_scores else p
                     rows.append([x, y, p, mass])
         candidates = []
         for x, y, p, mass in sorted(rows, key=lambda row: -row[2]):
