@@ -52,7 +52,7 @@ def windows(k, ts, refs):
 
 
 @torch.inference_mode()
-def infer(net, images):
+def infer(net, images, with_components=False):
     a = torch.from_numpy(np.stack(images)).cuda().float() / 255
     x = (a - a.new_tensor([0.485, 0.456, 0.406])) / a.new_tensor([0.229, 0.224, 0.225])
     x = (
@@ -64,7 +64,34 @@ def infer(net, images):
     h = net(x)[0][:, 1].float().sigmoid()
     keep = (h >= 0.05) & (h == torch.nn.functional.max_pool2d(h, 5, 1, 2))
     val, ix = torch.where(keep, h, 0.0).flatten(1).topk(6, dim=1)
-    return val.tolist(), ix.tolist()
+    if not with_components:
+        return val.tolist(), ix.tolist()
+    active = val[:, 0] > 0.5
+    maps = iter(h[active].cpu().numpy())
+    return (
+        val.tolist(),
+        ix.tolist(),
+        [next(maps) if flag else None for flag in active.tolist()],
+    )
+
+
+def components(hm, box):
+    """WASB Tennis weighted components in native coordinates, plus peak memberships."""
+    if hm is None:
+        return [], None
+    x, y, w, h = box
+    n, labels = cv2.connectedComponents((hm > 0.5).astype(np.uint8), connectivity=8)
+    blobs = []
+    for label in range(1, n):
+        ys, xs = np.where(labels == label)
+        weights = hm[ys, xs]
+        mass = float(weights.sum())
+        u = float(xs @ weights) / mass
+        v = float(ys @ weights) / mass
+        blobs.append(
+            [x + (u + 0.5) * w / 512 - 0.5, y + (v + 0.5) * h / 288 - 0.5, mass]
+        )
+    return blobs, labels
 
 
 def repeat(left, change, right):
@@ -93,6 +120,8 @@ def run(k, net, windows_only, field, fast):
     cache = {}
     jobs = []
     records = {}
+    blobs = {}
+    memberships = {}
     cost = 0
     reps = list(range(len(ts)))
     elapsed = 0
@@ -105,8 +134,8 @@ def run(k, net, windows_only, field, fast):
             return
         t = time.monotonic()
         images = [cache[f][j] for i, l, r, j, mode in jobs for f in (l, i, r)]
-        scores, idx = infer(net, images)
-        for (i, l, r, j, mode), ss, ii in zip(jobs, scores, idx):
+        scores, idx, maps = infer(net, images, with_components=True)
+        for (i, l, r, j, mode), ss, ii, hm in zip(jobs, scores, idx, maps, strict=True):
             x, y, w, h = BOXES[j]
             pts = [
                 [
@@ -118,6 +147,12 @@ def run(k, net, windows_only, field, fast):
                 if s >= 0.05
             ]
             records.setdefault(i, {}).setdefault(mode, {})[j] = pts
+            if hm is not None:
+                cc, labels = components(hm, BOXES[j])
+                blobs.setdefault(i, {}).setdefault(mode, {})[j] = cc
+                memberships.setdefault(i, {}).setdefault(mode, {})[j] = [
+                    int(labels.flat[p]) for p, s in zip(ii, ss) if s >= 0.05
+                ]
         cost += len(jobs)
         elapsed += time.monotonic() - t
         jobs.clear()
@@ -184,6 +219,8 @@ def run(k, net, windows_only, field, fast):
         ts=ts.tolist(),
         specs=specs,
         records=records,
+        components=blobs,
+        memberships=memberships,
         reps=reps,
         cost=cost,
         forward=elapsed,

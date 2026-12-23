@@ -1,4 +1,4 @@
-"""Replay frozen D competitive and E1 flight-bank endpoints with extra WASB zoom peaks."""
+"""Replay D competitive and E1 flight-bank endpoints with weighted WASB components."""
 
 from pathlib import Path
 import json
@@ -14,7 +14,7 @@ import reacquire
 import serve_toss
 from lens import Lens
 from audit import read
-from tiles import merge
+from tile_mass import additions
 from benchmarks.trajectory.physlift.motion_events import match_pairs
 
 P = Path.home() / "Projects"
@@ -22,9 +22,21 @@ C = P / "snufspin-contacttrace.XME139"
 ROOTS = read(Path("roots.json"))
 GRIDS = {"two": range(4), "three": range(4, 13), "field": range(13), "fast": range(4)}
 ARMS = (
-    ("control", "roi15", "roi25", "gap15")
+    ("control", "roi", "gap", "roi15", "roi25", "gap15")
     if len(sys.argv) < 4
-    else ("control", "two15", "three15", "field25", "fast05", "fast15", "fast25")
+    else (
+        "control",
+        "two",
+        "three",
+        "field",
+        "fast",
+        "two15",
+        "three15",
+        "field25",
+        "fast05",
+        "fast15",
+        "fast25",
+    )
 )
 
 
@@ -51,21 +63,24 @@ def inputs(k, arm):
     lens = Lens.from_calibration(read(raw / "cal.json"), tr["camera"]["image_size_px"])
     a, z, w = [read(raw / (x + ".json")) for x in ("candidates", "zoom", "peaks")]
     if arm != "control":
-        source = arm[:-2]
+        floor = int(arm[-2:]) / 100 if arm[-2:].isdigit() else None
+        source = arm[:-2] if floor is not None else arm
         suffix = ".fast" if source == "fast" else ".field" if source in GRIDS else ""
         d = read(Path(k + suffix + ".json"))
         assert d["sha"] == tr["video_sha256"] and tr["frame_times_s"] == d["ts"]
         for i, b in enumerate(z["blobs"]):
-            if arm == "gap15" and a["blobs"][i]:
+            if source == "gap" and a["blobs"][i]:
                 continue
-            r = d["records"].get(str(i), {}).get("2" if source == "fast" else "1", {})
-            for x, y, s in merge(
-                [v for j in GRIDS.get(source, range(13, 16)) for v in r.get(str(j), [])]
-            ):
-                if s >= int(arm[-2:]) / 100 and all(
-                    (x - u) ** 2 + (y - v) ** 2 > 7**2 for u, v, _ in b
-                ):
-                    b.append([x, y, s])
+            b.extend(
+                additions(
+                    d,
+                    str(i),
+                    "2" if source == "fast" else "1",
+                    GRIDS.get(source, range(13, 16)),
+                    b,
+                    floor,
+                )
+            )
     return tr, pose, lens, a, z, w
 
 
@@ -123,8 +138,10 @@ def evaluate(k):
         out = competitive_hits.detect(
             tr, frames["base"], prior, *view("both"), [a, z], pose, view("motion"), lens
         )
+        stages = dict(refined=[t for t, _ in refined], competitive=out["hits_s"])
         if k == "e1":
             nxt = near_serve.extend(tr, out, [a, z, w], pose, lens)
+            stages["near"] = nxt["hits_s"]
             with np.load(folder(k) / "raw" / k / f"{k}-pixels.npz") as px:
                 out = flight_bank.detect(tr, nxt, [a, z, w], pose, lens, dict(px))
         times = out["hits_s"]
@@ -135,6 +152,7 @@ def evaluate(k):
             np.testing.assert_allclose(times, expected, atol=1e-5, rtol=0)
         pairs = match_pairs(truth, times)
         item = dict(
+            stages=stages,
             matches=len(pairs),
             extra=len(times) - len(pairs),
             hits=times,
