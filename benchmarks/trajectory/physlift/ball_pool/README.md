@@ -52,3 +52,5 @@ CUDA_VISIBLE_DEVICES=1 "$py" tiles.py "$p/snufspin-tracker-benchmark/upstream"
 ```
 
 The full report and per-frame segment coordinates are in `audit.json`. In `retention.csv`, zero rank means no qualifying segment. The archived run used the original frozen model with SHA-256 `9d391239ab10c733f8e5bfadf16ab72838e7a8ebc88e8ae2038501c03d42b4bb`. Seven tests passed and replaying the cached proposals with independent copies of the inputs reproduced the complete audit byte for byte.
+
+See the [tile ablations and frozen replays](tile_trial.md) for cost, off-contact clutter and hit recall on D and E1.
