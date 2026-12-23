@@ -1,4 +1,4 @@
-"""Materialize matched path inputs. Tripod labels are used only by the final scorer."""
+"""Materialize paths and supervision separately for use by fold-specific training and scoring."""
 
 import gzip
 import json
@@ -73,22 +73,22 @@ if __name__ == "__main__":
     refs = read(LIVE / "meta.json")["refs"]
     paths = {r["id"][:-5]: r for r in rows(LIVE / "live.jsonl") if r["id"].endswith("-base")}
     train = [real(r) for r in rows(TAG / "abcd/reviewed-final/train.jsonl")]
+    save("auxiliary", train)
     with gzip.open(ROOT / "snufspin-attribution.EJmbtr/overnight/full.gz") as f:
         for q in map(json.loads, f):
             k = q["k"]
             if k not in refs or k.startswith("p"):
                 continue
             z = real(paths[k], refs[k], q["pose"])
-            if k.startswith("t"):
-                np.save(k, z)
-            else:
+            np.save(k, z)
+            if not k.startswith("t"):
                 train.append(z)
     assert len(train) == 28
     save("real", train)
     for r in rows(TAG / "tripod/batch/reference/tracks.jsonl"):
         if r["id"] in ("p2", "p3"):
             assert r["video_sha256"] == paths[r["id"]]["video_sha256"]
-            np.save(r["id"], real(r, dict(truth=[], approx_s=[], unknown_s=[])))
+            np.save(r["id"], real(r, refs[r["id"]]))
     with Pool(8) as pool:
         blocks = list(
             pool.imap(sim, enumerate(rows(TAG / "auxrun/data/train.jsonl")), chunksize=16)

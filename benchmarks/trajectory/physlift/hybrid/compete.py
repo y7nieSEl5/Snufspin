@@ -125,7 +125,7 @@ def check_anchors():
             np.testing.assert_array_equal(d["anchor"], np.load(k + ".npy")[:, :WIDTH])
 
 
-def train(seed):
+def train(seed, training_keys=None):
     torch.manual_seed(seed)
     torch.set_float32_matmul_precision("high")
     rng = np.random.default_rng(seed)
@@ -133,10 +133,13 @@ def train(seed):
     net.initialize(torch.load(f"gate-{seed}.pt", weights_only=True))
     files = sorted(Path().glob("paths-??.npz"))
     assert len(files) == 29
-    real = [Clip(p) for p in files if p.stem[6] not in "pt"]
+    if training_keys is None:
+        training_keys = {p.stem[6:] for p in files if p.stem[6] not in "pt"}
+        assert len(training_keys) == 24
+    real = [Clip(p) for p in files if p.stem[6:] in training_keys]
     syn = [Clip(p) for p in sorted(Path().glob("hy-*.npz"))]
     stereo = [Clip(p) for p in sorted(Path().glob("pair-*.npz"))]
-    assert len(real) == 24 and len(stereo) == 244 and len(syn) >= 500
+    assert len(real) == len(training_keys) > 0 and len(stereo) == 244 and len(syn) >= 500
 
     def draw(pool):
         clip = pool[rng.integers(len(pool))]
