@@ -1,4 +1,6 @@
-# Tripod parity check
+# Initial tripod parity check
+
+This page records the run at `c95e558`. See [the anchored rerun](anchor.md) for the current detector pool and model.
 
 **The selected-path encoder passed. The competing-tracklet model failed.** Keep the production decoder unchanged and defer the seven-arm matrix. [Frozen results](parity.csv) cover P2 and P3 together, one previously studied camera session with 105 hits. This experiment tests a practical threshold for proceeding. It cannot attribute the gains to architecture alone.
 
@@ -30,6 +32,6 @@ The new selected-path system uses more supervision than the historical model. It
 
 ## Replay
 
-Stage the hybrid scripts in a fresh scratch directory on the experiment host with the sibling ball_pool Python scripts under `pool/`. Run `bash parity.sh` with the archived inputs and four visible GPUs. The driver exits nonzero on either failed comparison. Exit 2 after writing `multi.json` is the expected outcome of this run. It intentionally does not launch a larger sweep. The recorded run executed the component commands with overlapping detector jobs and verified the final combined streams before training. The wrapper was syntax checked. All 11 unit tests passed, and the real, hybrid and stereo feature and target arrays passed finite-value checks.
+For these original numbers, check out `c95e558`. Stage the hybrid scripts in a fresh scratch directory on the experiment host with the sibling ball_pool Python scripts under `pool/`. Run `bash parity.sh` with the archived inputs and four visible GPUs. The driver exits nonzero on either failed comparison. Exit 2 after writing `multi.json` is the expected outcome of this run. It intentionally does not launch a larger sweep. The recorded run executed the component commands with overlapping detector jobs and verified the final combined streams before training. The wrapper was syntax checked. All 11 unit tests passed, and the real, hybrid and stereo feature and target arrays passed finite-value checks.
 
 The original [pilot](README.md) is preserved for comparison. These experimental heads do not replace the production tracker, activity model or Stage 2.

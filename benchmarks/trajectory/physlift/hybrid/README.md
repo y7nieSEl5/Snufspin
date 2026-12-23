@@ -1,6 +1,6 @@
 # Multi-tracklet rally pilot
 
-For the subsequent single-track and multi-tracklet parity checks, see [Tripod parity](parity.md).
+For the subsequent single-track and multi-tracklet parity checks, see [Tripod parity](parity.md) and the [anchored rerun](anchor.md).
 
 Keep the current live-play pipeline. The hybrid generator improved ranking at a low false-positive budget in all three seeds, but did not improve mean hit F1. The strongest reason to revisit the generator is that a linear classifier can still tell simulated and stereo-supported tracks apart. The strongest reason to revisit proposals is that they lost almost half the visible ball observations on the reviewed failures.
 
