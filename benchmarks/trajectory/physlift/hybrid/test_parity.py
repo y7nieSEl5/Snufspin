@@ -12,7 +12,7 @@ import torch
 
 from compete import Clip, augment_anchors, augment_sources, batch
 from dense import tile_points
-from features import WIDTH, encode_path, synthetic
+from features import ACTIVITY, WIDTH, encode_path, synthetic
 from path_net import AnchoredPathNet, PathNet, local_support
 from proposals import project
 from tracks import detectors, pack
@@ -152,9 +152,17 @@ class TestParity(unittest.TestCase):
         b = torch.randn_like(a, requires_grad=True)
         support = torch.zeros(2, 50, 8)
         support[1] = 1
-        combined, weight = joint.combine(a, b, support, torch.zeros(100))
-        self.assertTrue((weight[0] > 0.95).all())
-        self.assertTrue((weight[1] < 0.12).all())
+        combined, weight, live, offset = joint.combine(
+            a,
+            b,
+            support,
+            torch.zeros(100),
+            torch.zeros(2, 50, ACTIVITY),
+            torch.zeros(2, 50, 6),
+        )
+        torch.testing.assert_close(weight, torch.full_like(weight, 0.5))
+        torch.testing.assert_close(offset, torch.zeros_like(offset))
+        self.assertTrue(live.isfinite().all())
         combined.sum().backward()
         self.assertTrue((b.grad > 0).all())
         self.assertTrue(joint.blend[-1].weight.grad.abs().sum() > 0)
@@ -182,9 +190,10 @@ class TestParity(unittest.TestCase):
         changed = (anchor != clean).sum(axis=(1, 2))
         dropout = (anchor == 0).any(axis=(1, 2))
         donor = (changed > 0) & ~dropout
-        self.assertTrue(dropout.any() and donor.any() and (changed == 0).any())
-        self.assertTrue(((changed[donor] >= 60) & (changed[donor] <= 240)).all())
-        self.assertTrue((changed == 360).any())
+        self.assertFalse(donor.any())
+        self.assertGreater(dropout.mean(), 0.12)
+        self.assertLess(dropout.mean(), 0.25)
+        self.assertTrue(((changed[dropout] >= 60) & (changed[dropout] <= 240)).all())
 
     def test_noise_replaces_existing_pixels(self):
         r = dict(

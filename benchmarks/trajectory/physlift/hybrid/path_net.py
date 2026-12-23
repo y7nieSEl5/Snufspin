@@ -3,7 +3,7 @@
 import torch
 from torch import nn
 
-from features import WIDTH
+from features import ACTIVITY, WIDTH
 from model import Temporal
 
 
@@ -86,10 +86,19 @@ class AnchoredPathNet(PathNet):
     def __init__(self):
         super().__init__()
         self.anchor = PathNet().requires_grad_(False).eval()
-        # Four logits, eight local densities and fragment association confidence.
-        self.blend = nn.Sequential(nn.Linear(13, 32), nn.GELU(), Temporal(32, 2), nn.Linear(32, 2))
-        nn.init.zeros_(self.blend[-1].weight)
-        nn.init.zeros_(self.blend[-1].bias)
+        # Two streams each supply two side affinities and one court-footprint cue.
+        self.context = nn.Sequential(
+            nn.Linear(13 + 6 + ACTIVITY, 40),
+            nn.GELU(),
+            *(Temporal(40, d) for d in (1, 3, 9, 27)),
+        )
+        self.live = nn.Linear(40, 1)
+        self.blend = nn.Sequential(nn.Linear(41, 32), nn.GELU(), nn.Linear(32, 2))
+        self.hit_bias = nn.Linear(41, 1)
+        self.offset = nn.Linear(41, 1)
+        for head in (self.blend[-1], self.hit_bias, self.offset):
+            nn.init.zeros_(head.weight)
+            nn.init.zeros_(head.bias)
 
     @torch.no_grad()
     def initialize(self, weights):
@@ -103,20 +112,37 @@ class AnchoredPathNet(PathNet):
         self.anchor.eval()
         return self
 
-    def combine(self, selected, fragments, support, null):
+    def combine(self, selected, fragments, support, null, activity, ownership):
         shape = (*support.shape[:2], 2)
-        features = torch.cat(
-            [
-                selected.reshape(shape),
-                fragments.reshape(shape),
-                support,
-                (1 - null).reshape(*shape[:2], 1),
-            ],
-            -1,
+        a, f = selected.reshape(shape), fragments.reshape(shape)
+        context = self.context(
+            torch.cat(
+                [a, f, support, (1 - null).reshape(*shape[:2], 1), activity, ownership],
+                -1,
+            )
         )
-        # Start near the continuous path at >=30 observations/s and favor
-        # fragments in anchor gaps. The temporal head can override either prior.
-        density = 0.75 * support[..., :1] + 0.25 * support[..., 4:5]
-        prior = 3 - 5 * (2 * density).clamp_max(1)
-        weight = (prior + self.blend(features)).sigmoid().reshape_as(selected)
-        return torch.lerp(selected, fragments, weight), weight
+        live = self.live(context)
+        cues = torch.cat([context, live.sigmoid()], -1)
+        weight = self.blend(cues).sigmoid()
+        mixed = torch.lerp(a, f, weight)
+        hit = mixed[..., :1] + self.hit_bias(cues)
+        return (
+            torch.cat([hit, mixed[..., 1:]], -1).reshape_as(selected),
+            weight.reshape_as(selected),
+            live.flatten(),
+            self.offset(cues).tanh().flatten(),
+        )
+
+
+def court_ownership(anchor, x, index, association):
+    def cues(rows):
+        seen = rows[..., :1]
+        proximity = (1 - rows[..., 35:39:2]) * rows[..., 36:39:2]
+        # A ray-ground intersection is only a soft footprint cue for an airborne ball.
+        footprint = (1 - (rows[..., 9].abs() - 1).clamp(0, 1)) * rows[..., 11]
+        return torch.cat([proximity, footprint.unsqueeze(-1)], -1) * seen
+
+    valid = (index >= 0) & x.any(-1)
+    fragment = x.new_zeros(anchor.shape[0] * anchor.shape[1], 3)
+    fragment.index_add_(0, index[valid], cues(x)[valid] * association[:, None])
+    return torch.cat([cues(anchor), fragment.reshape(*anchor.shape[:2], 3)], -1)

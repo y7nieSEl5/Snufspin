@@ -23,6 +23,7 @@ for gpu in 0 1 2 3; do
         export CUDA_VISIBLE_DEVICES="$gpu"
         "$py" dense.py "$gpu"
         "$py" zoom.py "$gpu"
+        "$py" auxiliary_pose.py "train$((gpu+1))"
     ) >"extensions-$gpu.log" 2>&1 & jobs+=("$!")
     CUDA_VISIBLE_DEVICES="$gpu" bash capture.sh "train$((gpu+1))" & jobs+=("$!")
 done
@@ -30,5 +31,6 @@ for pid in "${jobs[@]}"; do wait "$pid"; done
 "$py" tracks.py stereo
 "$py" tracks.py 768
 "$py" tracks.py real
+"$py" activity_context.py
 run_pair compete.py
 "$py" compete.py score

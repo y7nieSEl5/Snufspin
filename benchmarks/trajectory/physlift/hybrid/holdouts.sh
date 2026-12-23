@@ -12,13 +12,14 @@ wait_all() {
     jobs=()
     return "$failed"
 }
-"$py" -m unittest test_parity test_hybrid test_holdouts
+"$py" -m unittest test_parity test_hybrid test_holdouts test_activity
 for gpu in 0 1 2 3; do
     CUDA_VISIBLE_DEVICES="$gpu" "$py" dense.py "$gpu" >"dense$gpu.log" 2>&1 & jobs+=("$!")
     (
         export CUDA_VISIBLE_DEVICES="$gpu"
         "$py" zoom.py "$gpu"
         bash capture.sh "train$((gpu+1))"
+        "$py" auxiliary_pose.py "train$((gpu+1))"
     ) >"zoom$gpu.log" 2>&1 & jobs+=("$!")
 done
 "$py" prepare_gate.py
@@ -31,6 +32,7 @@ wait_all
 "$py" tracks.py 768
 "$py" tracks.py real
 "$py" holdouts.py stage
+"$py" activity_context.py
 for gpu in 0 1 2 3;do
     (
         export CUDA_VISIBLE_DEVICES="$gpu"
@@ -44,4 +46,13 @@ done
 wait_all
 for fold in p t v bc ud e; do "$py" holdout_score.py "$fold"; done
 "$py" holdout_score.py summary
-"$py" fragment_audit.py
+"$py" activity_audit.py
+for i in 1 2; do
+    (
+        export CUDA_VISIBLE_DEVICES=$i
+        "$py" auxiliary_pose.py "test$i"
+        bash capture.sh "test$i"
+    ) & jobs+=("$!")
+done
+wait_all
+"$py" activity_reserved.py

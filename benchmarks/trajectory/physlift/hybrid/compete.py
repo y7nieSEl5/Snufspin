@@ -8,8 +8,8 @@ import torch
 from torch.nn import functional as F
 
 from data import read
-from features import POSE, WIDTH
-from path_net import AnchoredPathNet, local_support
+from features import ACTIVITY, CONTACT_RADIUS, POSE, RATE, WIDTH
+from path_net import AnchoredPathNet, court_ownership, local_support
 
 LENGTH = 360
 
@@ -26,6 +26,17 @@ class Clip:
             self.offset = d["sizes"].cumsum() - d["sizes"]
             self.y = d["y"]
             self.known = d["known"]
+
+        context = Path(path).resolve().parent / "context" / Path(path).name
+        self.activity = np.zeros((len(self.y), ACTIVITY), np.float32)
+        self.live = np.full(len(self.y), -1, np.float32)
+        self.delta = np.full(len(self.y), np.nan, np.float32)
+        if not Path(path).stem.startswith("pair-"):
+            with np.load(context) as d:
+                self.live, self.delta = d["live"], d["offset"]
+                if "activity" in d:
+                    self.activity = d["activity"]
+            assert len(self.y) == len(self.live) == len(self.delta) == len(self.activity)
 
     def window(self, left, length):
         right = left + length
@@ -46,33 +57,25 @@ def augment_sources(inputs, simulated):
 
 
 def augment_anchors(anchor, records, rng):
-    """Apply one mutually exclusive corruption per sampled training window."""
-    clean = anchor.copy()
-    lengths = [min(len(c.y) - left, anchor.shape[1]) for c, left in records]
-    observed = [np.flatnonzero(row[:, 0]) for row in clean]
-    for i, length in enumerate(lengths):
-        draw = rng.random()
-        if draw >= 0.50:
-            continue
-        size = min(length, int(rng.integers(60, 241)))
-        if draw < 0.35:
-            if rng.random() < 0.25:
-                size = length
+    """Blank one contiguous span in 18% of windows."""
+    for i, (clip, left) in enumerate(records):
+        if rng.random() < 0.18:
+            length = min(len(clip.y) - left, anchor.shape[1])
+            size = min(length, rng.integers(60, 241))
             start = rng.integers(length - size + 1)
             anchor[i, start : start + size] = 0
-        else:
-            donors = [
-                j
-                for j, (clip, _) in enumerate(records)
-                if clip is not records[i][0] and observed[j].size
-            ]
-            if not donors:
-                continue
-            j = rng.choice(donors)
-            size = min(size, lengths[j])
-            src = np.clip(rng.choice(observed[j]) - size // 2, 0, lengths[j] - size)
-            start = rng.integers(length - size + 1)
-            anchor[i, start : start + size] = clean[j, src : src + size]
+
+
+def context_batch(records, length, device):
+    activity = np.zeros((len(records), length, ACTIVITY), np.float32)
+    live = np.full((len(records), length), -1, np.float32)
+    delta = np.full_like(live, np.nan)
+    for i, (clip, left) in enumerate(records):
+        n = min(length, len(clip.y) - left)
+        activity[i, :n] = clip.activity[left : left + n]
+        live[i, :n] = clip.live[left : left + n]
+        delta[i, :n] = clip.delta[left : left + n]
+    return tuple(torch.from_numpy(a).to(device) for a in (activity, live.ravel(), delta.ravel()))
 
 
 def batch(records, length, device, rng=None):
@@ -139,7 +142,23 @@ def losses(net, records, rng):
     truth = torch.where(exists, positive, null)
     association = (-truth.clamp_min(1e-7).log() * known).sum() / known.sum().clamp_min(1)
     selected = net.anchor(anchor).reshape(n, 2)
-    combined, _ = net.combine(selected, pred, local_support(anchor, x, index), null)
+    activity, live, delta = context_batch(records, LENGTH, "cuda")
+    ownership = court_ownership(anchor, x, index, w)
+    combined, _, live_logit, offset = net.combine(
+        selected, pred, local_support(anchor, x, index), null, activity, ownership
+    )
+    live_loss = F.binary_cross_entropy_with_logits(live_logit, live.clamp_min(0), reduction="none")
+    # Simulation supplies many more live ticks than the reviewed downtime intervals.
+    classes = torch.stack([live == 0, live == 1])
+    counts = classes.sum(1)
+    means = (classes * live_loss).sum(1) / counts.clamp_min(1)
+    live_loss = means.sum() / (counts > 0).sum().clamp_min(1)
+    mask = delta.isfinite()
+    offset_loss = F.smooth_l1_loss(offset, delta.nan_to_num(), reduction="none", beta=0.15)
+    offset_loss = (offset_loss * mask).sum() / mask.sum().clamp_min(1)
+    # Widen the hit target from 35 to 60 ms while preserving unknown labels.
+    y = y.clone()
+    y[:, 0] = torch.where(y[:, 0] >= 0, y[:, 0].clamp_min(0).pow((35 / 60) ** 2), y[:, 0])
     # Also train the competing decoder directly while the anchor dominates early updates.
     raw = F.binary_cross_entropy_with_logits(
         torch.stack([combined, pred]),
@@ -147,7 +166,12 @@ def losses(net, records, rng):
         reduction="none",
         pos_weight=y.new_tensor([12, 10]),
     ).mean(0)
-    return (raw * (y >= 0)).sum() / (y >= 0).sum().clamp_min(1) + 0.25 * association
+    return (
+        (raw * (y >= 0)).sum() / (y >= 0).sum().clamp_min(1)
+        + 0.25 * association
+        + 0.25 * live_loss
+        + 0.4 * offset_loss
+    )
 
 
 def check_anchors():
@@ -173,13 +197,20 @@ def train(seed, training_keys=None):
     stereo = [Clip(p) for p in sorted(Path().glob("pair-*.npz"))]
     assert len(real) == len(training_keys) > 0 and len(stereo) == 244 and len(syn) >= 500
 
+    auxiliary = [Clip(p) for p in sorted(files[0].resolve().parent.glob("aux-train*.npz"))]
+    assert len(auxiliary) == 8
+
     def draw(pool):
         clip = pool[rng.integers(len(pool))]
         return clip, int(rng.integers(max(1, len(clip.y) - LENGTH + 1)))
 
     opt = torch.optim.AdamW(net.parameters(), lr=0.00025, weight_decay=0.04, fused=True)
     for step in range(800):
-        records = [draw(syn) for _ in range(4)] + [draw(real) for _ in range(4)] + [draw(stereo)]
+        records = (
+            [draw(syn) for _ in range(4)]
+            + [draw(real) for _ in range(4)]
+            + [draw(stereo), draw(auxiliary)]
+        )
         opt.zero_grad(set_to_none=True)
         loss = losses(net, records, rng)
         loss.backward()
@@ -196,11 +227,14 @@ def predict(models, key, trace=None):
     # Score only interiors of overlapping crops to retain temporal context.
     n = len(clip.y)
     out = np.empty((n, 2))
+    shifts = np.empty(n)
+    live_probability = np.empty(n)
     continuous = torch.from_numpy(clip.anchor).cuda()[None]
     selected = [m.anchor(continuous)[0] for m in models]
     if trace is not None:
         trace["anchor"] = torch.stack(selected).sigmoid().mean(0).cpu().numpy()
         trace["support"] = clip.anchor.any(-1)
+        trace["live"] = live_probability
         trace["fragments"] = np.empty_like(out)
         trace["weight"] = np.empty_like(out)
     for start in range(0, n, 480):
@@ -212,11 +246,17 @@ def predict(models, key, trace=None):
         values = []
         fragments = []
         weights = []
+        offsets = []
+        live_scores = []
+        activity = torch.from_numpy(clip.activity[left : left + length]).cuda()[None]
         for m, a in zip(models, selected, strict=True):
             a = a[left : left + length]
-            f, _, null = m.paths(x, index, length)
-            combined, weight = m.combine(a, f, support, null)
+            f, assoc, null = m.paths(x, index, length)
+            ownership = court_ownership(continuous[:, left : left + length], x, index, assoc)
+            combined, weight, live, offset = m.combine(a, f, support, null, activity, ownership)
+            offsets.append(offset)
             values.append(combined.sigmoid())
+            live_scores.append(live.sigmoid())
             if trace is not None:
                 fragments.append(f.sigmoid())
                 weights.append(weight)
@@ -225,10 +265,33 @@ def predict(models, key, trace=None):
             return torch.stack(rows).mean(0)[start - left : end - left].cpu().numpy()
 
         out[start:end] = interior(values)
+        shifts[start:end] = interior(offsets)
+        live_probability[start:end] = interior(live_scores)
         if trace is not None:
             trace["fragments"][start:end] = interior(fragments)
             trace["weight"][start:end] = interior(weights)
-    return dict(frame_times_s=(np.arange(n) / 60).tolist(), probabilities=out.tolist())
+    if trace is not None:
+        trace["unrefined"] = out.copy()
+    raw = out[:, 0].copy()
+    out[:, 0] = refine_hits(raw, shifts)
+    return dict(
+        frame_times_s=(np.arange(n) / RATE).tolist(),
+        probabilities=out.tolist(),
+        raw_hit=raw.tolist(),
+        live_probability=live_probability.tolist(),
+        onset_offset_s=(shifts * CONTACT_RADIUS).tolist(),
+    )
+
+
+def refine_hits(scores, shifts):
+    # Move local hit maxima before applying the archived 180 ms suppression.
+    peaks = np.flatnonzero(
+        (scores > np.r_[-np.inf, scores[:-1]]) & (scores >= np.r_[scores[1:], -np.inf])
+    )
+    ticks = np.rint(peaks + shifts[peaks] * CONTACT_RADIUS * RATE).astype(int)
+    out = np.zeros_like(scores)
+    np.maximum.at(out, ticks.clip(0, len(scores) - 1), scores[peaks])
+    return out
 
 
 if __name__ == "__main__":

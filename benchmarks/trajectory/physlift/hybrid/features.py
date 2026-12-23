@@ -9,6 +9,8 @@ RATE = 60
 # incoming/outgoing motion at three scales, box cues, bounded mass and source.
 POSE = slice(35, 39)
 WIDTH = 41
+ACTIVITY = 18
+CONTACT_RADIUS = .20
 
 
 def boxes(cam, events, times, rng):
