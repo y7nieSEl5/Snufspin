@@ -2,6 +2,32 @@
 
 Snufspin analyzes local tennis video from a single fixed camera. Its current workflow produces a 2D ball track, a court mapping or full camera, an optional 3D fit for one annotated airborne interval, and per-shot labels and average speed from supplied observations. Each step runs independently through `python -m snufspin`, so the same cached track or camera can be reused across reviews and experiments. [CLI entry point](../snufspin/__main__.py#L37)
 
+## Framework and runtime boundaries
+
+The immediate goal is a reusable offline analysis framework. A native application remains an option. Keep the interfaces between stages stable while detection, contact timing and reconstruction change. A caller should be able to replace a detector and replay the same review without rebuilding the flight solver.
+
+| Stage | Implementation | What crosses the boundary |
+| --- | --- | --- |
+| Ball tracking on `main` | Python and PyTorch load the official WASB Tennis checkpoint. | Source video hash, frame clock, pixel centers and observation provenance |
+| Single flight on `main` | SciPy fits a gravity model to observations within supplied boundaries. | Calibrated camera, shot interval and a time-indexed metric track |
+| Learned rally events and reconstruction on `experiment/live-play` | The Rust crate in `rust/shot-model` trains and runs Burn models. | Frame scores, events, fitted trajectories and model metadata |
+| Optional trajectory selection on `development/wasb-recovery` | Python calls an external shot-model executable with a Stage 2 checkpoint. | Candidate tracks and shot windows in JSONL, followed by fitted alternatives |
+
+A Python checkout can consume saved predictions without containing Rust source. Running the experimental selector from scratch requires a compatible binary and checkpoint in addition to the Python dependencies. The default tracker and single-flight fitter on `main` require neither. The [selector instructions](https://github.com/y7nieSEl5/Snufspin/blob/5ee3a45b6c3935682f672b1f9e93bb0eab91df08/benchmarks/recovery/selector.md) describe the separate invocation.
+
+Preserve the source frame clock when exchanging observations. Keep measured points separate from interpolated positions and fitted trajectories. In the analysis renderers, solid cyan and orange trails show the fit before and after a bounce. Use `--debug-detections` to inspect the raw white points against that fit.
+
+### Experimental rally detection
+
+On `experiment/physlift-rally`, the rally benchmark keeps several plausible ball paths alive until it scores events. This head runs in PyTorch. It can score hits and bounces without a Burn checkpoint. The learned Stage 2 flight fitter remains a separate downstream consumer. The default CLI on `main` still selects one WASB track.
+
+1. **Collect observations.** Combine full-frame, tiled and zoom WASB detections. The anchored run uses a 2×2 grid at step 2, keeps up to six peaks per tile at probability ≥0.15, then assigns component mass where available. Suppress duplicates within 7 native pixels. The separate weak-peak recovery stream is excluded.
+2. **Link short tracks.** Keep each linked ID as a variable-length sequence without a fixed top-K cutoff. On a 60 Hz timeline, encode observation time offsets, camera rays, valid ground intersections, incoming and outgoing motion, and available player context. The grid preserves the time offset of a measurement rather than treating each tick as a new observation.
+3. **Score two paths in parallel.** A frozen encoder reads the continuous selected track. A second encoder processes each short track independently, then pools competing observations at each tick. It can select none. The continuous path bypasses this competition and remains available if the linker splits the ball track at contact.
+4. **Combine event scores.** A temporal network uses both sets of logits, local observation density and association confidence to blend the hit and bounce scores separately. The evaluation suppresses nearby peaks within 180 ms and matches hits one-to-one within 100 ms. A matched hit alone says nothing about landing accuracy.
+
+[Input features](https://github.com/y7nieSEl5/Snufspin/blob/5cad807868d41b192c94dce381e594843a52c453/benchmarks/trajectory/physlift/hybrid/features.py) · [Temporal model](https://github.com/y7nieSEl5/Snufspin/blob/5cad807868d41b192c94dce381e594843a52c453/benchmarks/trajectory/physlift/hybrid/path_net.py) · [Training and anchor checks](https://github.com/y7nieSEl5/Snufspin/blob/5cad807868d41b192c94dce381e594843a52c453/benchmarks/trajectory/physlift/hybrid/anchor.md) · [Evaluation decisions](trajectory-decisions.md#rally-detection-with-competing-tracks)
+
 ## 1. Pipeline and data contracts
 
 ```mermaid
