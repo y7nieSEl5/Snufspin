@@ -1,6 +1,8 @@
 # Multi-tracklet rally pilot
 
-For the current comparison on all 29 clips, see [six session-grouped holdouts](holdouts.md).
+The latest 29-clip experiment reached 83.85% hit F1 across six session groups. [Player activity, learned fusion and contact-time refinement](activity.md)
+
+The earlier comparisons cover the [original six holdouts](holdouts.md) and the [availability-aware gate](availability.md).
 
 For the subsequent single-track and multi-tracklet parity checks, see [Tripod parity](parity.md) and the [anchored rerun](anchor.md).
 
