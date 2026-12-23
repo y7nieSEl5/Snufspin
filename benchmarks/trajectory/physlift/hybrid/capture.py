@@ -5,6 +5,14 @@ import sys
 from pathlib import Path
 
 import torch
+
+sys.path.insert(
+    0,
+    str(
+        Path.home()
+        / "Projects/snufspin-frame-tagger.CFaAGH/activity-v6/benchmarks/trajectory/rally-tagger"
+    ),
+)
 from fresh_batch import candidates
 
 torch.set_num_threads(2)

@@ -14,8 +14,11 @@ class Temporal(nn.Module):
         self.conv = nn.Conv1d(width, width, 3, dilation=dilation, padding=dilation)
         self.ff = nn.Sequential(nn.GELU(), nn.Dropout(0.12), nn.Linear(width, width))
 
-    def forward(self, x):
-        h = self.conv(self.norm(x).transpose(1, 2)).transpose(1, 2)
+    def forward(self, x, mask=None):
+        h = self.norm(x)
+        if mask is not None:
+            h = h.masked_fill(~mask[..., None], 0)
+        h = self.conv(h.transpose(1, 2)).transpose(1, 2)
         return x + self.ff(h)
 
 
