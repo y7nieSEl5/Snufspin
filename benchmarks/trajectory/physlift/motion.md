@@ -121,3 +121,5 @@ Run these commands in Bash for word splitting of the fixture list. The script co
 * `depth-trial.json` holds all single and pair scores. `range-model.json` contains the fitted synthetic regressor. `motion-weights.sha256` identifies all frozen neural weights.
 
 The two Rust archives passed 56 and 70 tests. The Python suite passed 14 tests. The reproduction script was syntax checked separately.
+
+See the [contact error audit](contact_trace.md) for the stronger live-play ownership baseline, frozen detector comparisons and all 30 residuals.
