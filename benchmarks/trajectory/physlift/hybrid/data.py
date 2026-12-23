@@ -78,7 +78,7 @@ def real(blob):
     save(k, out, y, hits=ref["truth"])
 
 
-def reviewed():
+def reviewed(audit=None):
     # Match clicks in the native grid. Transform detections for ray computation only.
     from lens import Lens
 
@@ -117,6 +117,8 @@ def reviewed():
             frames.append(frame)
             observed.append(any(p[-1] for p in frame))
         out = encode(cam, t, frames, people(v["pose"], t))
+        if audit is not None:
+            audit(cam, t, frames, out)
         # Keep all equivalent slots, including duplicate detections across sources.
         good = np.zeros((len(t), K), bool)
         for i, f in enumerate(frames):
