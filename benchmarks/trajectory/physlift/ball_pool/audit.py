@@ -1,6 +1,8 @@
 """Evaluate unchanged labels after generating proposals on each reviewed side."""
 
-import csv, json
+import csv
+import json
+from itertools import zip_longest
 from pathlib import Path
 import numpy as np
 from legs import body_mask, project, propose
@@ -9,6 +11,25 @@ from lens import Lens
 
 def read(p):
     return json.loads(p.read_bytes())
+
+
+def interleave(groups, limit, same):
+    """Round robin by rank, with no duplicate slots across sources."""
+    out = []
+    for row in zip_longest(*groups):
+        for point in row:
+            if point is None or any(same(point, x) for x in out):
+                continue
+            out.append(point)
+            if len(out) == limit:
+                return out
+    return out
+
+
+def budget(*groups):
+    ordered = [g[np.argsort(-g[:, 2], kind="stable")] for g in groups]
+    out = interleave(ordered, 32, lambda a, b: np.linalg.norm(a[:2] - b[:2]) <= 7)
+    return np.array(out).reshape(-1, 3)
 
 
 def cases():
@@ -42,6 +63,8 @@ def inputs(key, rows):
         motion = f["points"]
     crops = Path("tiles") / (k + ".json")
     extra = read(crops) if crops.exists() else None
+    native = Path("native") / (k + ".json")
+    alternate = read(native) if native.exists() else None
     result = {}
     for r in rows:
         i = int(r["frame"])
@@ -68,6 +91,20 @@ def inputs(key, rows):
         if extra is not None:
             tile = np.array(extra[str(i)], float).reshape(-1, 3)
             pools.update(tile=tile, extended=np.vstack([wasb, masked, tile]))
+        if alternate is not None:
+            new = np.array(alternate[str(i)], float).reshape(-1, 3)
+            clean = new[~body_mask(new[:, :2], people, lens)]
+            pools.update(
+                native=new,
+                clean=clean,
+                baseline32=budget(wasb, masked),
+                native32=budget(wasb, masked, clean),
+            )
+            if extra is not None:
+                pools.update(
+                    tile32=budget(wasb, masked, tile),
+                    combined32=budget(wasb, masked, tile, clean),
+                )
         result[i] = pools
     return ts, result
 
@@ -80,6 +117,38 @@ def hits(points, labels):
     ]
 
 
+def similar(a, b):
+    return sum(
+        np.linalg.norm(np.subtract(a[i], b[i])) <= 8 for i in a.keys() & b.keys()
+    ) >= 0.65 * min(len(a), len(b))
+
+
+def corroborated(groups):
+    """Prefer paths with observations close to a second detector on several frames."""
+    candidates = []
+    for rank, row in enumerate(zip_longest(*groups)):
+        for j, leg in enumerate(row):
+            if leg is None:
+                continue
+            agreement = 0
+            for i, others in enumerate(groups):
+                if i == j:
+                    continue
+                agreement += max(
+                    (
+                        sum(
+                            np.linalg.norm(np.subtract(leg[f], other[f])) <= 8
+                            for f in leg.keys() & other.keys()
+                        )
+                        for other in others
+                    ),
+                    default=0,
+                )
+            candidates.append((agreement - rank, leg))
+    ordered = [leg for _, leg in sorted(candidates, key=lambda x: -x[0])]
+    return interleave([ordered], 8, similar)
+
+
 def audit(key, rows):
     t, pools = inputs(key, rows)
     center = int(rows[0]["contact"])
@@ -89,24 +158,51 @@ def audit(key, rows):
         if r["status"] == "visible"
     }
     result = {}
-    for name in pools[center]:
+    split = {"separate": ("wasb", "filtered")}
+    if "clean" in pools[center]:
+        for pool in pools.values():
+            pool["cadence"] = pool["clean"]
+        if "tile" in pools[center]:
+            split["dual"] = ("tile", "cadence")
+    if "tile" in pools[center]:
+        split["tile_separate"] = ("tile", "wasb", "filtered")
+    if "clean" in pools[center] and "tile" in pools[center]:
+        split["four_separate"] = ("tile", "wasb", "filtered", "clean")
+        split["agreement"] = ("tile", "wasb", "filtered", "cadence")
+    for name in [*pools[center], *split]:
+        sources = split.get(name, (name,))
         near = [
             i
             for i, p in pools.items()
             if i in visible
-            and np.any(np.linalg.norm(p[name][:, :2] - visible[i], axis=1) <= 12)
+            and any(
+                np.any(np.linalg.norm(p[s][:, :2] - visible[i], axis=1) <= 12)
+                for s in sources
+            )
         ]
         rec = dict(
             visible=len(visible),
             frames=len(near),
             center=int(center in near),
-            points=sum(len(p[name]) for p in pools.values()),
+            points=sum(len(p[s]) for p in pools.values() for s in sources),
             count=len(pools),
         )
         for label, sign in [("before", -1), ("after", 1)]:
             ids = sorted(i for i in pools if (i - center) * sign > 0)
-            legs = propose(t[ids] - t[center], [pools[i][name] for i in ids])
-            obs = [{ids[j]: v for j, v in leg.items()} for leg in legs]
+            if name in split:
+                groups = [result[s][label]["legs"] for s in sources]
+                obs = (
+                    corroborated(groups)
+                    if name == "agreement"
+                    else interleave(groups, 8, similar)
+                )
+            else:
+                legs = propose(
+                    t[ids] - t[center],
+                    [pools[i][name] for i in ids],
+                    cadence=name == "cadence",
+                )
+                obs = [{ids[j]: v for j, v in leg.items()} for leg in legs]
             overlap = [len(hits(leg, visible)) for leg in obs]
             rec[label] = dict(
                 available=sum(i in near for i in ids),

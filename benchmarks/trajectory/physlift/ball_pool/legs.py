@@ -60,7 +60,7 @@ def body_mask(xy, people, lens):
     return blocked
 
 
-def propose(times, clouds):
+def propose(times, clouds, *, cadence=False):
     """Rank diverse line fits without consuming any points or requiring a player."""
     t = np.asarray(times)
     xy = [np.asarray(c, float).reshape(-1, 3) for c in clouds]
@@ -87,7 +87,16 @@ def propose(times, clouds):
         distances[:, i], indices[:, i] = cKDTree(xy[i][:, :2]).query(
             h[:, :2] + t[i] * h[:, 2:]
         )
-    mask = distances <= 7
+    # Repeated images make the apparent exposure time uncertain. Bound slack
+    # to avoid allowing a fast seed to collect arbitrarily remote clutter.
+    slack = (
+        np.minimum(
+            14, 0.5 * np.median(np.abs(np.diff(t))) * np.linalg.norm(h[:, 2:], axis=1)
+        )
+        if cadence
+        else np.zeros(len(h))
+    )
+    mask = distances <= 7 + slack[:, None]
     keep = np.where(mask.sum(1) >= 3)[0]
     if not len(keep):
         return []
@@ -108,7 +117,14 @@ def propose(times, clouds):
     span = np.where(m, t, -np.inf).max(1) - np.where(m, t, np.inf).min(1)
     travel = span * np.linalg.norm(v, axis=1)
     quality = n + np.log1p(travel / 15) + (points[:, :, 2] * m).sum(1) / n - rms / 3
-    valid = (travel >= 8) & (span >= 0.025) & (rms <= 5)
+    if cadence:
+        quality = (
+            n
+            + 2 * np.log1p(travel / 15)
+            + (points[:, :, 2] * m).sum(1) / n
+            - rms / (3 + slack[keep])
+        )
+    valid = (travel >= 8) & (span >= 0.025) & (rms <= 5 + slack[keep])
     chosen = []
     for i in np.argsort(-quality, kind="stable"):
         if not valid[i]:

@@ -54,5 +54,35 @@ class PoolTest(unittest.TestCase):
         self.assertEqual(d["src"]["4"], [2, 1])
 
 
+class DetectorTest(unittest.TestCase):
+    def test_transient(self):
+        from transient import peaks
+
+        background = np.full((90, 100, 3), 60, np.uint8)
+        current = background.copy()
+        current[40:43, 50:53] = [0, 220, 220]
+        self.assertEqual(peaks([background] * 3), [])
+        self.assertEqual(peaks([background, current, background])[0][:2], [51, 41])
+
+    def test_cross_source(self):
+        from audit import corroborated, budget
+
+        a = {i: [10 * i, 0] for i in range(5)}
+        b = {i: [10 * i, 40] for i in range(5)}
+        c = {i: [10 * i + 1, 40] for i in range(5)}
+        self.assertEqual(corroborated([[a, b], [c]]), [c, a])
+        cloud = np.array([[20 * i, 100, i / 50] for i in range(50)])
+        self.assertEqual(len(budget(cloud, cloud)), 32)
+
+    def test_grids(self):
+        from tiles import grid, merge
+
+        cover = np.zeros((1088, 1920), int)
+        for x, y, w, h in grid(1920, 1088):
+            cover[y : y + h, x : x + w] += 1
+        self.assertGreaterEqual(cover.min(), 2)
+        self.assertEqual(merge([[0, 0, 0.2], [0, 1, 0.4]]), [[0, 1, 0.4]])
+
+
 if __name__ == "__main__":
     unittest.main()
