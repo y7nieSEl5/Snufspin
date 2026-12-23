@@ -1,0 +1,28 @@
+{
+  "f1": {
+    "video": "02_24_2026_16_30_court1/02_24_2026_17_14_46_000_1_W_01_18_29_03_015.mp4",
+    "date": "02_24_2026",
+    "session": "02_24_2026_16_30_court1",
+    "split": "reserve",
+    "sha256": "8d1728f71cd280a723b4f4de14ce3c040294f4ee8e6e3df0df0cf6161b01f20f",
+    "revision": "f87fd59e6eef5ee1d0201c54ebd8f3707da9a476",
+    "timestamps": "02_24_2026_16_30_court1/02_24_2026_17_14_46_000_1_W_01_18_29_03_015_timestamps.npy",
+    "calibration": "camera_calibration/02_24_2026_16_30_court1/02_24_2026_17_14_46_000_1_W_01_18_29_03_015/calib.json",
+    "duplicate_of": null,
+    "start_s": 600,
+    "end_s": 675
+  },
+  "f2": {
+    "video": "03_03_2026_16_30_court6/03_03_2026_16_32_26_000_6_E_01_17_41_03_481.mp4",
+    "date": "03_03_2026",
+    "session": "03_03_2026_16_30_court6",
+    "split": "reserve",
+    "sha256": "f9540e6e3b99487ee3073700be5830e24a873734c53d13b4c03809870190f0f9",
+    "revision": "f87fd59e6eef5ee1d0201c54ebd8f3707da9a476",
+    "timestamps": "03_03_2026_16_30_court6/03_03_2026_16_32_26_000_6_E_01_17_41_03_481_timestamps.npy",
+    "calibration": "camera_calibration/03_03_2026_16_30_court6/03_03_2026_16_32_26_000_6_E_01_17_41_03_481/calib.json",
+    "duplicate_of": null,
+    "start_s": 600,
+    "end_s": 675
+  }
+}
