@@ -9,15 +9,16 @@ from pathlib import Path
 import numpy as np
 
 from data import LIVE, ROOT, STEREO, TAG, labels, nearest, read, rows
-from dense import DIR, streams
-from features import RATE, boxes, encode_path
+from dense import DIR, TILE_FLOOR, streams
+from features import RATE, WIDTH, boxes, encode_path
 from proposals import link, project
 from simulate import downtime
 
 
-def pack(cam, t, frames, pose=None):
+def pack(cam, t, frames, pose=None, grid=None):
     """Rows are ragged in time. Track identity is the row, independent of detector order."""
-    grid = np.arange(int(np.floor(t[-1] * RATE)) + 1) / RATE
+    if grid is None:
+        grid = np.arange(int(np.floor(t[-1] * RATE)) + 1) / RATE
     chunks = []
     for track in link(t, frames, cam["image_size_px"][0]):
         ix = np.array([i for i, _ in track])
@@ -41,7 +42,8 @@ def pack(cam, t, frames, pose=None):
     return grid, chunks
 
 
-def store(key, grid, chunks, y, known):
+def store(key, grid, chunks, y, known, anchor):
+    assert anchor.shape == (len(grid), WIDTH)
     sizes = np.array([len(x) for _, x, _ in chunks], int)
     starts = np.array([a for a, _, _ in chunks], int)
     np.savez(
@@ -52,42 +54,38 @@ def store(key, grid, chunks, y, known):
         active=np.concatenate([a for _, _, a in chunks]).astype(bool),
         y=y,
         known=known,
+        anchor=anchor,
     )
     return len(chunks), len(grid), int(sizes.sum())
 
 
 def detectors(k, r):
-    from lens import Lens
-
     d = DIR[k[0]] / k
     n = len(r["frame_times_s"])
     frames = [[] for _ in range(n)]
-    lens = (
-        Lens.from_calibration(read(d / "cal.json"), r["camera"]["image_size_px"])
-        if (d / "cal.json").exists()
-        else None
-    )
+    lens = None
+    if (d / "cal.json").exists():
+        from lens import Lens
+
+        lens = Lens.from_calibration(read(d / "cal.json"), r["camera"]["image_size_px"])
     for src, path in enumerate(
         [
             d / "candidates.json",
             Path(k + ".tile"),
             (d / "zoom.json" if (d / "zoom.json").exists() else Path(k + ".zoom")),
-            d / "peaks.json",
         ]
     ):
-        if src == 3 and not path.exists():
-            continue
         cache = read(path)
         assert cache["video_sha256"] == r["video_sha256"]
-        points = cache["weak" if src == 3 else "blobs"]
+        if src == 1 and cache.get("floor") != TILE_FLOOR:
+            raise ValueError("Rescan tiled peaks with the required heatmap floor")
+        points = cache["blobs"]
         assert len(points) == n
         if lens:
             points, _ = lens.candidates(points, {})
         accepted = 0
         for frame, extra in zip(frames, points):
             for x, y, mass in extra:
-                if src == 3 and mass < 0.20:
-                    continue
                 if any((x - a) ** 2 + (y - b) ** 2 <= 49 for a, b, *_ in frame):
                     continue
                 frame.append((x, y, mass, src / 3, False))
@@ -100,14 +98,22 @@ def prepare_real(k):
     r = source[k]
     frames = detectors(k, r)
     t = np.asarray(r["frame_times_s"])
-    grid, chunks = pack(r["camera"], t, frames, np.load(k + ".body.npy"))
+    # P2/P3 use the exact archived selected path, not the live replay base variant.
+    anchor = np.load(k + ".npy")[:, :WIDTH] if k[0] in "pt" else np.load(k + ".anchor.npy")
+    grid = np.arange(len(anchor)) / RATE
+    grid, chunks = pack(r["camera"], t, frames, np.load(k + ".body.npy"), grid)
     ref = refs[k]
     y = labels(grid, ref["truth"])[:, :2]
     for a, b in ref["unknown_s"]:
         y[(grid >= a) & (grid < b)] = -1
     for u in ref["approx_s"]:
         y[abs(grid - u) <= 0.1] = -1
-    print("real", k, *store("paths-" + k, grid, chunks, y, np.zeros(len(grid), bool)), flush=True)
+    print(
+        "real",
+        k,
+        *store("paths-" + k, grid, chunks, y, np.zeros(len(grid), bool), anchor),
+        flush=True,
+    )
 
 
 def background(cam, t, rng):
@@ -148,6 +154,7 @@ def generate(item):
             side = rng.choice([-1, 1])
             for u in (h, h + 0.45 * side):
                 keep[((t - u) * side >= 0) & ((t - u) * side < 0.14)] = False
+    selected = {}
     for s in r["samples"]:
         j = round(s["time_s"] * fps)
         active = s["clean"] and j in flight
@@ -161,11 +168,23 @@ def generate(item):
         else:
             xy = np.array(s["pixel"])
         if np.all((xy >= 0) & (xy < cam["image_size_px"])):
+            selected[j] = xy
             frames[j].append((*xy, rng.choice(masses), 0.0, active))
             rng.shuffle(frames[j])
-    grid, chunks = pack(cam, t, frames, boxes(cam, r["events"], t, rng))
+    pose = boxes(cam, r["events"], t, rng)
+    grid, chunks = pack(cam, t, frames, pose)
+    # Same noisy simulator measurements, including wrong detections, before overlay.
+    ix = np.array(sorted(selected), dtype=int)
+    anchor = encode_path(cam, t[ix], [selected[j] for j in ix], grid, pose[ix])
     if chunks:
-        store(f"hy-{i}", grid, chunks, labels(grid, hits, bounces)[:, :2], np.ones(len(grid), bool))
+        store(
+            f"hy-{i}",
+            grid,
+            chunks,
+            labels(grid, hits, bounces)[:, :2],
+            np.ones(len(grid), bool),
+            anchor,
+        )
 
 
 def stereo():
@@ -204,12 +223,15 @@ def stereo():
                     total += int(known[j])
                     count += int(known[j] and len(frames[j]) > 1)
                 grid, chunks = pack(cam, t, frames)
+                ix = [j for j, u in enumerate(clock[a:b]) if u in obs]
+                anchor = encode_path(cam, t[ix], [obs[clock[a + j]] for j in ix], grid)
                 store(
                     "pair-" + r["id"] + side,
                     grid,
                     chunks,
                     labels(grid, None)[:, :2],
                     known[nearest(t, grid)],
+                    anchor,
                 )
     print("stereo competing", count, total, flush=True)
 
@@ -222,7 +244,10 @@ if __name__ == "__main__":
             for q in map(json.loads, f):
                 k = q["k"]
                 if k in refs:
-                    from prepare_gate import bodies
+                    from prepare_gate import bodies, real
+
+                    if k[0] not in "pt":
+                        np.save(k + ".anchor", real(source[k], refs[k], q["pose"])[:, :WIDTH])
 
                     np.save(
                         k + ".body",

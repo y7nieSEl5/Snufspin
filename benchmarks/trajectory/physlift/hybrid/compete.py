@@ -9,7 +9,7 @@ from torch.nn import functional as F
 
 from data import read
 from features import POSE, WIDTH
-from path_net import PathNet
+from path_net import AnchoredPathNet
 
 LENGTH = 360
 
@@ -18,6 +18,8 @@ class Clip:
     def __init__(self, path):
         with np.load(path) as d:
             self.x = d["x"]
+            self.anchor = d["anchor"]
+            self.simulated_sources = Path(path).stem.startswith(("hy-", "pair-"))
             self.a = d["active"]
             self.start = d["starts"]
             self.stop = self.start + d["sizes"]
@@ -34,9 +36,19 @@ class Clip:
         return start - left, offsets, sizes
 
 
+def augment_sources(inputs, simulated):
+    # Draw once per track, including distractors, so source cannot encode identity.
+    # The fourth outcome masks source (zero, also the full-frame encoding).
+    codes = inputs.new_tensor([0.0, 1 / 3, 2 / 3, 0.0])
+    choice = torch.randint(len(codes), (len(inputs), 1), device=inputs.device)
+    valid = simulated[:, None] & inputs.any(-1)
+    inputs[..., 40] = torch.where(valid, codes[choice], inputs[..., 40])
+
+
 def batch(records, length, device, rng=None):
     # Keep every overlapping tid. Pad only within this batch; blank windows have a null token.
     parts = []
+    anchor = np.zeros((len(records), length, WIDTH), np.float32)
     y = np.full((len(records), length, 2), -1, np.float32)
     known = np.zeros((len(records), length), bool)
     for i, (clip, left) in enumerate(records):
@@ -46,6 +58,7 @@ def batch(records, length, device, rng=None):
             s, o, l = s[keep], o[keep], l[keep]
         parts.append((clip, s + i * length, o, l))
         n = min(len(clip.y) - left, length)
+        anchor[i, :n] = clip.anchor[left : left + n]
         y[i, :n] = clip.y[left : left + n]
         known[i, :n] = clip.known[left : left + n]
     count = max(1, sum(len(s) for _, s, _, _ in parts))
@@ -53,6 +66,7 @@ def batch(records, length, device, rng=None):
     x = np.zeros((count, size, WIDTH), np.float32)
     active = np.zeros((count, size), bool)
     idx = np.full((count, size), -1, np.int64)
+    simulated = np.zeros(count, bool)
     first = 0
     for clip, s, o, l in parts:
         # Vectorize only occupied entries to avoid expanding the feature matrix per tick.
@@ -61,24 +75,30 @@ def batch(records, length, device, rng=None):
         x[first + ii, jj] = clip.x[o[ii] + jj]
         idx[first + ii, jj] = s[ii] + jj
         active[first + ii, jj] = clip.a[o[ii] + jj]
+        simulated[first : first + len(l)] = clip.simulated_sources
         first += len(l)
     inputs = torch.from_numpy(x).to(device)
+    anchor = torch.from_numpy(anchor).to(device)
     if rng is not None:
+        augment_sources(inputs, torch.from_numpy(simulated).to(device))
         if rng.random() < 0.45:
             inputs[:, :, POSE] = 0
+            anchor[:, :, POSE] = 0
         if rng.random() < 0.5:
-            inputs[:, :, [3, 6, 9, 13, 17, 21, 25, 29, 33]] *= -1
+            for stream in (inputs, anchor):
+                stream[:, :, [3, 6, 9, 13, 17, 21, 25, 29, 33]] *= -1
     return (
         inputs,
         torch.from_numpy(idx).to(device),
         torch.from_numpy(active).to(device),
         torch.from_numpy(y.reshape(-1, 2)).to(device),
         torch.from_numpy(known.flatten()).to(device),
+        anchor,
     )
 
 
 def losses(net, records, rng):
-    x, index, active, y, known = batch(records, LENGTH, "cuda", rng)
+    x, index, active, y, known, anchor = batch(records, LENGTH, "cuda", rng)
     n = len(y)
     pred, w, null = net.paths(x, index, n, len(records))
     valid = (index >= 0) & x.any(-1)
@@ -86,18 +106,31 @@ def losses(net, records, rng):
     exists = torch.zeros_like(known).scatter_(0, index[valid & active], True)
     truth = torch.where(exists, positive, null)
     association = (-truth.clamp_min(1e-7).log() * known).sum() / known.sum().clamp_min(1)
+    selected = net.anchor(anchor).reshape(n, 2)
+    combined = net.combine(selected, pred)
+    # Also train the competing decoder directly while the anchor dominates early updates.
     raw = F.binary_cross_entropy_with_logits(
-        pred, y.clamp_min(0), pos_weight=y.new_tensor([12, 10]), reduction="none"
-    )
+        torch.stack([combined, pred]),
+        y.clamp_min(0).expand(2, -1, -1),
+        reduction="none",
+        pos_weight=y.new_tensor([12, 10]),
+    ).mean(0)
     return (raw * (y >= 0)).sum() / (y >= 0).sum().clamp_min(1) + 0.25 * association
+
+
+def check_anchors():
+    # Same path, time grid, calibration and pose mask as the single-path gate.
+    for k in ("p2", "p3", "t1", "t2", "t3"):
+        with np.load(f"paths-{k}.npz") as d:
+            np.testing.assert_array_equal(d["anchor"], np.load(k + ".npy")[:, :WIDTH])
 
 
 def train(seed):
     torch.manual_seed(seed)
     torch.set_float32_matmul_precision("high")
     rng = np.random.default_rng(seed)
-    net = PathNet().cuda()
-    net.load_state_dict(torch.load(f"gate-{seed}.pt", weights_only=True))
+    net = AnchoredPathNet().cuda()
+    net.initialize(torch.load(f"gate-{seed}.pt", weights_only=True))
     files = sorted(Path().glob("paths-??.npz"))
     assert len(files) == 29
     real = [Clip(p) for p in files if p.stem[6] not in "pt"]
@@ -128,12 +161,19 @@ def predict(models, key):
     # Score only interiors of overlapping crops to retain temporal context.
     n = len(clip.y)
     out = np.empty((n, 2))
+    continuous = torch.from_numpy(clip.anchor).cuda()[None]
+    selected = [m.anchor(continuous)[0] for m in models]
     for start in range(0, n, 480):
         left = max(0, start - 200)
         end = min(n, start + 480)
         length = min(n, end + 200) - left
         x, index, *_ = batch([(clip, left)], length, "cuda")
-        values = torch.stack([m.paths(x, index, length)[0].sigmoid() for m in models]).mean(0)
+        values = torch.stack(
+            [
+                m.combine(a[left : left + length], m.paths(x, index, length)[0]).sigmoid()
+                for m, a in zip(models, selected, strict=True)
+            ]
+        ).mean(0)
         out[start:end] = values[start - left : end - left].cpu().numpy()
     return dict(frame_times_s=(np.arange(n) / 60).tolist(), probabilities=out.tolist())
 
@@ -141,9 +181,10 @@ def predict(models, key):
 if __name__ == "__main__":
     if not read(Path("parity.json"))["passed"]:
         raise SystemExit("Single-track parity failed")
+    check_anchors()
     if sys.argv[1] == "score":
         import gate
 
-        gate.main("multi", predict)
+        gate.main("multi", predict, AnchoredPathNet)
     else:
         train(int(sys.argv[1]))

@@ -1,16 +1,21 @@
 """Regression checks for the 60 Hz gate and uncapped path pooling."""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
-from compete import Clip, batch
+from compete import Clip, augment_sources, batch
+from dense import tile_points
 from features import WIDTH, encode_path, synthetic
-from path_net import PathNet
+from path_net import AnchoredPathNet, PathNet
 from proposals import project
-from tracks import pack
+from tracks import detectors, pack
 
 CAM = dict(
     position_m=[0, 0, 3],
@@ -66,6 +71,8 @@ class TestParity(unittest.TestCase):
     def test_mask_and_clipping(self):
         data = SimpleNamespace(
             x=np.ones((5, WIDTH)),
+            anchor=np.ones((8, WIDTH)),
+            simulated_sources=False,
             start=np.array([1]),
             stop=np.array([6]),
             offset=np.array([0]),
@@ -74,7 +81,8 @@ class TestParity(unittest.TestCase):
             known=np.ones(8, bool),
         )
         data.window = lambda a, b: Clip.window(data, a, b)
-        x, ix, active, y, known = batch([(data, 3), (data, 6)], 4, "cpu")
+        x, ix, active, y, known, anchor = batch([(data, 3), (data, 6)], 4, "cpu")
+        self.assertFalse(anchor[1, 2:].any())
         self.assertEqual(ix.tolist(), [[0, 1, 2]])
         self.assertTrue(active.all())
         self.assertFalse(known[-2:].any())
@@ -83,6 +91,70 @@ class TestParity(unittest.TestCase):
         scores, _, null = net.paths(x, ix, 8, 2)
         self.assertTrue(torch.isfinite(scores).all())
         self.assertTrue((null[3:] == 1).all())
+
+    def test_tiled_floor_and_mass(self):
+        labels = np.array([[0, 0, 1]])
+        pts = list(
+            tile_points((0, 0, 512, 288), [0.149, 0.15, 0.7], [0, 1, 2], [[2, 0, 4.5]], labels)
+        )
+        self.assertEqual(pts, [[1.0, 0.0, 0.15], [2.0, 0.0, 4.5]])
+
+    def test_real_pool_excludes_weak_and_stale_tiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "b1"
+            directory.mkdir()
+
+            def write(path, x, **meta):
+                path.write_text(json.dumps(dict(video_sha256="test", blobs=[[[x, 30, 2]]], **meta)))
+
+            write(directory / "candidates.json", 10)
+            write(directory / "zoom.json", 60)
+            (directory / "peaks.json").write_text("must not be read")
+            row = dict(camera=CAM, frame_times_s=[0.0], video_sha256="test")
+            tile = root / "b1.tile"
+            with (
+                patch("tracks.DIR", {"b": root}),
+                patch("tracks.Path", side_effect=lambda f: root / f),
+            ):
+                write(tile, 35)
+                with self.assertRaises(ValueError):
+                    detectors("b1", row)
+                write(tile, 35, floor=0.15)
+                frame = detectors("b1", row)[0]
+                self.assertEqual(
+                    [(p[0], p[3]) for p in frame], [(10, 0.0), (35, 1 / 3), (60, 2 / 3)]
+                )
+
+    def test_source_augmentation(self):
+        torch.manual_seed(13)
+        x = torch.ones(128, 5, WIDTH)
+        x[:, 4] = 0
+        x[:, :, 40] = 0
+        synthetic = torch.arange(128) < 120
+        augment_sources(x, synthetic)
+        self.assertFalse(x[:, 4].any())
+        self.assertFalse(x[120:, :, 40].any())
+        self.assertTrue((x[:, :4, 40] == x[:, :1, 40]).all())
+        torch.testing.assert_close(x[:120, 0, 40].unique(), torch.tensor([0, 1 / 3, 2 / 3]))
+
+    def test_continuous_anchor(self):
+        torch.manual_seed(19)
+        base = PathNet().eval()
+        joint = AnchoredPathNet()
+        joint.initialize(base.state_dict())
+        joint.train()
+        x = torch.randn(2, 50, WIDTH)
+        x[:, 17:22] = 0
+        a = joint.anchor(x)
+        torch.testing.assert_close(a, base(x))
+        self.assertFalse(a.requires_grad)
+        b = torch.randn_like(a, requires_grad=True)
+        combined = joint.combine(a, b)
+        combined.sum().backward()
+        self.assertTrue((b.grad > 0).all())
+        self.assertTrue(joint.blend[-1].weight.grad.abs().sum() > 0)
+        torch.testing.assert_close(joint.anchor(x), a)
 
     def test_noise_replaces_existing_pixels(self):
         r = dict(

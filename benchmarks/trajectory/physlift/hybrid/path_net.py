@@ -51,3 +51,31 @@ class PathNet(nn.Module):
             w / denom[ids],
             null / denom,
         )
+
+
+class AnchoredPathNet(PathNet):
+    """Keep the entire selected path outside fragment softmax and track dropout."""
+
+    def __init__(self):
+        super().__init__()
+        self.anchor = PathNet().requires_grad_(False).eval()
+        # A separate per-event weight can favor fragments when the anchor is uncertain.
+        self.blend = nn.Sequential(nn.Linear(4, 16), nn.GELU(), nn.Linear(16, 2))
+        nn.init.zeros_(self.blend[-1].weight)
+        nn.init.constant_(self.blend[-1].bias, -2.0)
+
+    @torch.no_grad()
+    def initialize(self, weights):
+        self.anchor.load_state_dict(weights)
+        for name in ("encoder", "event", "salience"):
+            getattr(self, name).load_state_dict(getattr(self.anchor, name).state_dict())
+        self.empty.copy_(self.anchor.empty)
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.anchor.eval()
+        return self
+
+    def combine(self, selected, fragments):
+        weight = self.blend(torch.cat([selected, fragments], dim=-1)).sigmoid()
+        return torch.lerp(selected, fragments, weight)

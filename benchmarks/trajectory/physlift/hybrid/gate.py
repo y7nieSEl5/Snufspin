@@ -19,7 +19,7 @@ def predict(models, key):
     return dict(frame_times_s=(np.arange(len(p)) / RATE).tolist(), probabilities=p.tolist())
 
 
-def main(prefix="gate", predict=predict):
+def main(prefix="gate", predict=predict, factory=PathNet):
     # Import the historical scorer before any module with the same basename.
     sys.path.insert(0, str(TAG / "activity-v6/benchmarks/trajectory/rally-tagger"))
     sys.path.insert(1, str(TAG / "activity-v6"))
@@ -28,7 +28,7 @@ def main(prefix="gate", predict=predict):
     refs = read(LIVE / "meta.json")["refs"]
     models = []
     for seed in (801, 802):
-        model = PathNet().cuda().eval()
+        model = factory().cuda().eval()
         model.load_state_dict(torch.load(f"{prefix}-{seed}.pt", weights_only=True))
         models.append(model)
     dev = {k: predict(models, k) for k in ("t1", "t2", "t3")}
