@@ -74,10 +74,10 @@ def stage():
                 (Path(group) / path).symlink_to(Path("..") / path)
 
 
-def adapt(group, seed):
+def adapt(group, seed, hit_weight=4):
     train, _, _ = split(group, read(LIVE / "meta.json")["refs"])
     os.chdir(group)
-    compete.train(seed, set(train))
+    compete.train(seed, set(train), hit_weight)
 
 
 if __name__ == "__main__":
@@ -89,6 +89,6 @@ if __name__ == "__main__":
     elif action == "stage":
         stage()
     elif action == "adapt":
-        adapt(args[0], int(args[1]))
+        adapt(args[0], int(args[1]), int(args[2]) if len(args) > 2 else 4)
     else:
         raise ValueError(action)

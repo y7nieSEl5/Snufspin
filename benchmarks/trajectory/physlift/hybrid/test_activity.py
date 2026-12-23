@@ -1,12 +1,15 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
 from activity_context import activity, supervision
-from compete import refine_hits
+from compete import refine_hits, soft_offset
 from features import WIDTH
 from path_net import court_ownership
+from tracks import inject_neighbor, latch_anchor, neighboring_track
+from test_parity import CAM
 
 
 class ActivityTests(unittest.TestCase):
@@ -41,6 +44,50 @@ class ActivityTests(unittest.TestCase):
         scores = np.zeros(60)
         scores[20] = 0.92
         self.assertEqual(np.argmax(refine_hits(scores, np.nan_to_num(shift))), 27)
+
+    def test_neighbor_projection_and_anchor(self):
+        t = np.arange(121) / 60
+        donor = dict(
+            fps=30,
+            flight_states=[(j, [40.0, 0.0, 1.0]) for j in range(61)],
+            samples=[dict(time_s=j / 30, clean=True) for j in range(61)],
+            events=[dict(kind="hit", time_s=1.0)],
+        )
+        left, right = [
+            neighboring_track(CAM, t, donor, direction * 16, np.random.default_rng(2))
+            for direction in (-1, 1)
+        ]
+        np.testing.assert_array_equal(left[0], np.arange(0, 121, 2))
+        np.testing.assert_allclose(right[1] - left[1], np.tile([-960.0, 0.0], (61, 1)))
+        np.testing.assert_allclose(left[2], [1])
+        self.assertIsNone(neighboring_track(CAM, t, donor, 100, np.random.default_rng(2)))
+        ix, xy, _ = right
+        keep = (ix >= 10) & ((ix < 40) | (ix >= 80)) & (ix < 110)
+        anchor = np.full((len(t), WIDTH), 99.0, dtype=np.float32)
+        latch_anchor(anchor, CAM, t, t, np.zeros((len(t), 2, 4)), ix[keep], xy[keep])
+        np.testing.assert_allclose(anchor[[0, 60, 120]], 99.0)
+        np.testing.assert_allclose(anchor[[10, 90], 0], 1.0)
+
+    def test_decoy_is_inactive_even_at_a_host_hit(self):
+        t = np.arange(12) / 60
+        host_point = (960.0, 544.0, 2.0, 0.0, True)
+        frames = [[host_point] for _ in t]
+        neighbor = (np.arange(len(t)), np.tile([300.0, 250.0], (len(t), 1)), np.array([t[6]]))
+        with (
+            patch("tracks.neighbor_pool", [{"rally_id": "other"}], create=True),
+            patch("tracks.masses", [2.0], create=True),
+            patch("tracks.neighboring_track", return_value=neighbor),
+        ):
+            injected = inject_neighbor(4, dict(camera=CAM, rally_id="host"), t, frames)
+        self.assertTrue(14 <= abs(injected[3]) <= 18)
+        for frame in frames:
+            self.assertCountEqual(frame, [host_point, (300.0, 250.0, 2.0, 0.0, False)])
+
+    def test_soft_offset(self):
+        seconds = np.array([0, 0.015, 0.035, 0.0525, 0.07, 0.14])
+        expected = [0, 0, 0, 0.02625, 0.07, 0.14]
+        np.testing.assert_allclose(soft_offset(seconds), expected)
+        np.testing.assert_allclose(soft_offset(-seconds), -np.array(expected))
 
     def test_separate_stream_ownership(self):
         anchor = torch.zeros(1, 4, WIDTH)

@@ -132,6 +132,69 @@ def background(cam, t, rng):
     return out
 
 
+def neighboring_track(cam, t, donor, lateral, rng):
+    """Reproject a different rally into the host camera, on the host exposure clock."""
+    flight = dict(donor["flight_states"])
+    clean = [
+        s for s in donor["samples"] if s["clean"] and round(s["time_s"] * donor["fps"]) in flight
+    ]
+    if len(clean) < 6:
+        return None
+    clock = np.array([s["time_s"] for s in clean])
+    xyz = np.array([flight[round(u * donor["fps"])][:3] for u in clock])
+    xyz[:, 1] += lateral
+    # Align the shorter clip inside the longer one; retain the donor's cadence and gaps.
+    slack = t[-1] - (clock[-1] - clock[0])
+    origin = rng.uniform(min(0, slack), max(0, slack)) - clock[0]
+    clock += origin
+    ix = nearest(t, clock)
+    xy, depth = project(cam, xyz)
+    xy += rng.normal(size=xy.shape)
+    valid = (
+        (clock >= t[0])
+        & (clock <= t[-1])
+        & (depth > 0)
+        & np.all((xy >= 0) & (xy < cam["image_size_px"]), axis=1)
+    )
+    # A faster donor may contribute several samples to one host exposure.
+    ix, xy = ix[valid], xy[valid]
+    unique, first = np.unique(ix, return_index=True)
+    if len(unique) < 6:
+        return None
+    hits = np.array([e["time_s"] + origin for e in donor["events"] if e["kind"] == "hit"])
+    hits = hits[(hits >= t[0]) & (hits <= t[-1])]
+    hits = hits[np.array([np.min(abs(t[unique] - h)) <= 0.10 for h in hits], dtype=bool)]
+    if not len(hits):
+        return None
+    return unique, xy[first], hits
+
+
+def inject_neighbor(i, host, t, frames):
+    rng = np.random.default_rng(18121 + i)
+    for _ in range(8):
+        donor = neighbor_pool[rng.integers(len(neighbor_pool))]
+        if donor["rally_id"] == host["rally_id"]:
+            continue
+        lateral = rng.choice([-1, 1]) * rng.uniform(14, 18)
+        track = neighboring_track(host["camera"], t, donor, lateral, rng)
+        if track is None:
+            continue
+        ix, xy, hits = track
+        for j, p in zip(ix, xy, strict=True):
+            frames[j].append((*p, rng.choice(masses), 0.0, False))
+            rng.shuffle(frames[j])
+        return ix, xy, hits, lateral, rng.random() < 0.20
+    return None
+
+
+def latch_anchor(anchor, cam, grid, t, pose, ix, xy):
+    # Encode each visible run independently, without a fictitious jump between courts.
+    for indices in np.split(np.arange(len(ix)), np.flatnonzero(np.diff(t[ix]) > 0.3) + 1):
+        times = t[ix[indices]]
+        mask = (grid >= times[0] - 0.5 / RATE) & (grid <= times[-1] + 0.5 / RATE)
+        anchor[mask] = encode_path(cam, times, xy[indices], grid[mask], pose[ix[indices]])
+
+
 def generate(item):
     i, r = item
     rng = np.random.default_rng(421 + i)
@@ -172,10 +235,13 @@ def generate(item):
             frames[j].append((*xy, rng.choice(masses), 0.0, active))
             rng.shuffle(frames[j])
     pose = boxes(cam, r["events"], t, rng)
+    neighbor = inject_neighbor(i, r, t, frames) if neighbor_pool else None
     grid, chunks = pack(cam, t, frames, pose)
     # Same noisy simulator measurements, including wrong detections, before overlay.
     ix = np.array(sorted(selected), dtype=int)
     anchor = encode_path(cam, t[ix], [selected[j] for j in ix], grid, pose[ix])
+    if neighbor is not None and neighbor[-1]:
+        latch_anchor(anchor, cam, grid, t, pose, neighbor[0], neighbor[1])
     if chunks:
         store(
             f"hy-{i}",
@@ -185,6 +251,11 @@ def generate(item):
             np.ones(len(grid), bool),
             anchor,
         )
+    if neighbor is None:
+        return i, 0.0, 0, 0, 0, False
+    ix, _, other_hits, lateral, latched = neighbor
+    isolated = sum(all(abs(u - h) > 0.20 for h in hits) for u in other_hits)
+    return i, lateral, len(ix), len(other_hits), isolated, latched
 
 
 def stereo():
@@ -263,10 +334,19 @@ if __name__ == "__main__":
         else:
             from itertools import islice
 
+            import csv
+
+            examples = list(islice(rows(TAG / "auxrun/data/train.jsonl"), int(sys.argv[1])))
+            neighbor_pool = (
+                []
+                if "--no-neighbors" in sys.argv
+                else [r for r in examples if any(e["kind"] == "hit" for e in r["events"])]
+            )
             with Pool(8) as pool:
-                list(
-                    pool.imap_unordered(
-                        generate,
-                        enumerate(islice(rows(TAG / "auxrun/data/train.jsonl"), int(sys.argv[1]))),
-                    )
+                stats = sorted(pool.imap_unordered(generate, enumerate(examples)))
+            with open("neighbor_exposure.csv", "w", newline="") as fp:
+                writer = csv.writer(fp, lineterminator="\n")
+                writer.writerow(
+                    ["index", "lateral_m", "ticks", "contacts", "isolated_contacts", "latched"]
                 )
+                writer.writerows(stats)

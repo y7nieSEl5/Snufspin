@@ -42,7 +42,7 @@ def inputs(row):
 def evaluate():
     scorer = archive()
     models = [model_pair("p", s)[1] for s in SEEDS]
-    with open("activity.csv") as f:
+    with open("neighbor.csv") as f:
         cut = next(
             float(r["threshold"])
             for r in csv.DictReader(f)
@@ -79,7 +79,7 @@ def evaluate():
                 else "",
             )
         )
-    with open("activity_reserved.csv", "w", newline="") as f:
+    with open("neighbor_reserved.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=result[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(result)

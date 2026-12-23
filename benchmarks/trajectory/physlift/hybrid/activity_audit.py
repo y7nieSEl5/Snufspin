@@ -3,7 +3,11 @@
 import csv
 from pathlib import Path
 
+import numpy as np
 import torch
+
+from compete import refine_hits
+from features import CONTACT_RADIUS
 
 from holdout_score import GROUPS, LIVE, archive, candidates, read
 
@@ -11,7 +15,7 @@ from holdout_score import GROUPS, LIVE, archive, candidates, read
 def audit():
     scorer = archive()
     labels = {k: dict(r, hits_s=r["truth"]) for k, r in read(LIVE / "meta.json")["refs"].items()}
-    with open("activity.csv") as f:
+    with open("neighbor.csv") as f:
         cuts = {
             r["group"]: float(r["threshold"])
             for r in csv.DictReader(f)
@@ -31,9 +35,12 @@ def audit():
                     for p, (_, b) in zip(frame["raw_hit"], frame["probabilities"], strict=True)
                 ],
             )
+            xy = np.array(raw["probabilities"])
+            xy[:, 0] = refine_hits(xy[:, 0], np.array(frame["predicted_offset_s"]) / CONTACT_RADIUS)
+            full = dict(frame, probabilities=xy.tolist())
             row = dict(group=g, key=k)
             paired = {}
-            for name, prediction in [("raw", raw), ("refined", frame)]:
+            for name, prediction in [("raw", raw), ("full", full), ("refined", frame)]:
                 truth, peaks = candidates(scorer, labels, {k: prediction})[k]
                 times = [t for t, p in peaks if p >= cuts[g]]
                 pairs = scorer.match_pairs(truth, times, 0.1)
@@ -47,6 +54,7 @@ def audit():
                     }
                 )
                 if name == "refined":
+                    eligible_peaks = peaks
                     old = [r for r in reviewed if r["key"] == k]
                     extras = [t for j, t in enumerate(times) if j not in used]
                     matches = dict(
@@ -64,14 +72,18 @@ def audit():
                         key=k,
                         ref_s=ref,
                         raw_s=paired["raw"].get(i, ""),
+                        full_s=paired["full"].get(i, ""),
                         refined_s=paired["refined"].get(i, ""),
+                        best_score=max(
+                            (p for t, p in eligible_peaks if abs(t - ref) <= 0.1), default=0
+                        ),
                     )
                 )
             counts.append(row)
     for name, rows in [
-        ("activity_offsets", counts),
-        ("activity_review", reviewed),
-        ("activity_contacts", contacts),
+        ("neighbor_offsets", counts),
+        ("neighbor_review", reviewed),
+        ("neighbor_contacts", contacts),
     ]:
         with open(name + ".csv", "w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")

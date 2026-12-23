@@ -132,7 +132,7 @@ def batch(records, length, device, rng=None):
     )
 
 
-def losses(net, records, rng):
+def losses(net, records, rng, hit_weight=4):
     x, index, active, y, known, anchor = batch(records, LENGTH, "cuda", rng)
     n = len(y)
     pred, w, null = net.paths(x, index, n, len(records))
@@ -164,7 +164,7 @@ def losses(net, records, rng):
         torch.stack([combined, pred]),
         y.clamp_min(0).expand(2, -1, -1),
         reduction="none",
-        pos_weight=y.new_tensor([12, 10]),
+        pos_weight=y.new_tensor([hit_weight, 10]),
     ).mean(0)
     return (
         (raw * (y >= 0)).sum() / (y >= 0).sum().clamp_min(1)
@@ -181,7 +181,7 @@ def check_anchors():
             np.testing.assert_array_equal(d["anchor"], np.load(k + ".npy")[:, :WIDTH])
 
 
-def train(seed, training_keys=None):
+def train(seed, training_keys=None, hit_weight=4):
     torch.manual_seed(seed)
     torch.set_float32_matmul_precision("high")
     rng = np.random.default_rng(seed)
@@ -212,7 +212,7 @@ def train(seed, training_keys=None):
             + [draw(stereo), draw(auxiliary)]
         )
         opt.zero_grad(set_to_none=True)
-        loss = losses(net, records, rng)
+        loss = losses(net, records, rng, hit_weight)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0, error_if_nonfinite=True)
         opt.step()
@@ -273,14 +273,22 @@ def predict(models, key, trace=None):
     if trace is not None:
         trace["unrefined"] = out.copy()
     raw = out[:, 0].copy()
-    out[:, 0] = refine_hits(raw, shifts)
+    applied = soft_offset(shifts * CONTACT_RADIUS)
+    out[:, 0] = refine_hits(raw, applied / CONTACT_RADIUS)
     return dict(
         frame_times_s=(np.arange(n) / RATE).tolist(),
         probabilities=out.tolist(),
         raw_hit=raw.tolist(),
         live_probability=live_probability.tolist(),
-        onset_offset_s=(shifts * CONTACT_RADIUS).tolist(),
+        onset_offset_s=applied.tolist(),
+        predicted_offset_s=(shifts * CONTACT_RADIUS).tolist(),
     )
+
+
+def soft_offset(seconds):
+    """Keep <=35 ms fixed, transition smoothly to the full shift at 70 ms."""
+    phase = np.clip((np.abs(seconds) - 0.035) / 0.035, 0, 1)
+    return seconds * (phase**2 * (3 - 2 * phase))
 
 
 def refine_hits(scores, shifts):
