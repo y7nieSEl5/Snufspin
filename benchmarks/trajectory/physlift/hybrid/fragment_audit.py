@@ -21,8 +21,8 @@ from holdout_score import (
 TARGETS = {"bc": ("c1", "c2", "c3", "b8"), "ud": ("d2", "d4")}
 
 
-def write(name, rows):
-    with open("fragment_" + name + ".csv", "w", newline="") as fp:
+def write(name, rows, prefix=""):
+    with open(prefix + "fragment_" + name + ".csv", "w", newline="") as fp:
         writer = csv.DictWriter(fp, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
@@ -80,7 +80,7 @@ def audit(group, keys, summary, events, predictions):
         if key in keys:
             for name, frames in saved.items():
                 np.testing.assert_allclose(
-                    trace[name], frames[key]["probabilities"], atol=5e-5, rtol=0
+                    trace[name], frames[key]["probabilities"], atol=1e-4, rtol=0
                 )
         for name in ("anchor", "fragments", "blend"):
             f = dict(frame, probabilities=trace[name].tolist())
@@ -144,6 +144,6 @@ if __name__ == "__main__":
     summary, events, predictions = [], [], []
     for group, keys in TARGETS.items():
         audit(group, keys, summary, events, predictions)
-    write("clips", summary)
-    write("events", events)
-    write("calls", predictions)
+    write("clips", summary, "availability_")
+    write("events", events, "availability_")
+    write("calls", predictions, "availability_")

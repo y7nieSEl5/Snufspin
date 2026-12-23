@@ -44,3 +44,4 @@ done
 wait_all
 for fold in p t v bc ud e; do "$py" holdout_score.py "$fold"; done
 "$py" holdout_score.py summary
+"$py" fragment_audit.py
