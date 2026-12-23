@@ -1,6 +1,6 @@
 # Tiled WASB cost, clutter and frozen hit recall
 
-Keep the frozen detector configuration. Rescanning added real ball evidence in reviewed windows. None of nine detector-only changes recovered a missed contact on D or E1. The strongest candidate for a separate proposal stream at four extra triplets per frame was 2×2, step 2. At floor 0.15 its off-contact pair count fell to eight, but its two-sided successes were C1 and U7, outside D and E1.
+Keep the frozen detector configuration. Rescanning added real ball evidence in reviewed windows. None of six corrected zoom-cache variants recovered a missed contact on D or E1. The strongest candidate for a separate proposal stream at four extra triplets per frame was 2×2, step 2. At floor 0.15 its off-contact pair count fell to eight, but its two-sided successes were C1 and U7, outside D and E1.
 
 ## Paired detector checks
 
@@ -36,23 +36,30 @@ The 48 disjoint off-contact windows, four per positive, were sampled with seed 5
 
 On an A100 80 GB PCIe, median FP16 batch times for 1, 3, 4, 9, 13 and 26 triplets were 3.83, 7.94, 10.22, 22.00, 31.50 and 62.05 ms. These are 12 timed repeats after three warmups with synthetic image arrays, including stacking, transfer, normalization, network and peak extraction. Decode, resizing, linking and downstream models are excluded. Threshold and gap comparisons use cached heatmaps' peaks, so estimated conditional triplet savings do not measure wall-clock savings.
 
-## Full-clip frozen replays
+## Corrected full-clip frozen replays
 
-D1, D2 and D4 use the original competitive endpoint. E1 uses the flight-bank endpoint. No ownership pass, classifier training or contact edits. Frozen base, gap, restart, multi and sequence inputs remain fixed. We append additional tiled peaks farther than 7 px from existing zoom detections with their heatmap scores, rebuild far and bidirectional paths, rerun v5b on those paths and replay all dependent selectors. Controls reproduced the frozen event times within 10 microseconds. This tests additional evidence via the zoom cache, not a replacement primary tracker. The original reviews used prefills and the recordings have since informed development. These are historical transfer checks, not fresh blind sessions.
+The original replay put local sigmoid peaks into a cache whose third coordinate means connected-component mass. That invalidates the old replay as a test of normal WASB blobs. The peak-only window counts and timings above are independent of that cache.
 
-| Extra tiling | D matches /27 + extras | E1 matches /21 + extras |
-|---|---:|---:|
-| None | 11 +5 | 13 +0 |
-| ROI 1 .15 | 11 +5 | 11 +0 |
-| ROI 1 .25 | 11 +4 | 12 +0 |
-| Gap ROI 1 .15 | 11 +5 | 12 +0 |
-| 2×2 or 3×3 step 1 .15 | 11 +4 | 12 +0 |
-| All 13 step 1 .25 | 11 +4 | 12 +0 |
-| 2×2 step 2 .05 or .15 | 11 +4 | 12 +0 |
-| 2×2 step 2 .25 | 11 +5 | 13 +0 |
+We rescanned D1, D2, D4 and E1. For each tile we used the Tennis WASB threshold (>0.5), 8-connected pixels, summed sigmoid weights and a weighted centroid mapped back to the source image. We suppressed duplicates within 7 px, kept up to 32 merged candidates and excluded duplicates of existing zoom detections. A singleton can still weigh less than one. The flight bank requires mass ≥1 for strong anchors and can still use weaker candidates elsewhere. The court path quality gate tests the path mean of scores capped at two against 0.25.
 
-The removed D extra is 17.620 s. The lost E1 marks are 24.341 s for step 2 and 35.212 s for step 1, with both lost by ROI 1 .15. The full end-to-end grid is a subset of the 60 detector policies.
+D ends at competitive selection. Only E1 runs through near serve and the flight bank. We kept the original base, gap, restart, multi and sequence inputs fixed, rebuilt far, both and motion views and reran v5b and their downstream selectors. Controls reproduce archived times within 10 microseconds. This isolates the zoom input. A primary track rebuild remains untested. The reviews used prefills and the recordings have informed development, so these are historical transfer checks.
+
+| Added components | E1 strong / added | D matches /27 + extras | E1 matches /21 + extras |
+|---|---:|---:|---:|
+| None | — | 11 +5 | 13 +0 |
+| ROI step 1 | 182/199 | 11 +4 | 13 +0 |
+| Gap ROI step 1 | 50/58 | 11 +5 | 13 +0 |
+| 2×2 step 1 | 197/217 | 11 +5 | 13 +0 |
+| 2×2 step 2 | 294/320 | 11 +5 | 13 +0 |
+| 3×3 step 1 | 352/377 | 11 +5 | 12 +0 |
+| All 13 step 1 | 420/457 | 11 +4 | 12 +0 |
+
+On D2, ROI and all 13 removed the extra at 17.620 s. Both 2×2 variants replaced it with an extra at 44.760 s. All six variants retained the same 11 D contacts and recovered none of the misses in D or E1.
+
+### Why E1 lost two hits
+
+On E1, the original ROI pass at 0.15 added 632 peaks and zero strong candidates. Replacing the scores of component members with their masses at the same peak locations made 182 strong. Both variants still lost 24.341 and 35.212 s. At 0.25 both variants lost only 35.212 s. Keeping only peaks above 0.5 preserved both hits even with raw scores. Weighted components also preserved both. In the control these two contacts first appear at competitive selection. In the failing ROI variants they are already missing there, before the flight bank runs. Weak candidates suffice to explain the ROI regression in this replay. With corrected 3×3 and all-13 components the competitive stage still misses 35.212 s.
 
 ## Replay
 
-Use [tile_trial.sh](tile_trial.sh) from a fresh folder containing the ball_pool Python files on sc4 with the referenced private caches available. The script condenses the individual commands and was syntax checked separately. The run used four GPUs and reused an earlier ROI scan for the full-clip step-1 inputs. The corrected repeat policy was run separately on all 60 windows. ROI inference on raw step-1 triplets does not use repeat decisions. The original outputs are in `~/Projects/snufspin-tiles.rPQZNk`. See `ablation.csv`, `windows.json`, `events.csv`, `speed.log` and `tests.log` for all policies, window counts, paired outcomes, timing and eleven passing tests.
+Run [tile_trial.sh](tile_trial.sh) in a fresh directory containing the ball_pool Python files and access to the referenced private caches. The corrected run is in `~/Projects/snufspin-tilemass.cl6hTK` on sc4. In `events.csv` plain names use components. Numeric suffixes are score-only diagnostics at the indicated peak floor in hundredths, retaining weak peaks. `fast` means 2×2 step 2 and `field` means all 13 step 1. See `mass.csv` for counts after suppression, `clutter/e1.events.json` for raw peak controls and `tests.log` for 14 passing tests including comparison with the upstream WASB postprocessor. The separate window study and timing files remain in `~/Projects/snufspin-tiles.rPQZNk` under `ablation.csv`, `windows.json` and `speed.log`. Its old `events.csv` used incompatible peak scores and is superseded.
