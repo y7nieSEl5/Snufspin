@@ -3,12 +3,17 @@ import unittest
 import numpy as np
 
 from .depth_trial import anchors
-from .motion_events import auc, contrast, motion_features, pair, peaks, valid
+from .motion_events import auc, contrast, match_pairs, motion_features, pair, peaks, valid
 from .motion_replay import rerank
 from .motion_stereo import nearest
 
 
 class MotionTests(unittest.TestCase):
+    def test_trace_pairs(self):
+        self.assertEqual(match_pairs([1, 1.14], [1.06, .91]), ((1, .91), (1.14, 1.06)))
+        self.assertEqual(match_pairs([1], [.93, 1.02]), ((1, 1.02),))
+        self.assertEqual(match_pairs([56.039], [55.839]), ())
+
     def setUp(self):
         self.t=np.arange(61)/60
         self.row=dict(frame_times_s=self.t.tolist(),

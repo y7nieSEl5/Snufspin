@@ -14,7 +14,7 @@ TRAIN = {"p2","p3","t1","t2","t3","v5"}
 PILOTS = ("mar4","mar9","oct2")
 
 
-def pair(truth, calls, tol=.1):
+def match_pairs(truth, calls, tol=.1):
     # Monotonic maximum-cardinality pairing. Break ties by absolute error.
     a, b = sorted(truth), sorted(calls)
     d = [(0,0.,())]*(len(b)+1)
@@ -24,9 +24,13 @@ def pair(truth, calls, tol=.1):
             best = max(prev[j+1],d[-1])
             if abs(t-u)<=tol:
                 n,cost,items=prev[j]
-                best=max(best,(n+1,cost-abs(t-u),items+(t,)))
+                best=max(best,(n+1,cost-abs(t-u),items+((t,u),)))
             d.append(best)
-    return set(d[-1][2])
+    return d[-1][2]
+
+
+def pair(truth, calls, tol=.1):
+    return {t for t, _ in match_pairs(truth, calls, tol)}
 
 
 def score(truth, calls):
