@@ -217,7 +217,10 @@ def classify(hit, inputs, fit, window, previous=None, hands=None):
     opening_serve = (opening and high and raw == 'serve' and (fit.get('method') == 'two_arc_ode' or net_serve)
                      and (pose.get('x_m') is None or
                           (pose['x_m'] - baseline) * (1 if side == 'near' else -1) <= 2.2))
-    if arrival == 'unknown' and (opening_serve or (at_baseline and (serve_motion or serve_flight))):
+    # The opener check already validated either wrist and can retain a
+    # net fault even when depth and stroke inference abstain.
+    checked = opening and hit.get('confirmed_serve', False)
+    if arrival == 'unknown' and (checked or opening_serve or (at_baseline and (serve_motion or serve_flight))):
         family, wing = 'serve', None
         style = serve_style(fit)
     elif raised and (high or raw == 'smash' or pose.get('above_head')):

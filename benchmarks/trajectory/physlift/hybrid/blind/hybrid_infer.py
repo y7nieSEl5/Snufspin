@@ -98,6 +98,8 @@ def main(root, paired, backbone=None, keys=None):
                 "hits_s": [min(u, last) for u in hits],
                 "net": [(min(u, last), p) for u, p in nets],
                 "hit_peaks": [(min(u, last), float(p)) for u, p in peaks],
+                "hit_live": [(min(u, last), frames["live_probability"][round(u * RATE)])
+                             for u, _ in peaks],
                 "detector": "hand_toss",
                 "threshold": policy["threshold"],
                 "timing": timing,

@@ -10,7 +10,7 @@ def rows(path):
         return {r["id"]: r for r in map(json.loads, stream)}
 
 
-def check(reference, current):
+def check(reference, current, *, openers=False):
     fits, calls = {}, {}
     for key in ("g1", "g2", "b1", "b2"):
         old, new = reference / key, current / key
@@ -21,7 +21,8 @@ def check(reference, current):
         detector = [(e["id"], e["time_s"]) for e in baseline["detector_hits"]]
         assert detector == [(e["id"], e["time_s"]) for e in replay["detector_hits"]], key
         events = replay["hits"]
-        assert detector == [(e["id"], e["time_s"]) for e in events if not e.get("recovered")], key
+        assert detector == [(e["id"], e.get("opening_check", {}).get("toss_s", e["time_s"]))
+                            for e in events if not e.get("recovered")], key
         physics = rows(new / "physics.jsonl")
         assert set(physics) == set(rows(new / "shots.jsonl")) == {e["id"] for e in events}
         for e in events:
@@ -49,8 +50,19 @@ def check(reference, current):
     assert calls["b2-0017"]["direction"] == "incoming_to_far"
     assert any(e.get("recovered") and e["id"].startswith("b2-") and abs(e["time_s"]-71.85) < .01
                for e in calls.values())
+    if openers:
+        changed = [uid for uid, e in calls.items() if e.get("confirmed_serve")]
+        assert len(changed) == 2, changed
+        first, second = sorted(changed, key=lambda uid: calls[uid]["time_s"])
+        assert first.startswith("b2-") and abs(calls[first]["time_s"]-.85) < .01
+        assert calls[first]["net_terminated"] and fits[first]["speed_kmh"] is None
+        assert second == "b2-0001" and abs(calls[second]["time_s"]-15.733) < .01
+        assert abs(calls[second]["opening_check"]["toss_s"]-14.65) < .01
+        assert fits[second]["method"] == "two_arc_ode"
+        assert fits[second]["speed_kmh"] >= 60
+        assert all(fits[uid]["classification"]["family"] == "serve" for uid in changed)
     print(len(calls), "contacts checked")
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]), Path(sys.argv[2]))
+    check(Path(sys.argv[1]), Path(sys.argv[2]), openers="--openers" in sys.argv[3:])

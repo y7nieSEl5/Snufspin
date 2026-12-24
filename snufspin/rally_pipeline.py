@@ -10,8 +10,10 @@ import numpy as np
 
 from benchmarks.trajectory.physlift.hybrid.trim_hits import select, windows
 from .analysis_overlay import project
+from .court import LENGTH
 from .flight_evidence import player_window
 from .select_shots import launch_penalty, write_rows
+from .serve_opening import confirmed, proposals, toss
 from .shot_classification import annotate, contact_player
 from .tracking import file_sha256
 from .trajectory_selector import Peak, trajectories
@@ -60,10 +62,10 @@ def assemble(key, track, scores, pose, streams):
         ids[t] = f"{key}-recovered-{i+1:04}"
     hits = sorted(ids)
     events, options, poses = [], {}, {}
-    for i, start in enumerate(hits):
-        uid = ids[start]
+
+    def window(uid, start, following):
         # Never absorb the next contact or a second rally into the outgoing flight.
-        stop = min(hits[i+1] if i+1 < len(hits) else end, start+3.5, end)
+        stop = min(following, start+3.5, end)
         net = next((t for t in nets if start+.08 <= t < stop), None)
         if net is not None:
             stop = net
@@ -73,7 +75,6 @@ def assemble(key, track, scores, pose, streams):
             event.update(net_terminated=True, net_s=net)
         if start in recovered:
             event.update(recovered=True, peak=recovered[start])
-        events.append(event)
         poses[uid] = player_window(pose["timestamps_s"], pose["frames"], start, duration)
         around = [dict(time_s=p["time_s"]-start, pixel=p["pixel"]) for p in track["samples"]
                   if start-.12 <= p["time_s"] <= min(start+.15, stop)]
@@ -90,7 +91,29 @@ def assemble(key, track, scores, pose, streams):
             candidates.append(anchor)
         options[uid] = [dict(id=f"{uid}-{n}", input=dict(camera=track["camera"],
                          duration_s=duration, detections=points)) for n, points in enumerate(candidates)]
-    return dict(id=key, video_sha256=digest, camera=track["camera"], hits=events, keep_s=keep), options, poses
+        return event
+
+    for i, start in enumerate(hits):
+        events.append(window(ids[start], start, hits[i+1] if i+1 < len(hits) else end))
+
+    trials = []
+    for start, evidence in proposals(hits, scores, nets):
+        index = bisect_left(hits, start)
+        following = hits[index] if index < len(hits) else end
+        if "toss_s" in evidence:
+            original = evidence["toss_s"]
+            points = [p for p in track["samples"] if original <= p["time_s"] <= start]
+            sides = [side for side, x in (("near", 0.), ("far", LENGTH))
+                     if toss(track["camera"], points, original, start, x)]
+            if not sides:
+                continue
+            evidence.update(replaces=ids[original], toss_sides=sides)
+        uid = f"{key}-opening-{len(trials)+1:04}"
+        trial = window(uid, start, following)
+        trial["opening_check"] = evidence
+        trials.append(trial)
+    return dict(id=key, video_sha256=digest, camera=track["camera"], hits=events,
+                opening_trials=trials, keep_s=keep), options, poses
 
 
 def quality(row, fit):
@@ -129,7 +152,42 @@ def withhold(fit, reason):
                 spin={"status": "abstain", "rpm": None, "class": None})
 
 
+def _apply_openers(events, trials, options, poses, predictions):
+    # Evaluate each alternative independently before modifying the chronology.
+    # Only opening gaps are eligible, so no preceding flight needs shortening.
+    chosen = []
+    for trial in sorted(trials, key=lambda e: -e["opening_check"]["peak"]):
+        uid = trial["id"]
+        start = trial["time_s"]
+        evidence = trial["opening_check"]
+        old = evidence.get("replaces")
+        if any(abs(e["time_s"]-start) <= 3.5 or (old and e["id"] == old) for e in chosen):
+            continue
+        hit = dict(trial)
+        _, shots, physics = _resolve_windows(dict(hits=[hit], camera=events["camera"]), options, poses, predictions)
+        if not confirmed(hit, shots[uid]["input"], physics[uid], poses[uid]):
+            continue
+        if old:
+            original = next(e for e in events["hits"] if e["id"] == old)
+            events["hits"].remove(original)
+            trial["id"] = old
+            options[old], poses[old] = options[uid], poses[uid]
+        else:
+            trial["recovered"] = True
+        trial["confirmed_serve"] = True
+        chosen.append(trial)
+    events["hits"].extend(chosen)
+    events["hits"].sort(key=lambda e: e["time_s"])
+
+
 def resolve(events, options, poses, predictions):
+    trials = events.pop("opening_trials", [])
+    if trials:
+        _apply_openers(events, trials, options, poses, predictions)
+    return _resolve_windows(events, options, poses, predictions)
+
+
+def _resolve_windows(events, options, poses, predictions):
     shots, physics = {}, {}
     for event in events["hits"]:
         uid = event["id"]
@@ -219,8 +277,8 @@ def analyze(root, key, output, binary, checkpoint):
             predictions = {r["id"]: r for r in map(json.loads, f)}
         if set(predictions) != {r["id"] for r in rows}:
             raise ValueError("Stage 2 returned mismatched shots")
+    detector_hits = [e for e in events["hits"] if not e.get("recovered")]
     shown, shots, physics = resolve(events, options, poses, predictions)
-    detector_hits = [e for e in shown if not e.get("recovered")]
     write_rows(output/"events.jsonl", [dict(events, hits=shown, detector_hits=detector_hits)])
     write_rows(output/"shots.jsonl", shots.values())
     write_rows(output/"physics.jsonl", physics.values())

@@ -62,6 +62,25 @@ helpers are needed from that tree.
    most 3.5 s. Both adjacent intervals must be 0.35–2.2 s, with no intervening
    net call. The strongest eligible peak must leave 0.4–2.2 s on each side.
    This heuristic preserves original detector IDs and never changes the edit.
+
+   [Check point openers](../snufspin/serve_opening.py) at recording start,
+   after a gap over 3.5 s or after a net stop. Evaluate alternative windows
+   through the same Stage 2 batch. A peak in [0.65, 0.86) needs live
+   probability ≥0.90 at that peak. Exports without `hit_live` cannot
+   promote a weak peak. For a high-confidence opening peak, also check
+   weaker departure peaks 0.7–1.8 s later before the next hit or net.
+   Intersect observed rays with the vertical plane at the server's baseline.
+   Require a rising and falling quadratic with estimated initial upward
+   speed below 35 km/h and apex at least 2.4 m. The later peak sets contact
+   time. A missing departure peak or missing toss measurements leave the
+   original call unchanged.
+
+   Both paths require a matched player within 2.2 m of the baseline and
+   overhead motion from either wrist. Confirm with a supported flight
+   starting at least 2.1 m high and crossing the net at a mean incoming
+   speed of at least 60 km/h, or a net event 80–850 ms after contact.
+   Confirming a net fault does not override speed or spin abstention.
+   These limits are heuristics for fixed behind-baseline cameras.
 4. The [adapter](../snufspin/rally_pipeline.py) takes up to three linked
    multiscale paths and the motion-ranked anchor. It converts observations
    to shot-relative time and runs the same Rust Stage 2 solver on each.
@@ -89,12 +108,39 @@ helpers are needed from that tree.
    1600×900 H.264 MP4 with AAC when the input has audio.
 
 In `analysis/events.jsonl`, `detector_hits` preserves all high-threshold
-events, `hits` adds any `recovered` calls and `keep_s` records source edit
+times and IDs. The `hits` list adds `recovered` calls and uses corrected
+contact times. A confirmed opener records `opening_check` with the peak
+and either live probability or the original `toss_s` and replaced ID.
+Re-anchoring keeps that ID. The `keep_s` field records source edit
 intervals. Join `shots.jsonl` to `physics.jsonl` by ID. The input camera is
 the paint-checked camera. Candidate-level inputs and solver results remain in
 `candidates.jsonl` and `fits.jsonl`. Keep the normalized video and capture
 files for reruns of the analysis step. The run directory also holds temporary
 model inputs and intermediate tracks.
+
+## Point-opening regression
+
+On the four reviewed recordings, recapture from the same normalized
+videos and camera reports and rerun the frozen detector to export live
+scores. The raw 71 calls and all edit intervals stayed unchanged.
+The replay now contains 74 contacts including two interior recoveries.
+
+* B2 at 0.850 s scored 0.795 with live probability 0.975. The matched
+  server raised the racket arm and a net peak followed at 1.217 s.
+  The replay shows a serve and withholds speed.
+* B2 at 14.650 s was a toss. The 15.733 s departure scored 0.332.
+  Its full-recording two-arc fit measured 101.7 km/h. The following
+  backhand now has a known incoming bounce.
+* G1, G2 and B1 kept their existing labels and fit methods. The four
+  recordings informed development and cannot establish a false-positive
+  rate for other matches.
+
+Run the regression check with the four analysis directories under NEW_DATA.
+
+```sh
+python benchmarks/trajectory/physlift/hybrid/check_replay.py \
+  outputs/rally-ode-v2/data NEW_DATA --openers
+```
 
 ## Original development replay before contact retention
 
