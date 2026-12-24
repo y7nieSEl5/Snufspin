@@ -19,8 +19,9 @@ flowchart TD
     D --> E
     E["4 · AnchoredPathNet<br/>Continuous path, competing tracks, activity and ownership"]
     E -->|"peaks ≥ 0.40"| T["5a · Trim windows<br/>Source-time edit list"]
-    E -->|"hits ≥ 0.86 plus shot windows"| F["5b · Stage 2<br/>Ray depth, cleanliness, phase and two-arc ODE"]
+    E -->|"hits ≥ 0.86, recovered boundaries and net stops"| F["5b · Stage 2<br/>Ray depth, cleanliness, phase and two-arc ODE"]
     P --> L
+    E -->|"all contacts"| O
     E -->|"contact times"| L
     F --> L["6 · Shot labels<br/>Serve, forehand, backhand, volley, overhead"]
     T -->|"apply edits"| O["7 · Replay and overlays<br/>Speed, landing, bounce, spin and labels when supported"]
@@ -36,12 +37,12 @@ flowchart TD
 | 4 | [Event inference](../benchmarks/trajectory/physlift/hybrid/blind/hybrid_infer.py) | Add the 2×2 step-2 tiled stream. The frozen hand_toss ensemble exports full scored peaks, hits at 0.86 and diagnostic net calls. |
 | 5a | [Edit list](../benchmarks/trajectory/physlift/hybrid/trim_hits.py) | Protect 2.0 s before and 2.2 s after each peak at 0.40. Bridge gaps up to 2.5 s including edges. |
 | 5b | [Shot assembly](../snufspin/rally_pipeline.py) and [Stage 2](../rust/shot-model/src/stage2_inference.rs) | Fit candidate paths in shot-relative time. Use learned depth, cleanliness and phase, a midpoint prior and the two-arc RK4 ODE. Fall back to one arc or abstain. |
-| 6 | [Classification](../snufspin/shot_classification.py) | Infer hitter direction from the incoming fitted path. Use player poses and the preceding opponent shot on the original clock. |
+| 6 | [Classification](../snufspin/shot_classification.py) | Match ball observations around contact to player boxes. Use a supported flight direction as a fallback. Use player poses and the preceding opponent shot on the original clock. |
 | 7 | [Replay](../snufspin/rally_render.py) | Sample original timestamps inside the independent edit intervals and render the shot history, traces and landing map. |
 
 ### How a contact becomes a shot label
 
-`incoming()` checks that the previous window belongs to the opponent and ends near this hit. A refined bounce before contact supports a groundstroke. A volley requires evidence of uninterrupted airborne travel across the net. A missing bounce by itself is inconclusive. `pose_evidence()` examines the hitter’s wrist from 210 ms before to 160 ms after contact. Sweep direction, elevation and guarded spin evidence inform the label. These are downstream rules. Recheck their accuracy after changing contact timing or incoming fits.
+`incoming()` checks that the previous window belongs to the opponent and ends near this hit. A refined bounce before contact supports a groundstroke. Airborne evidence can end up to 220 ms before contact. A neural volley prediction inside the court can also support a volley when the opponent’s preceding flight has no detected bounce. A missing bounce by itself is inconclusive. `pose_evidence()` examines the hitter’s wrist from 210 ms before to 160 ms after contact. Agreement between wrist and ball sides takes priority over a contradictory sweep. A high opening two-arc serve can survive missing or deep baseline poses. These are downstream rules. Recheck their accuracy after changing contact timing or incoming fits.
 
 ### Why events precede 3D
 

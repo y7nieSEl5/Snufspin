@@ -53,7 +53,15 @@ helpers are needed from that tree.
 3. Compute the edit independently. Peaks at or above 0.40 protect 2.0 s before
    and 2.2 s after. Keep gaps up to 2.5 s including edges. An empty stream
    preserves the recording. Each hit at or above 0.86 starts a shot window,
-   ending at the next hit, the clip end or 3.5 s, whichever comes first.
+   ending at the next contact, a detected net strike, the clip end or 3.5 s,
+   whichever comes first. Take the first net peak ≥0.50 at least 80 ms after
+   contact. A net stop cuts off the input before fitting and disables landing
+   and spin. There is no model for the trajectory after striking the net.
+
+   Recover at most one additional peak ≥0.70 inside a gap over 2.2 s and at
+   most 3.5 s. Both adjacent intervals must be 0.35–2.2 s, with no intervening
+   net call. The strongest eligible peak must leave 0.4–2.2 s on each side.
+   This heuristic preserves original detector IDs and never changes the edit.
 4. The [adapter](../snufspin/rally_pipeline.py) takes up to three linked
    multiscale paths and the motion-ranked anchor. It converts observations
    to shot-relative time and runs the same Rust Stage 2 solver on each.
@@ -61,25 +69,34 @@ helpers are needed from that tree.
    reprojection error within 12 px at 1920 width, then ranks by inlier
    count and median error. These are engineering heuristics. The fitter
    uses the checkpoint's midpoint prior and can return a single spline.
-5. Infer the hitting side from incoming world-X motion. Apply the existing
-   [classification rules](../snufspin/shot_classification.py) to player poses
-   and the preceding opponent flight. The default assumes right-handed
-   players. Omit numeric spin and spin-derived style at either ODE spin bound.
-   Retain raw detections when a fit is unsupported or marked for review.
+5. Match ball observations from 120 ms before through 150 ms after the
+   contact against visible near and far player boxes. An accepted flight can
+   supply direction if the match is ambiguous. Leave the side unknown when
+   neither is supported. The [classifier](../snufspin/shot_classification.py)
+   assumes right-handed players. It uses wrist and ball side, previous flight,
+   court position and serve evidence. An opening high two-arc serve can survive
+   absent or deep baseline poses. Omit spin at either ODE bound.
+
+   Every contact gets a replay entry. Suppress speed, traces, spin and landing
+   for failed ODE fallbacks, unsupported launches, first heights outside
+   0–4 m, conflicting player sides and fits flagged for review. A single arc
+   without a detected bounce can still display speed and trajectory when
+   supported. A spline launch inconsistent with the player depth is withheld.
+   Unknown sides appear in the active panel and stay out of both side histories.
 6. The [renderer](../snufspin/rally_render.py) samples source frames at
    30 fps inside the kept ranges and draws the overlay at the corresponding
    source timestamps. Audio uses the same edit grid at 48 kHz. Output is a
    1600×900 H.264 MP4 with AAC when the input has audio.
 
 In `analysis/events.jsonl`, `detector_hits` preserves all high-threshold
-events, `hits` lists the displayed subset and `keep_s` records source edit
+events, `hits` adds any `recovered` calls and `keep_s` records source edit
 intervals. Join `shots.jsonl` to `physics.jsonl` by ID. The input camera is
 the paint-checked camera. Candidate-level inputs and solver results remain in
 `candidates.jsonl` and `fits.jsonl`. Keep the normalized video and capture
 files for reruns of the analysis step. The run directory also holds temporary
 model inputs and intermediate tracks.
 
-## Development replay
+## Original development replay before contact retention
 
 Four automatic calibration runs used G1 and G2 from the [pinned match plan](../benchmarks/trajectory/physlift/hybrid/blind/end-plan.json)
 and the first 100 seconds of [001.mp4](https://huggingface.co/datasets/BrianGuo/Tennis_Data/blob/85cab057a56de0e45282c6ce875fbbeda194edca/001.mp4)
@@ -95,3 +112,57 @@ The latter two already have graphics embedded in the footage.
 
 These are replay counts on previously seen footage. They do not establish
 accuracy for contact timing, attribution, speed, landing, spin or shot labels.
+
+## Contact retention regression
+
+These runs use the same normalized source hashes, camera reports, detector
+peaks and edit intervals as the original replay. Recompute poses, WASB tracks,
+Stage 2 fits and overlays. The 0.86 detector still emits 71 contacts. All 71
+reach the active replay panel, up from 63. Two extra shot boundaries come
+from peaks at 68.717 s in G1 and 71.850 s in B2 on the source clock.
+
+| Clip | Original hits | Recovered | Two arcs | One arc | Metrics withheld |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| G1 | 26 | 1 | 12 | 10 | 5 |
+| G2 | 12 | 0 | 9 | 1 | 2 |
+| B1 | 13 | 0 | 7 | 0 | 6 |
+| B2 | 20 | 1 | 15 | 1 | 5 |
+
+Use the local review bundles to check the saved calls and selected fits.
+
+```sh
+python benchmarks/trajectory/physlift/hybrid/check_replay.py \
+  outputs/rally-ode-v1/data outputs/rally-ode-v2/data
+```
+
+On the replay clock, G1 at 33.63 s now shows a backhand volley and net
+contact. At 29.70 s the volley family is correct but the wing is still wrong.
+The far partner is absent from the usable pose window at 47.47 s. G2 at
+5.90 s has no net call, so the failed reconstruction is withheld without
+asserting a collision. All six previously missed two-arc serves in B1 and B2
+are labeled serves. B2 at 35.18 and 36.87 s now has separate forehand and
+backhand fits. The early toss at 5.05 s and the wrong wing at 33.63 s remain.
+Keeping every detector call also exposes false positives.
+
+For detected net strikes, a single-arc serve prediction needs a high opening
+launch within 2.2 m of the baseline to relax the pose requirement. Withhold
+net fragments starting over 150 ms late and curves projecting more than 1 m
+beyond the net. These checks cannot identify all net contacts.
+
+### Speed and spin diagnostics
+
+On the 20 original B1/B2 two-arc inputs, the median delay to the first
+supported sample was 11.6 ms and the maximum was 96.0 ms. In an isolated
+diagnostic build, evaluating the same ODE from contact time zero to bounce
+instead of starting at first support raised average speed by a median of
+0.19 km/h and a maximum of 1.65 km/h. Keep the measured interval.
+
+Refitting with both focal lengths scaled by 0.99 and 1.01 while holding
+extrinsics fixed gave 66.5–71.5 km/h for B1 shot 1 and 78.9–79.8 km/h
+for B2 shot 14. This is a sensitivity check. It cannot certify camera scale.
+All four B2 lower-bound fits (2, 4, 9 and 12) stayed at −2,000 RPM under
+both perturbations. They also saturated in 19 of 20 track variants using
+even or odd samples, the first 250 ms of rebound, removal of the first
+150 ms, or a ±65 ms gap around the original bounce. The neural predictions
+were less extreme. The saturation arises in refinement and the underlying
+cause remains open. Keep withholding these RPM estimates.
