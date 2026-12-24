@@ -1,0 +1,24 @@
+{
+  "g1": {
+    "video": "games/20260310_HL_M04_S01_G01.mp4",
+    "url": "https://huggingface.co/datasets/yonggest/tennis-video-26/resolve/aeb8575206245762765933deb5487679c7d63c08/games/20260310_HL_M04_S01_G01.mp4",
+    "sha256": "a2752026d53865b3d24aa8f8e77a58a92bd98c2fea6a47dd0f90683b63b9e926",
+    "start_s": 0,
+    "end_s": 75,
+    "calibration": "calibration/g1.json",
+    "calibration_source": "Court paint in the median image of this recording; camera.py",
+    "split": "held-out match, previously seen date and venue",
+    "calibration_sha256": "8912f6235b48f62f549494316794d1e5be8449e5553a4746f848a76382d8d264"
+  },
+  "g2": {
+    "video": "games/20260328_CB_M04_S01_G01.mp4",
+    "url": "https://huggingface.co/datasets/yonggest/tennis-video-26/resolve/aeb8575206245762765933deb5487679c7d63c08/games/20260328_CB_M04_S01_G01.mp4",
+    "sha256": "c404ee749a3b5ebe9ea93c600238e59f26c5dedc4cfc6f5789176352189f841d",
+    "start_s": 0,
+    "end_s": 75,
+    "calibration": "calibration/g2.json",
+    "calibration_source": "Court paint in the median image of this recording; camera.py",
+    "split": "held-out match, previously seen date and venue",
+    "calibration_sha256": "ef2fc2ea256c95a833348491f2595dc0b0c3b715bb9c22a50646ca4bf70ec495"
+  }
+}

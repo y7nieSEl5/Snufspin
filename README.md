@@ -41,6 +41,8 @@ The output uses Snufspin's track JSON, with source-video SHA-256 and timestamps 
 
 Use `--upstream` and `--weights` to override the setup paths, `--device mps` or `--device cuda` to use a supported GPU, and `--threads` to set the CPU thread count. The same cached track can be passed to `analyze --ball-track outputs/ball-track.json` with a shot observation file.
 
+Use `track --save-candidates outputs/candidates.json` to retain alternative WASB observations for the [experimental post-hit trajectory selector](benchmarks/recovery/selector.md). This writes a separate file and leaves the online result unchanged.
+
 ## Track and review players
 
 Use a fixed camera and the same [court calibration](#fixed-camera-court-calibration) and video for all three commands. The optional pose environment loads the [pretrained YOLO11m pose checkpoint](https://github.com/ultralytics/assets/releases/tag/v8.3.0) locally. Install it in a separate environment from the headless WASB setup to keep a single OpenCV distribution per environment.

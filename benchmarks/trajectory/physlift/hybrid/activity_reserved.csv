@@ -1,0 +1,3 @@
+key,threshold,quiet_seconds,quiet_calls,quiet_live_fraction,hit_vicinity_seconds,hit_vicinity_live_fraction
+test1,0.84,43.96666666666667,0,0.011372251705837756,31.916666666666668,0.9691906005221932
+test2,0.84,149.71666666666667,0,0.01491706556829567,0.0,

@@ -78,6 +78,10 @@ def main() -> None:
     tracking.add_argument("--weights", type=Path, help="checkpoint (default: data/wasb/wasb_tennis_best.pth.tar)")
     tracking.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
     tracking.add_argument("--threads", type=int, default=4)
+    tracking.add_argument("--save-candidates", type=Path,
+                          help="also export WASB blobs and weak peaks before online selection")
+    tracking.add_argument("--recover-weak", type=float, metavar="MIN_PEAK",
+                          help="experimental WASB gap recovery, peak floor 0.10 to 0.50")
     players = commands.add_parser("track-players", help="track calibrated on-court players")
     players.add_argument("video", type=Path)
     players.add_argument("--calibration", type=Path, required=True)
@@ -112,6 +116,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.command in ("track", "track-wasb") and args.model_source is not None and args.weights is None:
         parser.error("--model-source requires explicit TrackNet --weights")
+
+    if args.command in ("track", "track-wasb") and args.model_source and args.recover_weak is not None:
+        parser.error("--recover-weak requires WASB")
+    if args.command in ("track", "track-wasb") and args.model_source and args.save_candidates:
+        parser.error("--save-candidates requires WASB")
 
     slot_counts = None
     if args.command == "track-players" and (args.near_slots is not None or args.far_slots is not None):
@@ -182,7 +191,21 @@ def main() -> None:
             else:
                 upstream_path = args.upstream or Path("data/wasb/WASB-SBDT")
                 weights = args.weights or Path("data/wasb/wasb_tennis_best.pth.tar")
-                report = run_wasb(video, upstream_path, weights, args.device, args.threads)
+                sinks = {}
+                if args.save_candidates:
+                    blobs = [[] for _ in video.timestamps_s]
+                    weak = [[] for _ in video.timestamps_s]
+
+                    def collect(index, candidates):
+                        blobs[index] = [[float(x) for x in (*c["xy"], c["score"])] for c in candidates]
+
+                    sinks = dict(candidate_sink=collect, peak_sink=lambda i, peaks: weak[i].extend(peaks))
+                report = run_wasb(video, upstream_path, weights, args.device, args.threads,
+                                  recovery_threshold=args.recover_weak, **sinks)
+                if args.save_candidates:
+                    cache = {k: v for k, v in report.items() if k != "ball_track"}
+                    with args.save_candidates.open("x") as stream:
+                        json.dump(dict(cache, blobs=blobs, weak=weak), stream, allow_nan=False)
             print(json.dumps(report, indent=2, allow_nan=False))
             return
         if args.command == "interpolate-track":

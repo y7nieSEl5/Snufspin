@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import court
 from .analysis_overlay import OUTGOING, ShotView, pixel, project
+from .shot_classification import display_label, replay_hits
 
 
 # BGR, including the three-channel text tiles.
@@ -79,9 +80,18 @@ class Call:
         bounce = None if t is None else dict(
             time_s=t, contact_m=xy, estimate_used='shared',
             outgoing_path=[s for s in samples if s['time_s'] > t])
+        classification = prediction.get('classification')
+        stroke = display_label(classification) if classification else prediction['stroke']
+        spin = prediction['spin']
+        if classification:
+            spin = spin.copy()
+            if classification['family'] == 'serve':
+                spin['class'] = 'Top' if spin.get('rpm') is not None else None
+            elif classification['family'] == 'groundstroke':
+                spin['class'] = classification['style']
         result = dict(metric_track=dict(samples=before), bounce=bounce,
                       speed=dict(average_speed_kmh=prediction['speed_kmh']),
-                      stroke=dict(category=prediction['stroke']))
+                      stroke=dict(category=stroke))
         detections = inputs['detections']
         split = len(detections) if t is None else bisect_right([d['time_s'] for d in detections], t)
         view = ShotView(dict(camera=inputs['camera'], detections=detections[:split],
@@ -89,7 +99,7 @@ class Call:
         start = event['time_s']
         return cls(number, start, start + inputs['duration_s'],
                    hitter_side(event['direction'], view.camera), view,
-                   prediction['spin'])
+                   spin)
 
 
 @lru_cache(maxsize=32)
@@ -134,14 +144,18 @@ def meter(call):
           width=212, condensed=True, bold=True)
     label(d, (WIDTH-15, 21), f'#{call.number:02d}' if call else '—', 22,
           MUTED, anchor='rm', bold=True)
-    value = call.view.speed if call and call.view.speed != '--' else '—'
-    label(d, (153, 62), value, 56, anchor='rm', bold=True, condensed=True, width=150)
-    label(d, (164, 51), 'AVG', 16, MUTED, bold=True)
-    label(d, (164, 72), 'km/h', 21)
+    if call and call.view.speed == '--':
+        label(d, (16, 52), 'Speed unavailable', 22, condensed=True)
+        label(d, (16, 75), 'No reliable 3D fit', 18, MUTED)
+    else:
+        value = call.view.speed if call and call.view.speed != '--' else '—'
+        label(d, (153, 62), value, 56, anchor='rm', bold=True, condensed=True, width=150)
+        label(d, (164, 51), 'AVG', 16, MUTED, bold=True)
+        label(d, (164, 72), 'km/h', 21)
     d.line((232, 42, 232, 79), RULE, 2)
     spin = call.spin if call else {}
     rpm = spin.get('rpm')
-    spin_text = (spin.get('class') or 'Spin —').capitalize()
+    spin_text = (spin.get('class') or ('Spin unavailable' if call else 'Spin —')).capitalize()
     if rpm is not None:
         spin_text += f'  {rpm:+.0f} rpm'
     label(d, (251, 48), spin_text, 22, width=176, condensed=True)
@@ -227,6 +241,7 @@ class RallyOverlay:
     def __init__(self, hits, shots, physics, fps, *, debug_detections=False):
         self.debug_detections = debug_detections
         self.step = 1 / fps
+        hits = replay_hits(hits, physics)
         self.calls = [Call.from_model(i, h, shots[h['id']]['input'], physics[h['id']])
                       for i, h in enumerate(hits, 1)]
         self.starts = [c.start for c in self.calls]
@@ -236,11 +251,13 @@ class RallyOverlay:
         self.history = []
         recent = {'near': [], 'far': []}
         self.dots = []
-        for c in self.calls:
+        for c, hit in zip(self.calls, hits, strict=True):
             self.history.append((tuple(recent['near']), tuple(recent['far'])))
             recent[c.side] = [c.number-1, *recent[c.side][:ROWS]]
             if c.bounce is not None:
                 self.dots.append((c.bounce, mini(c.view.contact, self.positive), c.color))
+            for bounce in physics[hit['id']].get('additional_bounces', ()):
+                self.dots.append((c.start + bounce['time_s'], mini(bounce['landing_m'], self.positive), c.color))
         self.bounce_times = [t for t, _, _ in self.dots]
         self.board = board_base()
         self.tiles = [history_row(c) for c in self.calls]

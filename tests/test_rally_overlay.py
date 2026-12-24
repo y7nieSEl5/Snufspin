@@ -13,7 +13,7 @@ def camera(sign):
                 principal_px=[960, 544], focal_px=[500, 500], image_size_px=[1920, 1088])
 
 
-def sample(sides, untimed_xy=(18, 6, .033)):
+def sample(sides, untimed_xy=(18, 6, .033), review_only=(), extra=()):
     hits, shots, results = [], {}, {}
     for i, side in enumerate(sides):
         direction = 'incoming_to_far' if side == 'N' else 'incoming_to_near'
@@ -22,6 +22,10 @@ def sample(sides, untimed_xy=(18, 6, .033)):
         results[i] = dict(refined_bounce_s=.5 if i == 0 else None, landing_m=[18, 6, .033] if i == 0 else untimed_xy,
                           samples=[], speed_kmh=60+i, stroke='volley',
                           spin={'class': 'topspin', 'rpm': 500})
+    if extra:
+        results[0]['additional_bounces'] = extra
+    for i in review_only:
+        results[i]['classification'] = dict(review_only='continuing_after_bounce')
     return RallyOverlay(hits, shots, results, 60)
 
 
@@ -88,6 +92,15 @@ class TestRallyOverlay(unittest.TestCase):
         for t in (3, 3.3, 3.99, 4.6):
             np.testing.assert_array_equal(self.render(with_estimate, t)[0], self.render(without, t)[0])
 
+    def test_second_bounce_has_no_extra_hit_and_keeps_its_own_time(self):
+        replay = sample('NF', extra=[dict(time_s=.9, landing_m=[20, 6, .033])])
+        self.assertEqual(replay.bounce_times, [1.5, 1.9])
+        self.assertEqual(len(replay.calls), 2)
+        _, (x, y), color = replay.dots[1]
+        self.assertEqual(color, NEAR)
+        self.assertFalse(np.array_equal(replay._right(0, 1.89, True)[y, x], NEAR))
+        np.testing.assert_array_equal(replay._right(0, 1.9, True)[y, x], NEAR)
+
     def test_no_early_ring_on_either_surface(self):
         replay = sample('N')
         before = self.render(replay, 1.49)[0]
@@ -113,6 +126,13 @@ class TestRallyOverlay(unittest.TestCase):
         self.assertTrue(debug[590:610, 590:610].any())
         self.assertTrue(debug[590:610, 1090:1110].any())
         self.assertFalse(debug[590:610, 610:1090].any())
+
+    def test_review_only_events_do_not_advance_history(self):
+        replay = sample('NFN', review_only=[1])
+        self.assertEqual(replay.starts, [1, 5])
+        self.assertEqual(self.render(replay, 3.5)[1].number, 1)
+        self.assertEqual(self.render(replay, 5.5)[1].number, 2)
+        self.assertEqual(replay.history[1], ((0,), ()))
 
     def test_empty_clip(self):
         _, call, active = self.render(sample(''), 5)

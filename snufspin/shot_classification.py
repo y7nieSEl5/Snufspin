@@ -1,0 +1,254 @@
+"""Classify retained contacts independently of hit and flight selection."""
+from math import hypot, pi
+from statistics import median
+
+from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE, SINGLES_WIDTH
+
+
+def incoming(previous, hit, pose):
+    """Use only the opponent's preceding window, on the clip clock."""
+    if previous is None:
+        return 'unknown'
+    last, duration, fit = previous
+    dt = hit['time_s'] - last['time_s']
+    if (hit.get('direction') == last.get('direction') or not .18 < dt <= 3.5
+            or abs(duration - dt) > .08):
+        return 'unknown'
+    bounce = fit.get('refined_bounce_s')
+    if bounce is not None:
+        return 'bounced' if 0 < bounce < dt - .025 else 'unknown'
+    # A missing bounce can just mean tracking failed. Require an observed
+    # crossing with uninterrupted clearance up to the receiver.
+    samples = fit.get('samples', [])
+    if (fit.get('reason') != 'no_bounce_detected' or fit.get('detected_bounce')
+            or len(samples) < 5 or samples[0]['time_s'] > .15
+            or abs(samples[-1]['time_s'] - dt) > .10
+            or any(b['time_s'] - a['time_s'] > .13 for a, b in zip(samples, samples[1:]))
+            or min(s['position_m'][2] for s in samples) < .25):
+        return 'unknown'
+    if pose.get('x_m') is not None:
+        receiver = pose['x_m']
+        if abs(samples[-1]['position_m'][0] - receiver) > 3.5:
+            return 'unknown'
+    sign = 1 if last['direction'] == 'incoming_to_far' else -1
+    start, end = (sign * (s['position_m'][0] - LENGTH/2) for s in (samples[0], samples[-1]))
+    return 'airborne' if start < 0 < end else 'unknown'
+
+
+def pose_evidence(window, side, hand, inputs):
+    camera = inputs['camera']
+    # Tracker near/far is world X, independent of where the camera stands.
+    tracks = {}
+    for t, frame in window:
+        if -.21 <= t <= .16:
+            for p in frame[side]:
+                if p['visible'] and p.get('keypoints'):
+                    tracks.setdefault(p['track_id'], []).append((t, p))
+    candidates = [track for track in tracks.values() if sum(abs(t) <= .08 for t, _ in track) >= 2]
+    ball = next((d['pixel'] for d in inputs['detections'] if 0 <= d['time_s'] <= .11), None)
+    if len(candidates) > 1 and ball:
+        def distance(track):
+            _, p = min(track, key=lambda item: abs(item[0]))
+            l, top, r, bottom = p['box_xyxy_px']
+            return hypot(ball[0] - (l+r)/2, ball[1] - (top+bottom)/2) / max(1, bottom-top)
+        candidates.sort(key=distance)
+        best = distance(candidates[0])
+        if best <= 1.15 and distance(candidates[1]) > best + .3:
+            candidates = candidates[:1]
+    if len(candidates) != 1:
+        return {}
+    track, = candidates
+    positions = [p['x_m'] for t, p in track
+                 if abs(t) <= .08 and p.get('x_m') is not None]
+    result = dict(track_id=track[0][1]['track_id'], hand=hand,
+                  x_m=median(positions) if positions else None)
+    wrist = 10 if hand == 'right' else 9
+    sign = (1 if side == 'near' else -1) * (1 if hand == 'right' else -1)
+    axis = camera['world_to_camera'][0][1]
+    offsets, raised, lateral, motion = [], [], [], []
+    for t, p in track:
+        joints = p['keypoints']
+        torso = [joints[i][0] for i in (5, 6, 11, 12) if joints[i][2] >= .45]
+        x, y, score = joints[wrist]
+        height = p['box_xyxy_px'][3] - p['box_xyxy_px'][1]
+        if height < 25 or score < .45 or len(torso) < 2:
+            continue
+        center_y = median(joints[i][1] for i in (5, 6, 11, 12) if joints[i][2] >= .45)
+        motion.append((t, (x - median(torso))/height, (y - center_y)/height))
+        if abs(t) <= .09 and joints[wrist-4][2] >= .45:
+            raised.append((joints[wrist-4][1] - y) / height)
+        if abs(axis) >= .35:
+            scale = sign * (-1 if axis > 0 else 1) / height
+            offsets.append((t, scale * (x - median(torso))))
+            if ball and abs(t) < .055 and abs(axis) > .9:
+                lateral.append(scale * (ball[0] - median(torso)))
+    if len(motion) >= 5 and motion[0][0] <= -.08 and motion[-1][0] >= .06:
+        _, xs, ys = zip(*motion)
+        result['wrist_range'] = round(hypot(max(xs)-min(xs), max(ys)-min(ys)), 4)
+    if (ball and positions and abs(result['x_m'] - LENGTH/2) <= SERVICE_DISTANCE
+            and inputs['detections'][0]['time_s'] <= .05):
+        _, player = min(track, key=lambda item: abs(item[0]))
+        left, top, right, bottom = player['box_xyxy_px']
+        height = bottom - top
+        if height >= 25 and abs(ball[0] - (left+right)/2) < .85*height:
+            result['above_head'] = top - .5*height < ball[1] < top
+    if lateral and .18 <= abs(median(lateral)) <= .9:
+        result['ball'] = round(median(lateral), 4)
+    if len(raised) >= 2:
+        elevation = sorted(raised)[-2]
+        result['overhead'] = elevation > .115 or (elevation > .035 and result.get('above_head', False))
+    # Separate preparation and follow-through so crossing the body after
+    # contact does not invert the call. No requirement for a second wrist.
+    for key, lo, hi in [('prep', -.21, -.09), ('contact', -.09, .04), ('finish', .04, .161)]:
+        values = [v for t, v in offsets if lo <= t < hi]
+        if len(values) >= 2:
+            result[key] = round(median(values), 4)
+    return result
+
+
+def stroke_side(pose):
+    contact = pose.get('contact')
+    if contact is None:
+        return None
+    prep, finish = pose.get('prep'), pose.get('finish')
+    if prep is not None and finish is not None:
+        sweep = prep - finish
+        if abs(sweep) > .2 and prep * sweep > 0:
+            return 'forehand' if sweep > 0 else 'backhand'
+    if abs(contact) < .09 and 'ball' in pose:
+        return 'forehand' if pose['ball'] > 0 else 'backhand'
+    if abs(contact) >= .09:
+        return 'forehand' if contact > 0 else 'backhand'
+    return None
+
+
+def serve_style(fit):
+    # The guarded RPM is topspin only. The second neural component is
+    # vertical-axis spin in rad/s, currently without a calibrated uncertainty.
+    spin = fit.get('spin') or {}
+    if spin.get('status') != 'rpm_and_class':
+        return None
+    top = spin.get('rpm')
+    vector = fit.get('neural_spin_rad_s')
+    if top is None or not vector:
+        return None
+    side = abs(vector[1]) * 30 / pi
+    if hypot(top, side) <= 500:
+        return 'flat'
+    if side >= 700 and side > 1.2 * abs(top):
+        return 'slice'
+    if top >= 700 and top > 1.2 * side:
+        return 'kick'
+    return None
+
+
+def service_landing(fit, side):
+    point = fit.get('landing_m')
+    if not point or fit.get('refined_bounce_s') is None:
+        return False
+    depth = (point[0] - LENGTH/2) * (1 if side == 'near' else -1)
+    return 0 < depth <= SERVICE_DISTANCE and abs(point[1] - DOUBLES_WIDTH/2) <= SINGLES_WIDTH/2
+
+
+def classify(hit, inputs, fit, window, previous=None, hands=None):
+    side = 'near' if hit['direction'] == 'incoming_to_far' else 'far'
+    pose = pose_evidence(window, side, (hands or {}).get(side, 'right'), inputs)
+    arrival = incoming(previous, hit, pose)
+    baseline = 0 if side == 'near' else LENGTH
+    raised = pose.get('overhead')
+    raw = fit.get('stroke')
+    samples = fit.get('samples', [])
+    high = bool(samples and samples[0]['time_s'] <= .14 and samples[0]['position_m'][2] >= 2.1)
+    family = style = None
+    wing = stroke_side(pose)
+    at_baseline = pose.get('x_m') is not None and abs(pose['x_m'] - baseline) <= 2.2
+    # Permit an unconventional arm position on an opening high launch
+    # corroborated by both the model and a measured service-box bounce.
+    opening = previous is None or hit['time_s'] - previous[0]['time_s'] > 3.5
+    serve_motion = raised and (high or raw == 'serve')
+    serve_flight = high and raw == 'serve' and (raised is None or
+                                                (opening and service_landing(fit, side)))
+    if arrival == 'unknown' and at_baseline and (serve_motion or serve_flight):
+        family, wing = 'serve', None
+        style = serve_style(fit)
+    elif raised and (high or raw == 'smash' or pose.get('above_head')):
+        family = 'overhead'
+        if not pose.get('above_head'):
+            wing = None
+    elif arrival == 'airborne':
+        family = 'volley'
+    elif arrival == 'bounced' or raw in ('groundstroke', 'short', 'lob'):
+        family = 'groundstroke'
+        spin = fit.get('spin') or {}
+        if spin.get('status') == 'rpm_and_class' and spin.get('rpm') is not None:
+            rpm = spin['rpm']
+            style = 'topspin' if rpm > 300 else 'slice' if rpm < -300 else 'flat'
+        elif spin.get('status') == 'class_only':
+            style = spin.get('class')
+    return dict(family=family, wing=wing, style=style, incoming=arrival, pose=pose)
+
+
+def display_label(classification):
+    family, wing, style = (classification[k] for k in ('family', 'wing', 'style'))
+    if family == 'serve':
+        return f'{style} serve' if style else 'serve'
+    if family == 'overhead' and wing == 'backhand':
+        return 'backhand overhead'
+    if family == 'volley':
+        return f'{wing} volley' if wing else 'volley'
+    return wing or family or 'unclassified shot'
+
+
+def review_reason(hit, fit, previous):
+    """Exclude doubtful launches from the replay only. Preserve raw events."""
+    c = fit['classification']
+    pose = c['pose']
+    if c['incoming'] == 'airborne' or c['family'] in ('overhead', 'serve'):
+        return None
+    if fit.get('contact_review'):
+        return fit['contact_review']['reason']
+    samples = fit.get('samples', [])
+    same_side = previous is not None and previous[0]['direction'] == hit['direction']
+    if not samples:
+        if (fit.get('method') == 'unresolved' and pose.get('wrist_range', 1) < .15
+                and (same_side or fit.get('reason') == 'no_player_support')):
+            return 'quiet_unresolved_contact'
+        return None
+    first = samples[0]
+    t, x = first['time_s'], first['position_m'][0]
+    sign = 1 if hit['direction'] == 'incoming_to_far' else -1
+    if (same_side and previous[2].get('refined_bounce_s') is not None
+            and t <= .12 and sign * (x - LENGTH/2) > 5):
+        return 'continuing_after_bounce'
+    reversed_path = sign * (samples[-1]['position_m'][0] - x) < -2
+    if reversed_path and sign * (x - LENGTH/2) > 5 and t > .2:
+        return 'incoming_fragment'
+    if pose.get('wrist_range', 1) >= .15 or pose.get('x_m') is None:
+        return None
+    # A short blocking motion can be real. Require incompatible flight
+    # evidence too, allowing for travel before the first measurement.
+    travel = abs(x - pose['x_m'])
+    if travel > 2.5 + 35*t or reversed_path or (t > .3 and travel > 8):
+        return 'quiet_incompatible_launch'
+    return None
+
+
+def replay_hits(hits, physics):
+    """Use the same history for rendering and replay scoring."""
+    return [h for h in hits if not (physics[h['id']].get('classification') or {}).get('review_only')]
+
+
+def annotate(hits, shots, physics, windows, hands=None):
+    previous = None
+    for hit in hits:
+        key = hit['id']
+        inputs, fit = shots[key]['input'], physics[key]
+        if hit.get('direction') in ('incoming_to_near', 'incoming_to_far'):
+            fit['classification'] = classify(hit, inputs, fit, windows[key], previous, hands)
+            reason = review_reason(hit, fit, previous)
+            if reason:
+                fit['classification']['review_only'] = reason
+            else:
+                previous = hit, inputs['duration_s'], fit
+        else:
+            previous = None
