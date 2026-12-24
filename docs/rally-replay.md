@@ -42,7 +42,8 @@ helpers are needed from that tree.
 ## Data flow
 
 1. Encode the source at 1920×1088, preserving frame timing and optional audio.
-   Fit TEXflip segments and GeoCalib intrinsics with the vp-segments solver.
+   Fit TEXflip segments and GeoCalib intrinsics with the vp-segments solver
+   and [automatic paint refinement](architecture.md#automatic-court-refinement).
    Calibration rejection stops the run. The capture step validates the video
    hash, converts world-to-camera translation to camera center, and checks
    court paint. This path assumes pinhole footage without lens distortion.

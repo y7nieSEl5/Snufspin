@@ -29,12 +29,12 @@ def add_court_commands(commands):
                           "crossings for --landmarks, --detector heatmap, or --paint-fallback")
     fit.add_argument("--geocalib-weights", type=Path,
                      help="local GeoCalib checkpoint for vp-segments without --intrinsics")
-    fit.add_argument("--refine-court", action="store_true",
-                     help="try median-frame proposals, wider VP search and paint refinement")
+    fit.add_argument("--refine-court", action=BooleanOptionalAction,
+                     help="use median-frame proposals and paint ranking (default for automatic GeoCalib)")
     fit.add_argument("--radial", action="store_true", help="estimate one radial coefficient with GeoCalib")
     fit.add_argument("--net-tape", action="store_true", help="try a soft doubles net constraint during refinement")
-    fit.add_argument("--paint-fallback", action=BooleanOptionalAction, default=False,
-                     help="try shared paint selection when TEXflip frame fits disagree on a fixed-camera clip")
+    fit.add_argument("--paint-fallback", action=BooleanOptionalAction,
+                     help="try paint proposals after rejection (enabled by default with refinement)")
     fit.add_argument("--model-source", type=Path, help="heatmap model Python file or TEXflip checkout")
     fit.add_argument("--weights", type=Path, help="checkpoint for the selected detector")
     fit.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
@@ -154,6 +154,28 @@ def detect_segments(video, frames, detector, intrinsics, provenance, args, direc
     return working, segments, background, intrinsics
 
 
+def solver_options(args):
+    """Preserve the standalone crossings flags and refine automatic VP cameras."""
+    if args.refine_court is False and (args.net_tape or args.radial):
+        raise ValueError("--net-tape and --radial require court refinement")
+    refine = bool(args.refine_court or args.net_tape or args.radial)
+    crossings_input = args.landmarks is not None or args.detector != "texflip" or (args.paint_fallback and not refine)
+    solver = args.solver or ("crossings" if crossings_input else "vp-segments")
+    direct = solver == "vp-segments"
+    if refine and not direct:
+        raise ValueError("court refinement requires the TEXflip vp-segments solver")
+    if args.radial and args.intrinsics:
+        raise ValueError("--radial estimates intrinsics and cannot be combined with --intrinsics")
+    if direct and (args.landmarks is not None or args.detector != "texflip"):
+        raise ValueError("--solver vp-segments requires TEXflip without --landmarks")
+    if args.geocalib_weights is not None and (not direct or args.intrinsics is not None):
+        raise ValueError("--geocalib-weights requires --solver vp-segments without --intrinsics")
+    if direct and args.intrinsics is None and args.refine_court is None:
+        refine = True
+    fallback = refine if args.paint_fallback is None else args.paint_fallback
+    return direct, refine, fallback
+
+
 def run_court_command(video, args, parser):
     if args.command == "import-caltennis":
         report = import_caltennis(video, args.calibration, args.pixel_transform).to_report(video)
@@ -169,18 +191,7 @@ def run_court_command(video, args, parser):
             write_overlay(args.review_dir / f"frame-{index:06}.png", frame, calibration.mapping, camera=camera)
         return
 
-    refine = args.refine_court or args.net_tape or args.radial
-    crossings_input = args.landmarks is not None or args.detector != "texflip" or (args.paint_fallback and not refine)
-    solver = args.solver or ("crossings" if crossings_input else "vp-segments")
-    direct = solver == "vp-segments"
-    if refine and not direct:
-        raise ValueError("court refinement requires the TEXflip vp-segments solver")
-    if args.radial and args.intrinsics:
-        raise ValueError("--radial estimates intrinsics and cannot be combined with --intrinsics")
-    if direct and (args.landmarks is not None or args.detector != "texflip"):
-        raise ValueError("--solver vp-segments requires TEXflip without --landmarks")
-    if args.geocalib_weights is not None and (not direct or args.intrinsics is not None):
-        raise ValueError("--geocalib-weights requires --solver vp-segments without --intrinsics")
+    direct, refine, paint_fallback = solver_options(args)
     intrinsics = None
     if args.intrinsics is not None:
         supplied = read_json(args.intrinsics)
@@ -230,7 +241,7 @@ def run_court_command(video, args, parser):
         source.update(provenance)
         calibration, diagnostics = fit_court_segments(
             working, segments, source, Intrinsics(intrinsics.K), background=background,
-            net=args.net_tape, paint_fallback=args.paint_fallback,
+            net=args.net_tape, paint_fallback=paint_fallback,
         )
         if calibration is not None and intrinsics.distortion is not None:
             camera = calibration.camera
@@ -242,7 +253,7 @@ def run_court_command(video, args, parser):
             calibration = Calibration(CourtMapping.from_camera(camera), calibration.source, camera)
     else:
         calibration, diagnostics = fit_court(frames, landmarks, source, intrinsics)
-    if (args.paint_fallback and segments is not None
+    if (not direct and paint_fallback and segments is not None
             and calibration is None and diagnostics["status"] == "inconsistent_court_across_frames"):
         calibration = _try_paint_fallback(frames, segments, intrinsics, source, diagnostics)
     if not direct:

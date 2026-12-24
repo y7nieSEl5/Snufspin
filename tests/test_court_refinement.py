@@ -1,3 +1,4 @@
+import argparse
 import importlib.util
 import json
 import unittest
@@ -8,6 +9,30 @@ import numpy as np
 
 from snufspin.calibration import CourtMapping, Intrinsics
 from test_court_calibration import camera_fixture, frame_fixture
+
+
+class SolverOptionsTests(unittest.TestCase):
+    def test_automatic_refinement_and_legacy_routes(self):
+        from snufspin.court_commands import add_court_commands, solver_options
+
+        parser = argparse.ArgumentParser()
+        add_court_commands(parser.add_subparsers(dest="command"))
+
+        def options(*flags):
+            return solver_options(parser.parse_args(["calibrate-court", "clip.mp4", *flags]))
+
+        self.assertEqual(options(), (True, True, True))
+        self.assertEqual(options("--solver", "vp-segments"), (True, True, True))
+        self.assertEqual(options("--no-refine-court"), (True, False, False))
+        self.assertEqual(options("--no-paint-fallback"), (True, True, False))
+        self.assertEqual(options("--intrinsics", "k.json"), (True, False, False))
+        self.assertEqual(options("--intrinsics", "k.json", "--refine-court"), (True, True, True))
+        self.assertEqual(options("--paint-fallback"), (False, False, True))
+        for flags in [("--solver", "crossings"), ("--detector", "heatmap"), ("--landmarks", "points.json")]:
+            self.assertEqual(options(*flags), (False, False, False))
+        for flag in ("--net-tape", "--radial"):
+            with self.assertRaisesRegex(ValueError, "require court refinement"):
+                options("--no-refine-court", flag)
 
 
 @unittest.skipUnless(importlib.util.find_spec("scipy"), "requires optional calibration dependencies")

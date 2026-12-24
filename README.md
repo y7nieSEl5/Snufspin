@@ -159,34 +159,28 @@ on first use. Use `--geocalib-weights PATH` to load a local checkpoint.
 python -m snufspin calibrate-court input.mp4 --review-dir outputs/court-review > input.camera.json
 ```
 
-This command estimates one fixed pinhole camera from the video. It takes the median
-GeoCalib intrinsics across seven sampled frames, groups TEXflip segments by vanishing
-direction, and fits the pose directly from matched line fragments. With seven samples,
-at least four must support the selected pose through matched segments and visible paint
-in both court directions. The selected camera uses the matcher's court labeling, which
-can differ by 180° from an external reference. Run the same command for blind CalTennis
-calibration and use the published calibration separately for benchmark scoring.
+The automatic solver estimates one fixed pinhole camera. It starts with median
+GeoCalib intrinsics across seven samples, groups TEXflip segments by vanishing
+direction and refines pose and focal length against visible paint. It checks
+gravity and camera geometry. At least two painted lines in each direction
+must be supported on the temporal median and at least four of seven frames.
+If no pose qualifies, the solver tries additional paint proposals.
 
-Explicit `--intrinsics` accepts a camera matrix in decoded pixels, with `width`, `height`,
-`K` and optional OpenCV `distortion`. The segment solver rectifies frames before detection
-and saves the lens model for projection in the original video pixels.
+Use `--no-paint-fallback` to skip the extra proposals or `--no-refine-court`
+to restore the original segment solver. Explicit `--intrinsics` accepts
+`width`, `height`, `K` and optional OpenCV `distortion` in decoded pixels.
+The segment solver rectifies frames before detection and preserves the lens
+model. With supplied intrinsics, `--refine-court` enables pose refinement
+while keeping the intrinsics fixed.
 
-For experimental fixed-camera refinement, run
-
-```bash
-python -m snufspin calibrate-court input.mp4 --refine-court --paint-fallback \
-  --review-dir outputs/refined-court > input.camera.json
-```
-
-This adds a temporal median, sideline-compatible rectangle search and a robust
-fit to visible paint. Refined poses compete on paint alignment across frames.
-If learned proposals fail, the fallback searches the median image for bright
-line segments. The solver can adjust GeoCalib focal length while keeping supplied
-intrinsics fixed. Add `--net-tape` for a visible doubles net or `--radial` for mild
-radial distortion. Both enable refinement. The radial option uses GeoCalib's
-distorted checkpoint and cannot be combined with supplied intrinsics. Review
-overlays before using a new camera for 3D measurements. See the
-[refinement details](docs/architecture.md#experimental-court-refinement).
+Add `--net-tape` for a visible doubles net or `--radial` for mild radial
+distortion. Both enable refinement. The radial option uses GeoCalib's
+distorted checkpoint and cannot be combined with supplied intrinsics.
+Review overlays before using a new camera for 3D measurements. Court labels
+can differ by 180° from an external reference. For blind CalTennis runs,
+reserve the published calibration for scoring. See the
+[refinement details](docs/architecture.md#automatic-court-refinement) and
+[seven-clip replay](benchmarks/trajectory/caltennis/court-refinement.md).
 
 Select `--solver crossings` for the crossing-based fit. `--detector heatmap`,
 `--landmarks`, and `--paint-fallback` alone also select that solver when `--solver` is omitted.
