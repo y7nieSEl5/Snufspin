@@ -1,6 +1,17 @@
 # Ball tracking, calibration, trajectory and rally decisions
 
-The product workflow is on `main`. Research comparisons include `experiment/real-physics-two-arc` through `ca6ff52` and the linked rally, vision and player benchmarks. Each linked report keeps its setup, per-run results and reproduction steps. Use this log to pick an existing control before running another comparison. [Project setup](../README.md) · [Architecture](architecture.md) · [Upstream credits](../CREDITS.md)
+The product workflow is on `main`. Research comparisons include `development/shot-physics` through `ca6ff52` and the linked rally, vision and player benchmarks. Each linked report keeps its setup, per-run results and reproduction steps. Use this log to pick an existing control before running another comparison. [Project setup](../README.md) · [Architecture](architecture.md) · [Upstream credits](../CREDITS.md)
+
+## Current rally pipeline
+
+Use [the architecture map](architecture.md#match-analysis-across-branches) to locate the implementation. Keep the older live-play engine as a benchmark. The neural runner is the development default. The standalone CLI on `main` is unchanged.
+
+| Decision | Evidence and limits |
+| --- | --- |
+| [Use player activity and refine timing](https://github.com/y7nieSEl5/Snufspin/blob/d62f6fd998e9cef7622ab207f4d4da0cc0cb6c3d/benchmarks/trajectory/physlift/hybrid/activity.md) | With two calibration groups, activity and timing reached 83.85% hit F1 versus 80.24% for availability alone. Keep [neighbor and timing controls](https://github.com/y7nieSEl5/Snufspin/blob/d62f6fd998e9cef7622ab207f4d4da0cc0cb6c3d/benchmarks/trajectory/physlift/hybrid/neighbor.md) separate from the pooled calibration below. |
+| [Use hand_toss at 0.86 for contacts](https://github.com/y7nieSEl5/Snufspin/blob/d62f6fd998e9cef7622ab207f4d4da0cc0cb6c3d/benchmarks/trajectory/physlift/hybrid/hand_toss.md) | On 29 recordings, pooled out-of-fold calibration gave 565 matches out of 690 and 71 extras, or 85.22% F1. The earlier 0.88 model scored 84.49%. On G1/G2 both matched 35 of 40, with three versus two extras. Those recordings informed the revision. Preserve the [original frozen comparison](https://github.com/y7nieSEl5/Snufspin/blob/d62f6fd998e9cef7622ab207f4d4da0cc0cb6c3d/benchmarks/trajectory/physlift/hybrid/blind/README.md). |
+| [Trim at 0.40](https://github.com/y7nieSEl5/Snufspin/blob/d62f6fd998e9cef7622ab207f4d4da0cc0cb6c3d/benchmarks/trajectory/physlift/hybrid/trimming.md) | The edit list retained 689 of 690 reference hits and removed 361.8 of 2,003.2 seconds. Using 0.86 retained only 654. On six clips with interval labels, the lower cutoff retained 777.6 of 787.8 live seconds. The sweep used development recordings and predates the edge guard. Coverage measures whether a hit remains in the video, not whether the detector matched it. |
+| Keep labels downstream | Evaluate groundstroke, volley, serve and overhead decisions against the same reviewed contacts after a detector change. Better hit timing alone does not establish a classification gain. |
 
 ## Scope and decisions in force
 
@@ -171,7 +182,7 @@ Keep the Combined detector as the reference. Neither of the following changes im
 
 ## Rally detection with competing tracks
 
-**Use [hand_toss](../benchmarks/trajectory/physlift/hybrid/README.md) as the default neural hit detector on this branch.** Retain live-play for explicit historical comparisons. The 29 recordings informed calibration. G1 and G2 motivated the hand toss examples and timing guard, so neither provides independent validation of this release. [Architecture](architecture.md#experimental-rally-detection)
+**Use the [current rally pipeline](#current-rally-pipeline) for new comparisons.** Retain live-play for explicit historical comparisons. The 29 recordings informed calibration. G1 and G2 motivated the hand toss examples and timing guard, so neither provides independent validation of this release. [Architecture](architecture.md#experimental-rally-detection)
 
 | Comparison | Result and decision |
 | --- | --- |
