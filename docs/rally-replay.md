@@ -75,10 +75,12 @@ helpers are needed from that tree.
    time. A missing departure peak or missing toss measurements leave the
    original call unchanged.
 
-   Both paths require a matched player within 2.2 m of the baseline and
-   overhead motion from either wrist. Confirm with a supported flight
+   Both paths require a matched player and overhead motion from either wrist.
+   Allow 2.2 m on either side of the baseline, extending only the region
+   behind the far baseline to 4 m for ankle projection error. Missing pose
+   evidence still blocks rescue. Confirm with a supported flight
    starting at least 2.1 m high and crossing the net at a mean incoming
-   speed of at least 60 km/h, or a net event 80–850 ms after contact.
+   speed of at least 50 km/h, or a net event 80–1,100 ms after contact.
    Confirming a net fault does not override speed or spin abstention.
    These limits are heuristics for fixed behind-baseline cameras.
 4. The [adapter](../snufspin/rally_pipeline.py) takes up to three linked
@@ -120,10 +122,11 @@ model inputs and intermediate tracks.
 
 ## Point-opening regression
 
-On the four reviewed recordings, recapture from the same normalized
-videos and camera reports and rerun the frozen detector to export live
-scores. The raw 71 calls and all edit intervals stayed unchanged.
-The replay now contains 74 contacts including two interior recoveries.
+The original regression used 60 km/h, 850 ms and a symmetric 2.2 m
+baseline tolerance. The rerun used the same normalized videos and camera
+reports for all four recordings, with live scores from the frozen detector.
+The raw 71 calls and all edit intervals stayed unchanged. The resulting
+replays contained 74 contacts including two interior recoveries.
 
 * B2 at 0.850 s scored 0.795 with live probability 0.975. The matched
   server raised the racket arm and a net peak followed at 1.217 s.

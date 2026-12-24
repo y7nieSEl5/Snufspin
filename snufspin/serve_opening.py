@@ -70,15 +70,17 @@ def confirmed(event, inputs, fit, window):
     side = event.get("pose_side")
     if not side or side not in event["opening_check"].get("toss_sides", ("near", "far")):
         return False
-    baseline = 0 if side == "near" else LENGTH
-    if not any(p.get("overhead") and p.get("x_m") is not None and abs(p["x_m"]-baseline) <= 2.2
+    # Distant ankles can project well behind the baseline. Keep the
+    # in-court limit tight so midcourt overheads cannot open a point.
+    lo, hi = (-2.2, 2.2) if side == "near" else (LENGTH-2.2, LENGTH+4.)
+    if not any(p.get("overhead") and p.get("x_m") is not None and lo <= p["x_m"] <= hi
                for p in (pose_evidence(window, side, hand, inputs) for hand in ("right", "left"))):
         return False
     if event.get("net_terminated"):
-        return .08 <= event["duration_s"] <= .85
+        return .08 <= event["duration_s"] <= 1.10 + 1e-9
     samples = fit.get("samples", [])
     sign = 1 if side == "near" else -1
-    return bool(len(samples) >= 6 and fit.get("speed_kmh", 0) >= 60
+    return bool(len(samples) >= 6 and fit.get("speed_kmh", 0) >= 50
                 and samples[0]["time_s"] <= .14 and samples[0]["position_m"][2] >= 2.1
                 and sign*(samples[0]["position_m"][0]-LENGTH/2) < 0
                 and any(sign*(s["position_m"][0]-LENGTH/2) > 0 for s in samples))

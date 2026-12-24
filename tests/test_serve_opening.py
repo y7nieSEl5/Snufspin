@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from snufspin.court import LENGTH
 from snufspin.serve_opening import confirmed, proposals, toss
 
 
@@ -40,16 +41,29 @@ class ServeOpeningTest(unittest.TestCase):
     def test_flight_or_prompt_net_with_posture(self, pose):
         event = dict(pose_side="near", opening_check={}, duration_s=.4)
         pose.return_value = dict(x_m=.4, overhead=True)
-        fit = dict(speed_kmh=90, samples=[dict(time_s=t/10, position_m=[3*t, 5, 2.5])
+        fit = dict(speed_kmh=50, samples=[dict(time_s=t/10, position_m=[3*t, 5, 2.5])
                                           for t in range(6)])
         self.assertTrue(confirmed(event, {}, fit, []))
-        self.assertFalse(confirmed(event, {}, dict(fit, speed_kmh=45), []))
+        self.assertFalse(confirmed(event, {}, dict(fit, speed_kmh=49.99), []))
         self.assertFalse(confirmed(event, {}, {}, []))
-        event["net_terminated"] = True
+        event.update(net_terminated=True, duration_s=17.1-16.)
         self.assertTrue(confirmed(event, {}, {}, []))
-        self.assertFalse(confirmed(dict(event, duration_s=1.5), {}, {}, []))
+        self.assertFalse(confirmed(dict(event, duration_s=1.101), {}, {}, []))
         pose.return_value["overhead"] = False
         self.assertFalse(confirmed(event, {}, fit, []))
+
+    @patch("snufspin.serve_opening.pose_evidence")
+    def test_only_far_behind_baseline_gets_extra_room(self, pose):
+        event = dict(opening_check={}, net_terminated=True, duration_s=.98)
+        for side, x, expected in [
+            ("far", LENGTH+3.63, True), ("far", LENGTH+4, True),
+            ("far", LENGTH+4.01, False), ("far", LENGTH-2.21, False),
+            ("far", LENGTH-2.2, True), ("far", None, False),
+            ("near", -2.21, False), ("near", 2.21, False), ("near", -2.2, True),
+        ]:
+            with self.subTest(side=side, x=x):
+                pose.return_value = dict(x_m=x, overhead=True)
+                self.assertEqual(confirmed(dict(event, pose_side=side), {}, {}, []), expected)
 
     def test_preserve_detector_and_trim_when_replacing_a_toss(self):
         from snufspin.rally_pipeline import assemble, resolve
