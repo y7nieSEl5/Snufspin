@@ -168,9 +168,26 @@ can differ by 180° from an external reference. Run the same command for blind C
 calibration and use the published calibration separately for benchmark scoring.
 
 Explicit `--intrinsics` accepts a camera matrix in decoded pixels, with `width`, `height`,
-`K` and optional OpenCV `distortion`. The segment solver requires zero distortion.
+`K` and optional OpenCV `distortion`. The segment solver rectifies frames before detection
+and saves the lens model for projection in the original video pixels.
+
+For experimental fixed-camera refinement, run
+
+```bash
+python -m snufspin calibrate-court input.mp4 --refine-court --paint-fallback \
+  --review-dir outputs/refined-court > input.camera.json
+```
+
+This adds a temporal median, sideline-compatible rectangle search and a robust
+fit to visible paint. It can adjust GeoCalib focal length while keeping supplied
+intrinsics fixed. Add `--net-tape` for a visible doubles net or `--radial` for mild
+radial distortion. Both enable refinement. The radial option uses GeoCalib's
+distorted checkpoint and cannot be combined with supplied intrinsics. Review
+overlays before using a new camera for 3D measurements. See the
+[refinement details](docs/architecture.md#experimental-court-refinement).
+
 Select `--solver crossings` for the crossing-based fit. `--detector heatmap`,
-`--landmarks`, and `--paint-fallback` also select that solver when `--solver` is omitted.
+`--landmarks`, and `--paint-fallback` alone also select that solver when `--solver` is omitted.
 `--detector heatmap` uses the older TennisCourtDetector with its
 [published source and checkpoint](https://github.com/yastrebksv/TennisCourtDetector#pretrained-model).
 `--landmarks` supplies manual source-pixel points as a JSON object keyed by zero-based frame

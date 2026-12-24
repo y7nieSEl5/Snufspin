@@ -28,7 +28,11 @@ def add_court_commands(commands):
                      help="default: vp-segments with GeoCalib for automatic TEXflip calibration; "
                           "crossings for --landmarks, --detector heatmap, or --paint-fallback")
     fit.add_argument("--geocalib-weights", type=Path,
-                     help="local GeoCalib pinhole checkpoint for vp-segments without --intrinsics")
+                     help="local GeoCalib checkpoint for vp-segments without --intrinsics")
+    fit.add_argument("--refine-court", action="store_true",
+                     help="try median-frame proposals, wider VP search and paint refinement")
+    fit.add_argument("--radial", action="store_true", help="estimate one radial coefficient with GeoCalib")
+    fit.add_argument("--net-tape", action="store_true", help="try a soft doubles net constraint during refinement")
     fit.add_argument("--paint-fallback", action=BooleanOptionalAction, default=False,
                      help="try shared paint selection when TEXflip frame fits disagree on a fixed-camera clip")
     fit.add_argument("--model-source", type=Path, help="heatmap model Python file or TEXflip checkout")
@@ -118,6 +122,38 @@ def _try_paint_fallback(frames, segments, intrinsics, source, diagnostics):
                        {**source, "mapping_method": "shared_paint_fallback"})
 
 
+def detect_segments(video, frames, detector, intrinsics, provenance, args, direct, refine):
+    """Keep original frames for review and perform VP fitting in a rectified grid."""
+    from .line_court import refine_segments
+
+    background = None
+    working = frames
+    if refine:
+        # Extra median samples are proposal evidence only. Never count the
+        # composite as an independent vote for camera acceptance.
+        extra = set(sample_indices(video, max(13, args.samples))) - frames.keys()
+        samples = {**frames, **dict(read_sample_frames(video, sorted(extra)))}
+        composite = np.median(list(samples.values()), axis=0, overwrite_input=True).astype(np.uint8)
+        provenance["background_frames"] = sorted(samples)
+        del samples
+        if args.radial:
+            from .court_polish import refine_k1
+
+            initial = cv2.undistort(composite, intrinsics.K, intrinsics.distortion)
+            provenance["initial_k1"] = float(intrinsics.distortion[0])
+            intrinsics = refine_k1(initial, detector(initial), intrinsics)
+    if direct and intrinsics.distortion is not None and np.any(intrinsics.distortion):
+        working = {i: cv2.undistort(frame, intrinsics.K, intrinsics.distortion)
+                   for i, frame in frames.items()}
+        if refine:
+            composite = cv2.undistort(composite, intrinsics.K, intrinsics.distortion)
+    if refine:
+        background = composite, refine_segments(composite, detector(composite), .03)
+    segments = {i: refine_segments(frame, detector(frame), .03 if refine else .06)
+                for i, frame in working.items()}
+    return working, segments, background, intrinsics
+
+
 def run_court_command(video, args, parser):
     if args.command == "import-caltennis":
         report = import_caltennis(video, args.calibration, args.pixel_transform).to_report(video)
@@ -133,11 +169,16 @@ def run_court_command(video, args, parser):
             write_overlay(args.review_dir / f"frame-{index:06}.png", frame, calibration.mapping, camera=camera)
         return
 
-    crossings_input = args.landmarks is not None or args.detector != "texflip" or args.paint_fallback
+    refine = args.refine_court or args.net_tape or args.radial
+    crossings_input = args.landmarks is not None or args.detector != "texflip" or (args.paint_fallback and not refine)
     solver = args.solver or ("crossings" if crossings_input else "vp-segments")
     direct = solver == "vp-segments"
-    if direct and crossings_input:
-        raise ValueError("--solver vp-segments requires TEXflip without --landmarks or --paint-fallback")
+    if refine and not direct:
+        raise ValueError("court refinement requires the TEXflip vp-segments solver")
+    if args.radial and args.intrinsics:
+        raise ValueError("--radial estimates intrinsics and cannot be combined with --intrinsics")
+    if direct and (args.landmarks is not None or args.detector != "texflip"):
+        raise ValueError("--solver vp-segments requires TEXflip without --landmarks")
     if args.geocalib_weights is not None and (not direct or args.intrinsics is not None):
         raise ValueError("--geocalib-weights requires --solver vp-segments without --intrinsics")
     intrinsics = None
@@ -146,20 +187,26 @@ def run_court_command(video, args, parser):
         if (supplied["width"], supplied["height"]) != (video.width, video.height):
             raise ValueError("supplied intrinsics must already be expressed in decoded video pixels")
         intrinsics = Intrinsics(supplied["K"], supplied.get("distortion"))
-        if direct and intrinsics.distortion is not None and np.any(intrinsics.distortion):
-            raise ValueError("--solver vp-segments requires pinhole intrinsics with zero distortion")
     indexes = sample_indices(video, args.samples)
     segments = None
+    provenance = {}
     if args.landmarks is None:
         frames = dict(read_sample_frames(video, indexes))
         if args.detector == "texflip":
             from .letr import LETR
-            from .line_court import fit_lines, refine_segments
+            from .line_court import fit_lines
 
             detector = LETR(args.model_source or DETECTOR / "texflip",
                             args.weights or DETECTOR / "letr_best_checkpoint.pth",
                             args.device, args.threads)
-            segments = {index: refine_segments(frame, detector(frame)) for index, frame in frames.items()}
+            if direct and intrinsics is None:
+                from .geocalib import estimate_intrinsics
+
+                intrinsics, provenance = estimate_intrinsics(frames, args.device, args.geocalib_weights,
+                                                             radial=args.radial)
+            working, segments, background, intrinsics = detect_segments(
+                video, frames, detector, intrinsics, provenance, args, direct, refine,
+            )
             landmarks = {} if direct else {
                 index: fit_lines(lines, video.width, video.height) for index, lines in segments.items()
             }
@@ -180,12 +227,19 @@ def run_court_command(video, args, parser):
     if direct:
         from .court_segments import fit_court_segments
 
-        if intrinsics is None:
-            from .geocalib import estimate_intrinsics
-
-            intrinsics, provenance = estimate_intrinsics(frames, args.device, args.geocalib_weights)
-            source.update(provenance)
-        calibration, diagnostics = fit_court_segments(frames, segments, source, intrinsics)
+        source.update(provenance)
+        calibration, diagnostics = fit_court_segments(
+            working, segments, source, Intrinsics(intrinsics.K), background=background,
+            net=args.net_tape, paint_fallback=args.paint_fallback,
+        )
+        if calibration is not None and intrinsics.distortion is not None:
+            camera = calibration.camera
+            distortion = intrinsics.distortion.copy()
+            if args.radial:
+                # Preserve the rectification warp when focal length changes.
+                distortion[0] *= (camera.intrinsics.K[0, 0] / intrinsics.K[0, 0]) ** 2
+            camera = Camera(Intrinsics(camera.intrinsics.K, distortion), camera.R, camera.t)
+            calibration = Calibration(CourtMapping.from_camera(camera), calibration.source, camera)
     else:
         calibration, diagnostics = fit_court(frames, landmarks, source, intrinsics)
     if (args.paint_fallback and segments is not None

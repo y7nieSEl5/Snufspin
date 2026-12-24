@@ -1,6 +1,6 @@
 """Calibrate a pinhole camera from matched court line segments."""
 
-from itertools import combinations
+from itertools import combinations, islice
 
 import cv2
 import numpy as np
@@ -10,7 +10,7 @@ from .calibration import Calibration, Camera, CourtMapping
 from .court import LINES
 from .court_fit import CORNERS, _physical_court
 from .court_paint import score_mapping
-from .line_court import _CROSS, _PAINT, _line_hypotheses, _prepare_segments, _segment_scores
+from .line_court import _CROSS, _PAINT, _line_hypotheses, _prepare_segments, _rectangles, _segment_scores
 
 VP_TOLERANCE = np.sin(np.deg2rad(4))
 VP_PARTITIONS = 12
@@ -20,11 +20,15 @@ TEMPLATE_XYZ = np.concatenate((_PAINT, np.zeros((*_PAINT.shape[:2], 1))), axis=-
 COURT_CORNERS = np.column_stack((CORNERS, np.zeros(len(CORNERS))))
 
 
-def vp_partitions(segments, lengths, equations):
+def vp_partitions(segments, lengths, equations, cap=12):
     """Propose two pencils of lines by angular agreement with homogeneous VPs."""
     if len(segments) < 4:
         return
-    points = np.cross(*np.moveaxis(equations[np.array(list(combinations(range(len(segments)), 2)))], 1, 0))
+    # VP pairs grow quartically. Bound seed generation in the wider search,
+    # then let every fragment vote for and join the resulting pencils.
+    n = min(len(segments), 18) if cap > 12 else len(segments)
+    pairs = np.array(list(combinations(range(n), 2)))
+    points = np.cross(equations[pairs[:, 0]], equations[pairs[:, 1]])
     # Center and scale the projective coordinates before measuring angular errors.
     center = segments.mean(axis=(0, 1))
     scale = np.ptp(segments.reshape(-1, 2), axis=0).max()
@@ -45,7 +49,7 @@ def vp_partitions(segments, lengths, equations):
         first = sine_error[a] <= sine_error[b]
         best_error = np.minimum(sine_error[a], sine_error[b])
         included = best_error <= VP_TOLERANCE
-        groups = (tuple(indexes[first & included][:12]), tuple(indexes[~first & included][:12]))
+        groups = (tuple(indexes[first & included][:cap]), tuple(indexes[~first & included][:cap]))
         if min(map(len, groups)) < 2:
             continue
         # Require that each assigned pencil has support distinct from the other pencil.
@@ -197,43 +201,119 @@ def pose_rank(candidate):
     return not candidate["eligible"], -candidate["median_segment_score"], -candidate["paint_score"]
 
 
-def fit_court_segments(frames, refined_segments, source, intrinsics):
-    """Select a shared pose from fixed intrinsics and blind line-segment matches."""
+def wide_hypotheses(prepared, width, height):
+    segments, lengths, equations, _, _ = prepared
+    seen = set()
+
+    def rectangles():
+        for along, across, _ in vp_partitions(segments, lengths, equations, cap=24):
+            # Bound the work per partition, including both assignments of the axes.
+            yield from islice(_rectangles(along, across, equations, segments, width, height, seen), 256)
+
+    return _line_hypotheses(segments, equations, None, None, width, height, 12, rects=rectangles())
+
+
+def fit_paint_seed(mapping, prepared, width, intrinsics):
+    """Use the best observed fragment per marking across frames to initialize a camera."""
+    best = {}
+    predicted = mapping.project(_PAINT)[None]
+    for segments, *_ in prepared.values():
+        if not len(segments):
+            continue
+        scores = _segment_scores(predicted, segments, max(4., width / 120))[0]
+        for m, i in zip(*linear_sum_assignment(scores, maximize=True)):
+            if scores[m, i] >= .35 and (m not in best or scores[m, i] > best[m][0]):
+                best[m] = scores[m, i], segments[i]
+    if min(sum(ACROSS[m] == axis for m in best) for axis in (True, False)) < 2:
+        return None, {"status": "insufficient_paint_seed_segments"}
+    matched = {TEMPLATE_NAMES[m]: segment for m, (_, segment) in best.items()}
+    return fit_segment_pose(mapping, matched, intrinsics)
+
+
+def fit_court_segments(frames, refined_segments, source, intrinsics, *,
+                       background=None, net=False, paint_fallback=False):
+    """Select a shared pose in the rectified image grid from blind segment matches."""
     if len(frames) < 2 or frames.keys() != refined_segments.keys():
         raise ValueError("the segment solver needs matching segments on at least two sampled frames")
     if intrinsics.distortion is not None and np.any(intrinsics.distortion):
         raise ValueError("the segment solver needs pinhole intrinsics with zero distortion")
     height, width = next(iter(frames.values())).shape[:2]
     gray = {index: cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) for index, frame in frames.items()}
+    fraction = .03 if background is not None else .06
     prepared = {
-        index: _prepare_segments(segments, width, height)
+        index: _prepare_segments(segments, width, height, fraction)
         for index, segments in refined_segments.items()
     }
     diagnostics = {"frames": {}}
     ranked = []
-    for index, lines in prepared.items():
-        hypothesis = best_vp_hypothesis(lines, width, height)
-        entry = diagnostics["frames"][str(index)] = {}
-        if hypothesis is None:
-            entry["status"] = "no_vanishing_direction_hypothesis"
-            continue
-        matches = hypothesis[0][2]
-        matched_segments = {TEMPLATE_NAMES[model]: lines[0][segment] for model, segment in matches.items()}
-        entry["matched_segments"] = {name: segment.tolist() for name, segment in matched_segments.items()}
-        seed = direct_mapping(matches, lines[2], width, height)
-        if seed is None:
-            entry["status"] = "no_direct_segment_homography"
-            continue
+    proposals = dict(prepared)
+    if background is not None:
+        from .court_polish import polish
 
-        camera, fit = fit_segment_pose(seed, matched_segments, intrinsics)
-        entry.update(fit)
-        if camera is None:
-            continue
+        image, fragments = background
+        median = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        proposals["median"] = _prepare_segments(fragments, width, height, fraction)
+
+    def evaluate(index, camera, entry):
         mapping = CourtMapping.from_camera(camera)
         entry.update(score_segment_pose(mapping, prepared, gray, width))
         entry["camera_center_m"] = camera.center.tolist()
+        entry["focal_px"] = float(camera.intrinsics.K[0, 0])
         ranked.append((index, camera, mapping, entry))
 
+    def consider(index, camera, entry):
+        evaluate(index, camera, entry)
+        if background is not None:
+            candidate, info = polish(camera, median, up=source.get("camera_up"), net=net)
+            if info["passes"]:
+                refined = {**entry, "polish": info}
+                refined["seed_endpoint_line_p90_px"] = refined.pop("endpoint_line_p90_px")
+                evaluate(index, candidate, refined)
+
+    for index, lines in proposals.items():
+        entry = diagnostics["frames"][str(index)] = {}
+        if background is None:
+            hypothesis = best_vp_hypothesis(lines, width, height)
+            candidates = [hypothesis[0]] if hypothesis else []
+        else:
+            candidates = wide_hypotheses(lines, width, height)
+        if not candidates:
+            entry["status"] = "no_vanishing_direction_hypothesis"
+            continue
+        first = len(ranked)
+        seen = set()
+        for rank, (_, _, matches, _) in enumerate(candidates, 1):
+            key = tuple(sorted(matches.items()))
+            if key in seen:
+                continue
+            seen.add(key)
+            seed = direct_mapping(matches, lines[2], width, height)
+            if seed is None:
+                entry["status"] = "no_direct_segment_homography"
+                continue
+            matched = {TEMPLATE_NAMES[m]: lines[0][i] for m, i in matches.items()}
+            camera, fit = fit_segment_pose(seed, matched, intrinsics)
+            if camera is None:
+                entry.update(fit)
+                continue
+            fit.update(rank=rank, matched_segments={name: segment.tolist() for name, segment in matched.items()})
+            consider(index, camera, fit)
+        if len(ranked) > first:
+            entry.update(min(ranked[first:], key=lambda item: pose_rank(item[3]))[3])
+        entry["distinct_matches"] = len(seen)
+
+    if paint_fallback and not any(row[3]["eligible"] for row in ranked):
+        from .court_paint import select_paint_mapping
+
+        winner, _, info = select_paint_mapping(frames, refined_segments)
+        diagnostics["paint_fallback"] = info
+        if winner is not None:
+            camera, fit = fit_paint_seed(winner.mapping, prepared, width, intrinsics)
+            info["pose_status"] = fit["status"]
+            if camera is not None:
+                first = len(ranked)
+                consider("paint", camera, fit)
+                diagnostics["frames"]["paint"] = min(ranked[first:], key=lambda item: pose_rank(item[3]))[3]
     if not ranked:
         diagnostics["status"] = "no_segment_pose"
         return None, diagnostics
@@ -243,4 +323,5 @@ def fit_court_segments(frames, refined_segments, source, intrinsics):
         diagnostics["status"] = "segment_pose_support_failed"
         return None, diagnostics
     diagnostics.update(status="camera", pose_status="accepted", winning_frame=index)
-    return Calibration(mapping, {**source, "pose_method": "vp_segments"}, camera), diagnostics
+    method = "vp_segments_refined" if "polish" in top else "vp_segments"
+    return Calibration(mapping, {**source, "pose_method": method}, camera), diagnostics
