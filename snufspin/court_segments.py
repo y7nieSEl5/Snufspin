@@ -9,7 +9,7 @@ from scipy.optimize import least_squares, linear_sum_assignment
 from .calibration import Calibration, Camera, CourtMapping
 from .court import LINES
 from .court_fit import CORNERS, _physical_court
-from .court_paint import score_mapping
+from .court_paint import bidirectional_paint, score_mapping
 from .line_court import _CROSS, _PAINT, _line_hypotheses, _prepare_segments, _rectangles, _segment_scores
 
 VP_TOLERANCE = np.sin(np.deg2rad(4))
@@ -197,7 +197,35 @@ def score_segment_pose(mapping, prepared, gray, width):
     }
 
 
+def score_refinement(camera, intrinsics, up, median, entry, *, independent=False):
+    """Use the median for ranking and verification, never as an extra frame vote."""
+    background = score_mapping(CourtMapping.from_camera(camera), {0: median}).frames[0]
+    paint = entry["paint_support"]
+    votes = sum(bidirectional_paint(frame) for frame in paint.values())
+    # A quarter-turn can match a service box and nearby clutter and still
+    # agree with gravity. Require both end lines for purely image-derived seeds.
+    verified = bidirectional_paint(background, both_baselines=independent)
+    physical = (.5 <= camera.center[2] <= 25 and np.all(camera.depth(COURT_CORNERS) > 0)
+                and abs(np.log(camera.intrinsics.K[0, 0] / intrinsics.K[0, 0])) <= .25)
+    if physical:
+        corners = camera.project(COURT_CORNERS[[0, 1, 3, 2]]).astype(np.float32)
+        physical = cv2.isContourConvex(corners)
+    entry["physical_pose"] = bool(physical)
+    if up is not None:
+        tilt = float(np.degrees(np.arccos(np.clip(camera.R[:, 2] @ up, -1, 1))))
+        entry["gravity_error_deg"] = tilt
+        corroborated = tilt <= 7
+    else:
+        # Supplied intrinsics provide no independent measurement of gravity.
+        corroborated = entry["eligible"]
+    entry.update(median_paint=background, bidirectional_frames=votes,
+                 combined_paint_score=entry["paint_score"] + background["score"],
+                 eligible=bool(physical and corroborated and verified and votes >= max(2, len(paint) // 2 + 1)))
+
+
 def pose_rank(candidate):
+    if "combined_paint_score" in candidate:
+        return not candidate["eligible"], -candidate["combined_paint_score"], -candidate["median_segment_score"]
     return not candidate["eligible"], -candidate["median_segment_score"], -candidate["paint_score"]
 
 
@@ -254,11 +282,18 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
         median = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         proposals["median"] = _prepare_segments(fragments, width, height, fraction)
 
-    def evaluate(index, camera, entry):
+    def evaluate(index, camera, entry, seed_score=None):
         mapping = CourtMapping.from_camera(camera)
         entry.update(score_segment_pose(mapping, prepared, gray, width))
         entry["camera_center_m"] = camera.center.tolist()
         entry["focal_px"] = float(camera.intrinsics.K[0, 0])
+        if background is not None:
+            score_refinement(camera, intrinsics, source.get("camera_up"), median, entry,
+                             independent=index == "median_paint")
+            if seed_score is not None:
+                entry["seed_paint_score"] = seed_score
+                if entry["combined_paint_score"] <= seed_score:
+                    return
         ranked.append((index, camera, mapping, entry))
 
     def consider(index, camera, entry):
@@ -268,9 +303,9 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
             if info["passes"]:
                 refined = {**entry, "polish": info}
                 refined["seed_endpoint_line_p90_px"] = refined.pop("endpoint_line_p90_px")
-                evaluate(index, candidate, refined)
+                evaluate(index, candidate, refined, entry["combined_paint_score"])
 
-    for index, lines in proposals.items():
+    def search(index, lines):
         entry = diagnostics["frames"][str(index)] = {}
         if background is None:
             hypothesis = best_vp_hypothesis(lines, width, height)
@@ -279,7 +314,7 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
             candidates = wide_hypotheses(lines, width, height)
         if not candidates:
             entry["status"] = "no_vanishing_direction_hypothesis"
-            continue
+            return
         first = len(ranked)
         seen = set()
         for rank, (_, _, matches, _) in enumerate(candidates, 1):
@@ -302,6 +337,15 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
             entry.update(min(ranked[first:], key=lambda item: pose_rank(item[3]))[3])
         entry["distinct_matches"] = len(seen)
 
+    for index, lines in proposals.items():
+        search(index, lines)
+
+    if background is not None and paint_fallback and not any(row[3]["eligible"] for row in ranked):
+        from .court_polish import median_paint_segments
+
+        fragments = median_paint_segments(image)
+        search("median_paint", _prepare_segments(fragments, width, height, fraction))
+
     if paint_fallback and not any(row[3]["eligible"] for row in ranked):
         from .court_paint import select_paint_mapping
 
@@ -323,5 +367,5 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
         diagnostics["status"] = "segment_pose_support_failed"
         return None, diagnostics
     diagnostics.update(status="camera", pose_status="accepted", winning_frame=index)
-    method = "vp_segments_refined" if "polish" in top else "vp_segments"
+    method = "vp_segments_refined" if background is not None else "vp_segments"
     return Calibration(mapping, {**source, "pose_method": method}, camera), diagnostics

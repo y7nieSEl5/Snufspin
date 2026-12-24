@@ -179,7 +179,9 @@ python -m snufspin calibrate-court input.mp4 --refine-court --paint-fallback \
 ```
 
 This adds a temporal median, sideline-compatible rectangle search and a robust
-fit to visible paint. It can adjust GeoCalib focal length while keeping supplied
+fit to visible paint. Refined poses compete on paint alignment across frames.
+If learned proposals fail, the fallback searches the median image for bright
+line segments. The solver can adjust GeoCalib focal length while keeping supplied
 intrinsics fixed. Add `--net-tape` for a visible doubles net or `--radial` for mild
 radial distortion. Both enable refinement. The radial option uses GeoCalib's
 distorted checkpoint and cannot be combined with supplied intrinsics. Review

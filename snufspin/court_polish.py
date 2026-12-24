@@ -119,3 +119,45 @@ def refine_k1(background, segments, intrinsics):
 
     fit = least_squares(objective, [prior], bounds=(prior - .08, prior + .08), loss="soft_l1")
     return Intrinsics(intrinsics.K, [fit.x[0], 0, 0, 0]) if fit.success else intrinsics
+
+
+def median_paint_segments(image):
+    """Propose distinct bright lines when the learned segments miss a direction."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    bright = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, np.ones((15, 15), np.uint8))
+    lines = cv2.createLineSegmentDetector().detect(cv2.convertScaleAbs(bright, alpha=3))[0]
+    if lines is None:
+        return np.empty((0, 2, 2))
+    lines = lines.reshape(-1, 2, 2).astype(float)
+    lengths = np.linalg.norm(lines[:, 0] - lines[:, 1], axis=1)
+    candidates = []
+    for i in np.argsort(-lengths):
+        if lengths[i] < .08 * min(gray.shape):
+            break
+        points = ridge_points(gray, lines[i], 6)
+        if points is None:
+            continue
+        vx, vy, x, y = cv2.fitLine(points, cv2.DIST_WELSCH, 0, .01, .01).ravel()
+        axis, origin = np.array([vx, vy]), np.array([x, y])
+        segment = origin + ((lines[i] - origin) @ axis)[:, None] * axis
+        if np.max(np.linalg.norm(segment - lines[i], axis=1)) > 7:
+            continue
+        # White paint must stand out in every channel, across most of the fragment.
+        normal = np.array([-vy, vx])
+        grid = np.linspace(*segment, 100)[:, None] + np.arange(-10, 11)[None, :, None] * normal
+        colors = cv2.remap(image, grid.astype(np.float32), None, cv2.INTER_LINEAR)
+        values = colors.min(axis=2).astype(float)
+        flanks = np.maximum(values[:, :4].mean(1), values[:, -4:].mean(1))
+        strength = values[:, 8:13].max(1) - flanks
+        weight = np.mean(np.clip((strength - 12) / 40, 0, 1))
+        if weight > .25:
+            candidates.append((weight * lengths[i], segment, origin, normal))
+
+    distinct = []
+    for _, segment, origin, normal in sorted(candidates, key=lambda item: -item[0]):
+        if any(np.max(abs((prev - origin) @ normal)) < 5 for prev in distinct):
+            continue
+        distinct.append(segment)
+        if len(distinct) == 12:
+            break
+    return np.array(distinct).reshape(-1, 2, 2)

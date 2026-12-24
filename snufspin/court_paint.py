@@ -87,6 +87,15 @@ def score_mapping(mapping, gray_frames):
     return PaintCandidate(mapping, sum(frame["score"] for frame in scores.values()), scores)
 
 
+def bidirectional_paint(frame, *, both_baselines=False):
+    """Require two individually supported markings per direction plus visible coverage."""
+    strong = {name for name, row in frame["markings"].items()
+              if row["samples"] >= 12 and row["support"] >= .5}
+    if both_baselines and not {"baseline_a", "baseline_b"} <= strong:
+        return False
+    return frame["supported"] and min(len(strong & _ALONG), len(strong - _ALONG)) >= 2
+
+
 def select_paint_mapping(frames, segments):
     """Rerank distinct LETR hypotheses with a single mapping scored across the clip."""
     gray = {index: cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) for index, image in frames.items()}

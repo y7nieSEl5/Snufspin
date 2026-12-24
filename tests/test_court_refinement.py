@@ -112,3 +112,86 @@ class RefinementTests(unittest.TestCase):
         np.testing.assert_array_equal(result.camera.intrinsics.distortion, camera.intrinsics.distortion)
         np.testing.assert_allclose(result.mapping.project(TEMPLATE_XYZ[..., :2]),
                                    camera.project(TEMPLATE_XYZ), atol=2)
+
+    def test_median_fallback_can_recover_without_learned_segments(self):
+        from snufspin.court_segments import fit_court_segments
+
+        true = camera_fixture()
+        frame, _ = frame_fixture(true)
+        empty = np.empty((0, 2, 2))
+        frames = {0: frame, 1: frame}
+        cal, info = fit_court_segments(frames, dict.fromkeys(frames, empty),
+                                       {"camera_up": true.R[:, 2].tolist()}, true.intrinsics,
+                                       background=(frame, empty), paint_fallback=True)
+        self.assertEqual(info["winning_frame"], "median_paint")
+        entry = info["frames"]["median_paint"]
+        self.assertEqual(entry["joint_support_frames"], 0)
+        self.assertEqual(entry["bidirectional_frames"], 2)
+        self.assertLess(np.linalg.norm(cal.camera.center - true.center), .15)
+        json.dumps(info, allow_nan=False)
+
+    def test_independent_seed_needs_both_baselines_despite_service_box_support(self):
+        from snufspin.court_paint import bidirectional_paint
+
+        names = ("singles_low", "singles_high", "service_a", "service_b", "baseline_b")
+        row = dict(supported=True, markings={n: dict(samples=100, support=.8) for n in names})
+        self.assertTrue(bidirectional_paint(row))
+        self.assertFalse(bidirectional_paint(row, both_baselines=True))
+        row["markings"]["baseline_a"] = dict(samples=12, support=.5)
+        self.assertTrue(bidirectional_paint(row, both_baselines=True))
+        row["markings"]["singles_low"]["samples"] = 11
+        self.assertFalse(bidirectional_paint(row))
+
+    def test_refinement_requires_median_majority_gravity_and_physical_pose(self):
+        from snufspin.court_segments import score_refinement, score_segment_pose
+
+        camera = camera_fixture()
+        image = cv2.cvtColor(frame_fixture(camera)[0], cv2.COLOR_BGR2GRAY)
+        blank = np.zeros_like(image)
+        up = camera.R[:, 2]
+        wrong = camera.R[:, 1]
+        for votes, median, direction, expected in [
+            (2, image, up, True), (1, image, up, False), (3, blank, up, False),
+            (3, image, wrong, False), (3, image, None, False),
+        ]:
+            gray = {i: image if i < votes else blank for i in range(3)}
+            from snufspin.line_court import _prepare_segments
+            empty = _prepare_segments(np.empty((0, 2, 2)), 1280, 720)
+            entry = score_segment_pose(CourtMapping.from_camera(camera), dict.fromkeys(gray, empty), gray, 1280)
+            score_refinement(camera, camera.intrinsics, direction, median, entry)
+            self.assertEqual(entry["eligible"], expected)
+        K = camera.intrinsics.K.copy()
+        K[0, 0] *= 1.4
+        score_refinement(camera, Intrinsics(K), up, image, entry)
+        self.assertFalse(entry["physical_pose"])
+        self.assertFalse(entry["eligible"])
+        high = camera_fixture((-12, 13, 26))
+        score_refinement(high, high.intrinsics, high.R[:, 2], image, entry)
+        self.assertFalse(entry["physical_pose"])
+
+    def test_paint_priority_and_strict_polish_improvement(self):
+        from snufspin.court_segments import TEMPLATE_XYZ, fit_court_segments, pose_rank
+
+        best_segments = dict(eligible=True, median_segment_score=6., paint_score=100.)
+        best_paint = dict(eligible=True, median_segment_score=5., paint_score=110.)
+        self.assertLess(pose_rank(best_segments), pose_rank(best_paint))
+        best_segments["combined_paint_score"] = 150.
+        best_paint["combined_paint_score"] = 165.
+        self.assertLess(pose_rank(best_paint), pose_rank(best_segments))
+
+        true = camera_fixture()
+        image, _ = frame_fixture(true)
+        lines = true.project(TEMPLATE_XYZ)
+        frames = {0: image, 1: image}
+        # A tied polish must be discarded even if the seed failed the physical gate.
+        bad = camera_fixture((-12, 13, 26))
+        with (patch("snufspin.court_segments.fit_segment_pose",
+                    side_effect=lambda *args: (bad, {"endpoint_line_p90_px": 0.})),
+              patch("snufspin.court_polish.polish", return_value=(true, {"passes": [1]})),
+              patch("snufspin.court_segments.score_refinement",
+                    side_effect=lambda c, k, up, bg, e, **kw: e.update(
+                        combined_paint_score=100., eligible=c is true))):
+            cal, info = fit_court_segments(frames, dict.fromkeys(frames, lines), {}, true.intrinsics,
+                                           background=(image, lines))
+        self.assertIsNone(cal)
+        self.assertEqual(info["status"], "segment_pose_support_failed")
