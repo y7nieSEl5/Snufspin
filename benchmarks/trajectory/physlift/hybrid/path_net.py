@@ -43,6 +43,7 @@ class PathNet(nn.Module):
             nn.GELU(),
             *(Temporal(64, d) for d in (1, 2, 4, 8, 16, 32)),
         )
+        self.net_head = None
         self.salience = nn.Linear(64, 1)
         self.empty = nn.Parameter(torch.zeros(64))
         self.event = nn.Sequential(
@@ -73,22 +74,22 @@ class PathNet(nn.Module):
         null = (-peak).exp()
         denom = null.index_add(0, ids, w)
         pooled = (null[:, None] * self.empty).index_add(0, ids, z * w[:, None])
-        return (
-            self.event((pooled / denom[:, None]).reshape(batch, n // batch, -1)).reshape(n, 2),
-            w / denom[ids],
-            null / denom,
-        )
+        features = self.event[:-1]((pooled / denom[:, None]).reshape(batch, n // batch, -1))
+        events = self.event[-1](features)
+        if self.net_head is not None:
+            events = torch.cat([events, self.net_head(features)], -1)
+        return events.reshape(n, -1), w / denom[ids], null / denom
 
 
 class AnchoredPathNet(PathNet):
     """Keep the entire selected path outside fragment softmax and track dropout."""
 
-    def __init__(self):
+    def __init__(self, net_events=True):
         super().__init__()
         self.anchor = PathNet().requires_grad_(False).eval()
         # Two streams each supply two side affinities and one court-footprint cue.
         self.context = nn.Sequential(
-            nn.Linear(13 + 6 + ACTIVITY, 40),
+            nn.Linear(13 + 6 + ACTIVITY + int(net_events), 40),
             nn.GELU(),
             *(Temporal(40, d) for d in (1, 3, 9, 27)),
         )
@@ -99,6 +100,14 @@ class AnchoredPathNet(PathNet):
         for head in (self.blend[-1], self.hit_bias, self.offset):
             nn.init.zeros_(head.weight)
             nn.init.zeros_(head.bias)
+
+        self.net_head = nn.Linear(96, 1) if net_events else None
+
+    @classmethod
+    def from_checkpoint(cls, weights):
+        model = cls(net_events="net_head.weight" in weights)
+        model.load_state_dict(weights)
+        return model
 
     @torch.no_grad()
     def initialize(self, weights):
@@ -114,7 +123,8 @@ class AnchoredPathNet(PathNet):
 
     def combine(self, selected, fragments, support, null, activity, ownership):
         shape = (*support.shape[:2], 2)
-        a, f = selected.reshape(shape), fragments.reshape(shape)
+        a = selected.reshape(shape)
+        f = fragments.reshape(*shape[:2], -1)
         context = self.context(
             torch.cat(
                 [a, f, support, (1 - null).reshape(*shape[:2], 1), activity, ownership],
@@ -124,10 +134,13 @@ class AnchoredPathNet(PathNet):
         live = self.live(context)
         cues = torch.cat([context, live.sigmoid()], -1)
         weight = self.blend(cues).sigmoid()
-        mixed = torch.lerp(a, f, weight)
+        mixed = torch.lerp(a, f[..., :2], weight)
         hit = mixed[..., :1] + self.hit_bias(cues)
+        events = [hit, mixed[..., 1:]]
+        if self.net_head is not None:
+            events.append(f[..., 2:3])
         return (
-            torch.cat([hit, mixed[..., 1:]], -1).reshape_as(selected),
+            torch.cat(events, -1).reshape(*selected.shape[:-1], len(events)),
             weight.reshape_as(selected),
             live.flatten(),
             self.offset(cues).tanh().flatten(),

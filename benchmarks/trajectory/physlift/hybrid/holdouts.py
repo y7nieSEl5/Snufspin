@@ -59,7 +59,7 @@ def selected(seed):
 
 
 def stage():
-    for glob, count in [("paths-??.npz", 29), ("hy-*.npz", 768), ("pair-*.npz", 244)]:
+    for glob, count in [("paths-??.npz", 29), ("hy-*.npz", 3072), ("pair-*.npz", 244)]:
         files = sorted(Path().glob(glob))
         assert len(files) == count
         for path in files:
@@ -74,7 +74,7 @@ def stage():
                 (Path(group) / path).symlink_to(Path("..") / path)
 
 
-def adapt(group, seed, hit_weight=4):
+def adapt(group, seed, hit_weight=12):
     train, _, _ = split(group, read(LIVE / "meta.json")["refs"])
     os.chdir(group)
     compete.train(seed, set(train), hit_weight)
@@ -89,6 +89,6 @@ if __name__ == "__main__":
     elif action == "stage":
         stage()
     elif action == "adapt":
-        adapt(args[0], int(args[1]), int(args[2]) if len(args) > 2 else 4)
+        adapt(args[0], int(args[1]), int(args[2]) if len(args) > 2 else 12)
     else:
         raise ValueError(action)

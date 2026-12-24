@@ -13,6 +13,7 @@ from dense import DIR, TILE_FLOOR, streams
 from features import RATE, WIDTH, boxes, encode_path
 from proposals import link, project
 from simulate import downtime
+from hand_toss import exposures, partner_arc, serve_arc, serve_window, throw_path
 
 
 def pack(cam, t, frames, pose=None, grid=None):
@@ -42,7 +43,7 @@ def pack(cam, t, frames, pose=None, grid=None):
     return grid, chunks
 
 
-def store(key, grid, chunks, y, known, anchor):
+def store(key, grid, chunks, y, known, anchor, **extra):
     assert anchor.shape == (len(grid), WIDTH)
     sizes = np.array([len(x) for _, x, _ in chunks], int)
     starts = np.array([a for a, _, _ in chunks], int)
@@ -55,6 +56,7 @@ def store(key, grid, chunks, y, known, anchor):
         y=y,
         known=known,
         anchor=anchor,
+        **extra,
     )
     return len(chunks), len(grid), int(sizes.sum())
 
@@ -205,11 +207,21 @@ def generate(item):
         round(max(s["time_s"] for s in r["samples"]) * fps),
         round(max((e["time_s"] for e in r["events"]), default=0) * fps),
     )
-    t = np.arange(last + 1) / fps
+    toss_rng = np.random.default_rng(49121 + i)
+    serve = serve_window(r, toss_rng)
+    lead, start = serve if serve else (0, None)
+    handoff = None
+    if serve and start >= 2.1 and toss_rng.random() < 0.65:
+        receiver = np.array(r["events"][0]["position_m"][:2])
+        duration, delta = partner_arc(receiver, toss_rng)
+        begin = toss_rng.uniform(0.15, start - duration - 0.3)
+        handoff = (begin, begin + duration)
+    events = [dict(e, time_s=e["time_s"] + lead / fps) for e in r["events"]]
+    t = np.arange(last + lead + 1) / fps
     cam = r["camera"]
     frames = background(cam, t, rng)
-    hits, bounces = [
-        [e["time_s"] for e in r["events"] if e["kind"] == kind] for kind in ("hit", "bounce")
+    hits, bounces, nets = [
+        [e["time_s"] for e in events if e["kind"] == kind] for kind in ("hit", "bounce", "net")
     ]
     keep = np.ones(len(t), bool)
     for h in hits:
@@ -219,12 +231,17 @@ def generate(item):
                 keep[((t - u) * side >= 0) & ((t - u) * side < 0.14)] = False
     selected = {}
     for s in r["samples"]:
-        j = round(s["time_s"] * fps)
-        active = s["clean"] and j in flight
+        source = round(s["time_s"] * fps)
+        j = source + lead
+        if handoff and handoff[0] <= t[j] <= handoff[1]:
+            continue
+        if serve and start <= t[j] < hits[0]:
+            continue
+        active = s["clean"] and source in flight
         if active:
             if not keep[j]:
                 continue
-            xy, z = project(cam, flight[j][:3])
+            xy, z = project(cam, flight[source][:3])
             if z <= 0:
                 continue
             xy = xy + rng.normal(size=2)
@@ -234,7 +251,23 @@ def generate(item):
             selected[j] = xy
             frames[j].append((*xy, rng.choice(masses), 0.0, active))
             rng.shuffle(frames[j])
-    pose = boxes(cam, r["events"], t, rng)
+
+    def add_release(indices, xyz, active):
+        points, seen = exposures(cam, xyz, toss_rng)
+        for j, point in zip(indices[seen], points[seen], strict=True):
+            selected[j] = point
+            frames[j].append((*point, rng.choice(masses), 0.0, active))
+            rng.shuffle(frames[j])
+
+    if handoff:
+        indices = np.flatnonzero((t >= begin) & (t < begin + duration))
+        xyz = throw_path(receiver + delta, -delta, duration, t[indices] - begin)
+        add_release(indices, xyz, False)
+    if serve:
+        indices = np.flatnonzero((t >= start) & (t < hits[0]) & keep)
+        xyz = serve_arc(events[0]["position_m"], t[indices] - start, hits[0] - start)
+        add_release(indices, xyz, True)
+    pose = boxes(cam, events, t, rng)
     neighbor = inject_neighbor(i, r, t, frames) if neighbor_pool else None
     grid, chunks = pack(cam, t, frames, pose)
     # Same noisy simulator measurements, including wrong detections, before overlay.
@@ -243,13 +276,20 @@ def generate(item):
     if neighbor is not None and neighbor[-1]:
         latch_anchor(anchor, cam, grid, t, pose, neighbor[0], neighbor[1])
     if chunks:
+        targets = labels(grid, hits, bounces)
+        targets[:, 2] = labels(grid, nets)[:, 0]
+        if serve:
+            targets[(grid >= start) & (grid < hits[0] - 0.10), 0] = 0
         store(
             f"hy-{i}",
             grid,
             chunks,
-            labels(grid, hits, bounces)[:, :2],
+            targets,
             np.ones(len(grid), bool),
             anchor,
+            lead_frames=lead,
+            handoff_s=handoff or (-1.0, -1.0),
+            toss_start_s=start if serve else -1.0,
         )
     if neighbor is None:
         return i, 0.0, 0, 0, 0, False

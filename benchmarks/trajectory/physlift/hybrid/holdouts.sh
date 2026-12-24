@@ -29,7 +29,7 @@ for gpu in 0 1;do
 done
 wait_all
 "$py" tracks.py stereo
-"$py" tracks.py 768
+"$py" tracks.py 3072
 "$py" tracks.py real
 "$py" holdouts.py stage
 "$py" activity_context.py

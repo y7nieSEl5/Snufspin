@@ -9,7 +9,7 @@ import torch
 
 from data import LIVE, TAG, read
 from features import RATE, WIDTH
-from path_net import PathNet
+from path_net import AnchoredPathNet, PathNet
 
 
 @torch.no_grad()
@@ -28,8 +28,13 @@ def main(prefix="gate", predict=predict, factory=PathNet):
     refs = read(LIVE / "meta.json")["refs"]
     models = []
     for seed in (801, 802):
-        model = factory().cuda().eval()
-        model.load_state_dict(torch.load(f"{prefix}-{seed}.pt", weights_only=True))
+        weights = torch.load(f"{prefix}-{seed}.pt", weights_only=True)
+        if factory is AnchoredPathNet:
+            model = factory.from_checkpoint(weights)
+        else:
+            model = factory()
+            model.load_state_dict(weights)
+        model = model.cuda().eval()
         models.append(model)
     dev = {k: predict(models, k) for k in ("t1", "t2", "t3")}
     dev_labels = {k: dict(refs[k], hits_s=refs[k]["truth"]) for k in dev}

@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from data import LIVE, ROOT, TAG, nearest, read, rows
+from hand_toss import exposures, partner_arc, throw_path
+from data import LIVE, ROOT, TAG, labels, nearest, read, rows
 from features import RATE, CONTACT_RADIUS, encode_path
 from prepare_gate import bodies, real
 from proposals import project
@@ -95,6 +96,19 @@ def save(key, live, offset, pose=None):
     np.savez(folder / key, **fields)
 
 
+def net_targets(grid, row):
+    events = [e for e in row["events"] if e["kind"] == "net"]
+    exact = [e["time_s"] for e in events if e.get("uncertain_s") is None]
+    values = labels(grid, exact)[:, 0]
+    valid = np.zeros(len(grid), bool)
+    for a, b in row["coverage_s"].get("net", []):
+        valid |= (grid >= a) & (grid <= b)
+    for event in events:
+        if event.get("uncertain_s") is not None:
+            valid[abs(grid - event["time_s"]) <= 0.15] = False
+    return np.where(valid, values, -1)
+
+
 def auxiliary(row):
     key = row["id"]
     pose = read(Path(key + ".pose"))
@@ -106,7 +120,7 @@ def auxiliary(row):
     xy = {s["time_s"]: s["pixel"] for s in row["samples"]}
     data = real(row, pose=pose)
     grid = np.arange(len(data)) / RATE
-    y = data[:, -2:].copy()
+    y = np.column_stack([data[:, -2:], net_targets(grid, row)])
     valid = y[:, 0] >= 0
     hits = [
         e["time_s"] for e in row["events"] if e["kind"] == "hit" and e.get("uncertain_s") is None
@@ -125,14 +139,30 @@ def auxiliary(row):
             # Add short tosses and low pickup arcs beside a visible player's foot.
             rng = np.random.default_rng(9000 + int(key[-1]))
             for a, b in row["downtime_s"]:
-                for start in np.arange(a + 0.5, b - 1.4, 2.1):
+                for start in np.arange(a + 0.5, b - 1.7, 2.1):
                     j = t.searchsorted(start)
                     players = [
-                        p for s in ("near", "far") for p in pose["frames"][j][s] if p["visible"]
+                        p
+                        for s in ("near", "far")
+                        for p in pose["frames"][j][s]
+                        if p["visible"] and p.get("x_m") is not None
                     ]
                     if not players:
                         continue
                     p = players[rng.integers(len(players))]
+                    if rng.random() < 0.5:
+                        origin = np.array([p["x_m"], p["y_m"]])
+                        duration, delta = partner_arc(origin, rng)
+                        use = (grid >= start) & (grid < start + duration)
+                        if not np.all((live[use] == 0) & (y[use, 0] == 0)):
+                            continue
+                        ix = np.arange(j, t.searchsorted(start + duration))
+                        xyz = throw_path(origin, delta, duration, t[ix] - start)
+                        xy_pass, seen = exposures(row["camera"], xyz, rng)
+                        for tick, point in zip(ix[seen], xy_pass[seen], strict=True):
+                            frames[tick].append((*point, 2.0, 0.0, False))
+                            selected[t[tick]] = point
+                        continue
                     toss = rng.random() < 0.5
                     dur = rng.uniform(0.8, 1.3) if toss else rng.uniform(0.5, 1.0)
                     for i in range(j, t.searchsorted(start + dur)):
@@ -193,14 +223,24 @@ def prepare():
                 ]
                 live, offset = supervision(grid, hits, d["y"][:, 0] >= 0)
             save("paths-" + k, live, offset, activity(q["pose"], grid))
-    for i, r in enumerate(islice(rows(TAG / "auxrun/data/train.jsonl"), 768)):
+    count = len(list(Path().glob("hy-*.npz")))
+    for i, r in enumerate(islice(rows(TAG / "auxrun/data/train.jsonl"), count)):
         key = f"hy-{i}"
         with np.load(key + ".npz") as d:
             grid = np.arange(len(d["y"])) / RATE
-        hits = [e["time_s"] for e in r["events"] if e["kind"] == "hit"]
+            begin, end = d.get("handoff_s", (-1.0, -1.0))
+            lead = int(d.get("lead_frames", 0))
+            start = float(d.get("toss_start_s", -1))
+        hits = [e["time_s"] + lead / r["fps"] for e in r["events"] if e["kind"] == "hit"]
         live, offset = supervision(grid, hits, np.ones(len(grid), bool))
-        flight = np.isin(np.rint(grid * r["fps"]).astype(int), [j for j, _ in r["flight_states"]])
+        flight = np.isin(
+            np.rint(grid * r["fps"]).astype(int), [j + lead for j, _ in r["flight_states"]]
+        )
         live[flight] = 1
+        if begin >= 0:
+            live[(grid >= begin) & (grid < end)] = 0
+        if start >= 0:
+            live[(grid >= start) & (grid <= hits[0])] = 1
         save(key, live, offset)
 
 

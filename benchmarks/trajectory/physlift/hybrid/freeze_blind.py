@@ -41,6 +41,8 @@ def calibrate(out):
         json.dump(
             {
                 "timing": TIMING,
+                "classes": ["hit", "bounce", "net"],
+                "hybrid_timelines": len(list(Path().glob("hy-*.npz"))),
                 "hit_weight": WEIGHT,
                 "seeds": SEEDS,
                 "threshold": threshold,

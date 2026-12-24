@@ -26,6 +26,16 @@ class Clip:
             self.offset = d["sizes"].cumsum() - d["sizes"]
             self.y = d["y"]
             self.known = d["known"]
+            self.focus = []
+            if "toss_start_s" in d and float(d["toss_start_s"]) >= 0:
+                self.focus.append(round(float(d["toss_start_s"]) * RATE))
+                begin, end = d["handoff_s"]
+                if begin >= 0:
+                    self.focus.append(round((begin + end) * RATE / 2))
+            if self.y.shape[1] == 3:
+                # One tick per labeled contact, independent of target width.
+                positive = self.y[:, 2] > 0.5
+                self.focus.extend(np.flatnonzero(positive & ~np.r_[False, positive[:-1]]))
 
         context = Path(path).resolve().parent / "context" / Path(path).name
         self.activity = np.zeros((len(self.y), ACTIVITY), np.float32)
@@ -82,7 +92,7 @@ def batch(records, length, device, rng=None):
     # Keep every overlapping tid. Pad only within this batch; blank windows have a null token.
     parts = []
     anchor = np.zeros((len(records), length, WIDTH), np.float32)
-    y = np.full((len(records), length, 2), -1, np.float32)
+    y = np.full((len(records), length, 3), -1, np.float32)
     known = np.zeros((len(records), length), bool)
     for i, (clip, left) in enumerate(records):
         s, o, l = clip.window(left, length)
@@ -92,7 +102,7 @@ def batch(records, length, device, rng=None):
         parts.append((clip, s + i * length, o, l))
         n = min(len(clip.y) - left, length)
         anchor[i, :n] = clip.anchor[left : left + n]
-        y[i, :n] = clip.y[left : left + n]
+        y[i, :n, : clip.y.shape[1]] = clip.y[left : left + n]
         known[i, :n] = clip.known[left : left + n]
     count = max(1, sum(len(s) for _, s, _, _ in parts))
     size = max(1, max(l.max(initial=0) for _, _, _, l in parts))
@@ -126,14 +136,15 @@ def batch(records, length, device, rng=None):
         inputs,
         torch.from_numpy(idx).to(device),
         torch.from_numpy(active).to(device),
-        torch.from_numpy(y.reshape(-1, 2)).to(device),
+        torch.from_numpy(y.reshape(-1, 3)).to(device),
         torch.from_numpy(known.flatten()).to(device),
         anchor,
     )
 
 
-def losses(net, records, rng, hit_weight=4):
-    x, index, active, y, known, anchor = batch(records, LENGTH, "cuda", rng)
+def losses(net, records, rng, hit_weight=12):
+    device = next(net.parameters()).device
+    x, index, active, y, known, anchor = batch(records, LENGTH, device, rng)
     n = len(y)
     pred, w, null = net.paths(x, index, n, len(records))
     valid = (index >= 0) & x.any(-1)
@@ -142,7 +153,7 @@ def losses(net, records, rng, hit_weight=4):
     truth = torch.where(exists, positive, null)
     association = (-truth.clamp_min(1e-7).log() * known).sum() / known.sum().clamp_min(1)
     selected = net.anchor(anchor).reshape(n, 2)
-    activity, live, delta = context_batch(records, LENGTH, "cuda")
+    activity, live, delta = context_batch(records, LENGTH, device)
     ownership = court_ownership(anchor, x, index, w)
     combined, _, live_logit, offset = net.combine(
         selected, pred, local_support(anchor, x, index), null, activity, ownership
@@ -161,13 +172,19 @@ def losses(net, records, rng, hit_weight=4):
     y[:, 0] = torch.where(y[:, 0] >= 0, y[:, 0].clamp_min(0).pow((35 / 60) ** 2), y[:, 0])
     # Also train the competing decoder directly while the anchor dominates early updates.
     raw = F.binary_cross_entropy_with_logits(
-        torch.stack([combined, pred]),
-        y.clamp_min(0).expand(2, -1, -1),
+        torch.stack([combined[:, :2], pred[:, :2]]),
+        y[:, :2].clamp_min(0).expand(2, -1, -1),
         reduction="none",
         pos_weight=y.new_tensor([hit_weight, 10]),
     ).mean(0)
+    visible = y[:, :2] >= 0
+    net_mask = y[:, 2] >= 0
+    net_loss = F.binary_cross_entropy_with_logits(
+        combined[:, 2], y[:, 2].clamp_min(0), pos_weight=y.new_tensor(12.0), reduction="none"
+    )
     return (
-        (raw * (y >= 0)).sum() / (y >= 0).sum().clamp_min(1)
+        (raw * visible).sum() / visible.sum().clamp_min(1)
+        + 0.5 * (net_loss * net_mask).sum() / net_mask.sum().clamp_min(1)
         + 0.25 * association
         + 0.25 * live_loss
         + 0.4 * offset_loss
@@ -181,7 +198,7 @@ def check_anchors():
             np.testing.assert_array_equal(d["anchor"], np.load(k + ".npy")[:, :WIDTH])
 
 
-def train(seed, training_keys=None, hit_weight=4):
+def train(seed, training_keys=None, hit_weight=12):
     torch.manual_seed(seed)
     torch.set_float32_matmul_precision("high")
     rng = np.random.default_rng(seed)
@@ -200,9 +217,22 @@ def train(seed, training_keys=None, hit_weight=4):
     auxiliary = [Clip(p) for p in sorted(files[0].resolve().parent.glob("aux-train*.npz"))]
     assert len(auxiliary) == 8
 
+    # Cycle through a shuffled epoch so the fixed 3,200 draws cover all 3,072 hosts.
+    order = []
+
     def draw(pool):
-        clip = pool[rng.integers(len(pool))]
-        return clip, int(rng.integers(max(1, len(clip.y) - LENGTH + 1)))
+        if pool is syn:
+            if not order:
+                order.extend(rng.permutation(len(pool)))
+            clip = pool[order.pop()]
+        else:
+            clip = pool[rng.integers(len(pool))]
+        last = max(0, len(clip.y) - LENGTH)
+        # Random six-second crops often skip the entire opening routine or rare net event.
+        if clip.focus and rng.random() < 0.5:
+            tick = rng.choice(clip.focus)
+            return clip, int(np.clip(tick - rng.integers(60, 210), 0, last))
+        return clip, int(rng.integers(last + 1))
 
     opt = torch.optim.AdamW(net.parameters(), lr=0.00025, weight_decay=0.04, fused=True)
     for step in range(800):
@@ -226,7 +256,10 @@ def predict(models, key, trace=None, *, timing="soft35to70"):
     clip = Clip("paths-" + key + ".npz")
     # Score only interiors of overlapping crops to retain temporal context.
     n = len(clip.y)
-    out = np.empty((n, 2))
+    classes = ["hit", "bounce"]
+    if models[0].net_head is not None:
+        classes.append("net")
+    out = np.empty((n, len(classes)))
     shifts = np.empty(n)
     live_probability = np.empty(n)
     continuous = torch.from_numpy(clip.anchor).cuda()[None]
@@ -236,7 +269,7 @@ def predict(models, key, trace=None, *, timing="soft35to70"):
         trace["support"] = clip.anchor.any(-1)
         trace["live"] = live_probability
         trace["fragments"] = np.empty_like(out)
-        trace["weight"] = np.empty_like(out)
+        trace["weight"] = np.empty((n, 2))
     for start in range(0, n, 480):
         left = max(0, start - 200)
         end = min(n, start + 480)
@@ -278,6 +311,7 @@ def predict(models, key, trace=None, *, timing="soft35to70"):
     return dict(
         frame_times_s=(np.arange(n) / RATE).tolist(),
         probabilities=out.tolist(),
+        classes=classes,
         raw_hit=raw.tolist(),
         live_probability=live_probability.tolist(),
         onset_offset_s=applied.tolist(),

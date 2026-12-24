@@ -11,7 +11,7 @@ mkdir -p plain
     cd plain
     ln -sf "$root"/train?.json .
     ln -sfn "$root/context" .
-    "$py" "$root/tracks.py" 768 --no-neighbors
+    "$py" "$root/tracks.py" 3072 --no-neighbors
 )
 for arm in plain-12 plain-4 neighbor-12; do
     (

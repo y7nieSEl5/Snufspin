@@ -28,8 +28,13 @@ def model_pair(group, seed):
     root = Path(group)
     models = []
     for kind, cls in (("gate", PathNet), ("multi", AnchoredPathNet)):
-        net = cls().cuda().eval()
-        net.load_state_dict(torch.load(root / f"{kind}-{seed}.pt", weights_only=True))
+        weights = torch.load(root / f"{kind}-{seed}.pt", weights_only=True)
+        if cls is AnchoredPathNet:
+            net = cls.from_checkpoint(weights)
+        else:
+            net = cls()
+            net.load_state_dict(weights)
+        net = net.cuda().eval()
         models.append(net)
     selected, anchored = models
     for k, v in selected.state_dict().items():

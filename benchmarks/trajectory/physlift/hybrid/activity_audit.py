@@ -31,8 +31,8 @@ def audit():
             raw = dict(
                 frame,
                 probabilities=[
-                    [p, b]
-                    for p, (_, b) in zip(frame["raw_hit"], frame["probabilities"], strict=True)
+                    [p, *other]
+                    for p, (_, *other) in zip(frame["raw_hit"], frame["probabilities"], strict=True)
                 ],
             )
             xy = np.array(raw["probabilities"])

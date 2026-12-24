@@ -10,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
-from compete import Clip, augment_anchors, augment_sources, batch
+from compete import Clip, augment_anchors, augment_sources, batch, losses
 from dense import tile_points
 from features import ACTIVITY, WIDTH, encode_path, synthetic
 from path_net import AnchoredPathNet, PathNet, local_support
@@ -82,6 +82,7 @@ class TestParity(unittest.TestCase):
         )
         data.window = lambda a, b: Clip.window(data, a, b)
         x, ix, active, y, known, anchor = batch([(data, 3), (data, 6)], 4, "cpu")
+        self.assertTrue((y[:, 2] == -1).all())
         self.assertFalse(anchor[1, 2:].any())
         self.assertEqual(ix.tolist(), [[0, 1, 2]])
         self.assertTrue(active.all())
@@ -91,6 +92,22 @@ class TestParity(unittest.TestCase):
         scores, _, null = net.paths(x, ix, 8, 2)
         self.assertTrue(torch.isfinite(scores).all())
         self.assertTrue((null[3:] == 1).all())
+
+    def test_joint_loss_with_partially_labeled_net(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pair-example.npz"
+            x = np.ones((30, WIDTH), np.float32)
+            y = np.zeros((30, 3), np.float32)
+            y[:10, 2] = -1
+            y[15, 2] = 1
+            np.savez(path, x=x, anchor=x, active=np.ones(30, bool), starts=[0],
+                     sizes=[30], y=y, known=np.ones(30, bool))
+            net = AnchoredPathNet()
+            with patch("compete.LENGTH", 30):
+                loss = losses(net, [(Clip(path), 0)], np.random.default_rng(42))
+            self.assertTrue(torch.isfinite(loss))
+            loss.backward()
+            self.assertGreater(net.net_head.weight.grad.abs().sum().item(), 0)
 
     def test_tiled_floor_and_mass(self):
         labels = np.array([[0, 0, 1]])
@@ -149,7 +166,7 @@ class TestParity(unittest.TestCase):
         a = joint.anchor(x)
         torch.testing.assert_close(a, base(x))
         self.assertFalse(a.requires_grad)
-        b = torch.randn_like(a, requires_grad=True)
+        b = torch.randn(2, 50, 3, requires_grad=True)
         support = torch.zeros(2, 50, 8)
         support[1] = 1
         combined, weight, live, offset = joint.combine(
@@ -160,10 +177,18 @@ class TestParity(unittest.TestCase):
             torch.zeros(2, 50, ACTIVITY),
             torch.zeros(2, 50, 6),
         )
+        self.assertEqual(combined.shape, (2, 50, 3))
+        old = AnchoredPathNet(net_events=False)
+        loaded = AnchoredPathNet.from_checkpoint(old.state_dict())
+        self.assertIsNone(loaded.net_head)
         torch.testing.assert_close(weight, torch.full_like(weight, 0.5))
         torch.testing.assert_close(offset, torch.zeros_like(offset))
         self.assertTrue(live.isfinite().all())
         combined.sum().backward()
+        scores = joint.paths(x, torch.arange(100).reshape(2, 50), 100, 2)[0]
+        self.assertEqual(scores.shape, (100, 3))
+        scores[:, 2].sum().backward()
+        self.assertGreater(joint.net_head.weight.grad.abs().sum(), 0)
         self.assertTrue((b.grad > 0).all())
         self.assertTrue(joint.blend[-1].weight.grad.abs().sum() > 0)
         torch.testing.assert_close(joint.anchor(x), a)

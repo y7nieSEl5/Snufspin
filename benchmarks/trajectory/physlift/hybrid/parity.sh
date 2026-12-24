@@ -29,7 +29,7 @@ for gpu in 0 1 2 3; do
 done
 for pid in "${jobs[@]}"; do wait "$pid"; done
 "$py" tracks.py stereo
-"$py" tracks.py 768
+"$py" tracks.py 3072
 "$py" tracks.py real
 "$py" activity_context.py
 run_pair compete.py

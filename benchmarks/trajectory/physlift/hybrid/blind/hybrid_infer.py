@@ -30,10 +30,8 @@ def main(root, paired):
     policy = read(frozen / "policy.json")
     models = []
     for seed in policy["seeds"]:
-        model = AnchoredPathNet().cuda().eval()
-        model.load_state_dict(
-            torch.load(frozen / f"multi-{seed}.pt", weights_only=True)
-        )
+        weights = torch.load(frozen / f"multi-{seed}.pt", weights_only=True)
+        model = AnchoredPathNet.from_checkpoint(weights).cuda().eval()
         models.append(model)
     tiles = None
     scorer = archive()
@@ -80,6 +78,8 @@ def main(root, paired):
             "video_sha256": row["video_sha256"],
             "hybrid": [t for t, p in peaks if p >= policy["threshold"]],
         }
+        if "net" in frames["classes"]:
+            sealed[k]["net"] = scorer.peaks(frames, 2, 0.5)
         if paired:
             prior = read(root / "replay" / f"{k}-live.json")
             assert prior["video_sha256"] == row["video_sha256"]

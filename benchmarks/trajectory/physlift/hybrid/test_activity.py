@@ -4,7 +4,8 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
-from activity_context import activity, supervision
+from activity_context import activity, net_targets, supervision
+from hand_toss import serve_arc, serve_window, partner_arc, throw_path
 from compete import contact_offset, refine_hits
 from features import WIDTH
 from path_net import court_ownership
@@ -13,6 +14,42 @@ from test_parity import CAM
 
 
 class ActivityTests(unittest.TestCase):
+    def test_serve_arc_and_cropped_opening(self):
+        rng = np.random.default_rng(32)
+        position = [0.2, 6, 2.75]
+        row = dict(
+            events=[dict(kind="hit", time_s=0.6, position_m=position)],
+            fps=30,
+            flight_states=[[18, []]],
+        )
+        lead, start = serve_window(row, rng)
+        duration = 0.6 + lead / 30 - start
+        self.assertTrue(1 <= duration <= 1.8)
+        self.assertGreater(start, 0)
+        xyz = serve_arc(position, np.linspace(0, duration, 100), duration)
+        np.testing.assert_allclose(xyz[-1], position)
+        self.assertGreater(xyz[-2, 2], xyz[-1, 2])
+        row["flight_states"].insert(0, [0, []])
+        self.assertIsNone(serve_window(row, rng))
+
+    def test_partner_throw(self):
+        start = np.array([0.0, 5.0])
+        rng = np.random.default_rng(9)
+        for _ in range(100):
+            duration, delta = partner_arc(start, rng)
+            path = throw_path(start, delta, duration, np.array([0.0, duration / 2, duration]))
+            self.assertTrue(3 <= np.linalg.norm(path[-1] - path[0]) <= 15)
+            self.assertGreater(path[1, 2], path[0, 2])
+            self.assertLessEqual(np.linalg.norm(delta) / duration, 10.001)
+
+    def test_net_coverage(self):
+        row = dict(
+            events=[dict(kind="net", time_s=0.4), dict(kind="net", time_s=0.8, uncertain_s=0.15)],
+            coverage_s={"net": [[0.2, 1.0]]},
+        )
+        targets = net_targets(np.array([0.0, 0.4, 0.8, 1.1]), row)
+        np.testing.assert_array_equal(targets, [-1, 1, -1, -1])
+
     def test_activity_in_ball_gap_and_pose_gap(self):
         t = np.arange(15) / 60
         frames = []
