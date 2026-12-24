@@ -97,6 +97,7 @@ def main(root, paired, backbone=None, keys=None):
                 "video_sha256": row["video_sha256"],
                 "hits_s": [min(u, last) for u in hits],
                 "net": [(min(u, last), p) for u, p in nets],
+                "hit_peaks": [(min(u, last), float(p)) for u, p in peaks],
                 "detector": "hand_toss",
                 "threshold": policy["threshold"],
                 "timing": timing,

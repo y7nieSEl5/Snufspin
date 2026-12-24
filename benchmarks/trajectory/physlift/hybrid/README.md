@@ -1,5 +1,7 @@
 # Rally hit detection
 
+[Hit-window trimming](trimming.md) uses the exported hit_peaks scores for non-destructive edit decisions.
+
 The default detector on `development/rally-events` is **hand_toss**. Use [infer_hits.sh](infer_hits.sh) from a prepared recording directory on sc4. Keep the hybrid and ball_pool directories next to each other. The launcher uses the existing CUDA environment and the checkpoint package at `outputs/hand-toss-net-01/frozen-model` relative to the checkout. Set `HAND_TOSS_MODEL` to point at a staged copy. The [manifest](hand_toss.sha256) pins the two checkpoints, calibration peaks and policy.
 
 ```sh
@@ -7,7 +9,7 @@ cd "$recording_dir"
 bash "$checkout/benchmarks/trajectory/physlift/hybrid/infer_hits.sh" e1 e2
 ```
 
-With no IDs the runner reads the keys of `plan.json`. Each `raw/<id>/` needs the prepared clip, contact.jsonl, <id>-30.jsonl pose stream, candidates.json, zoom.json and the corresponding calibration when applicable. Use a separate recording directory for each batch. Generated tiles and features go in `hit-cache/`. The runner creates `hits/<id>.json` once per recording with source video hash, `hits_s`, detector, cutoff, timing policy and separate net candidates as [seconds, score] pairs. The hit path runs without the live-play engine or ownership rules. Net candidates are diagnostic. Use `blind/infer.sh --paired` in the original staged benchmark to reproduce the archived comparison.
+With no IDs the runner reads the keys of `plan.json`. Each `raw/<id>/` needs the prepared clip, contact.jsonl, <id>-30.jsonl pose stream, candidates.json, zoom.json and the corresponding calibration when applicable. Use a separate recording directory for each batch. Generated tiles and features go in `hit-cache/`. The runner creates `hits/<id>.json` once per recording with source video hash, `hit_peaks`, `hits_s`, detector, cutoff, timing policy and separate net candidates as [seconds, score] pairs. The hit path runs without the live-play engine or ownership rules. Net candidates are diagnostic. Use `blind/infer.sh --paired` in the original staged benchmark to reproduce the archived comparison.
 
 The two-seed model retains its .86 hit threshold. At a raw peak with fewer than 200 ticks (3.33 s) of context on one side, skip the soft0to35 adjustment if it points toward that boundary. This acts on the assembled recording, so interior crop seams are unaffected. The original calibration and replay results below use unguarded offsets.
 
