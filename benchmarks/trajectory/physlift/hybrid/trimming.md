@@ -76,3 +76,32 @@ python3 trim_benchmark.py "$root" --detail .4 2 2.2 2.5
 python3 trim_benchmark.py "$root" --detail .86 2 2.2 2.5
 python3 trim_benchmark.py "$root" --oracle
 ```
+
+## Two thresholds for isolated windows
+
+Pass `--singleton .86` to trim_hits.py or append it to the .40 detail
+replay above. A peak at .40 or above survives if another qualifying peak
+is within 6.7 s (the same padded merge rule) or its own score reaches .86.
+The whole-recording fallback still applies if no peaks survive.
+
+On 29 recordings this reduced internal joins from 34 to 29 and saved an
+additional 17.55 s. Hit coverage fell from 689 to 687 of 690. No affected
+recording has live intervals, so measured downtime removal is unchanged.
+Keep this option off by default.
+
+| Removed window (s) | Peak score | Mark inside (s) |
+|---|---:|---:|
+| B2 0–2.20 | .4374 | .813 |
+| C2 0–2.75 | .6134 | — |
+| C3 15.38–19.58 | .7004 | 15.482 |
+| D1 28.98–33.18 | .5500 | — |
+| U6 14.65–18.85 | .5157 | — |
+
+The lost marks were covered incidentally by nearby peaks. Keeping edge
+windows and filtering only interior singletons below .60 would remove D1
+and U6 (8.4 s) without losing marks in this sample. This is a post hoc
+observation on two windows without downtime labels.
+
+G2's documented 6.600 s toss and 8.200 s serve share a window under both
+rules. G1's .975 throw and .887 redirect exceed the high threshold.
+These are deductions from documented scores, not a full low-cutoff replay.

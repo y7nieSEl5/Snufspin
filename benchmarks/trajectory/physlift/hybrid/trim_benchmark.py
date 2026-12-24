@@ -45,10 +45,10 @@ def load(root):
     return data, replay
 
 
-def measure(row, policy):
+def measure(row, policy, singleton=None):
     end, truth, scores, live, unknown = row
     cutoff, before, after, gap = policy
-    hits = select({"hit_peaks": scores}, cutoff)
+    hits = select({"hit_peaks": scores}, cutoff, singleton, before + after + gap)
     keep = windows(hits, end, before, after, gap)
 
     def covered(a, b):
@@ -77,10 +77,10 @@ def measure(row, policy):
     return c, keep
 
 
-def total(data, policy):
+def total(data, policy, singleton=None):
     result = Counter()
     for row in data.values():
-        result.update(measure(row, policy)[0])
+        result.update(measure(row, policy, singleton)[0])
     return result
 
 
@@ -89,17 +89,20 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--detail", type=float, nargs=4, metavar=("P", "PRE", "POST", "GAP"))
     parser.add_argument("--oracle", action="store_true")
+    parser.add_argument("--singleton", type=float, help="Apply to --detail replay")
     args = parser.parse_args()
+    if args.singleton is not None and not args.detail:
+        parser.error("--singleton requires --detail")
     data, replay = load(args.root)
     if args.detail:
         policy = args.detail
         for key, row in (data | replay).items():
-            if key in replay and policy[0] != .86:
+            if key in replay and (policy[0] != .86 or args.singleton is not None):
                 continue
-            c, keep = measure(row, policy)
+            c, keep = measure(row, policy, args.singleton)
             lost = [t for t in row[1] if not any(a <= t <= b for a, b in keep)]
             print(key, dict(c), lost, keep if key in replay else "")
-        print("pooled", dict(total(data, policy)))
+        print("pooled", dict(total(data, policy, args.singleton)))
         return
     if args.oracle:
         data = {k: (end, truth, [(t, 1) for t in truth], live, unknown)

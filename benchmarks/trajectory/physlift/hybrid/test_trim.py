@@ -23,3 +23,12 @@ class TrimTest(unittest.TestCase):
         c, _ = measure(row, (.4, 1, 1, 0))
         self.assertEqual((c["kept"], c["intact"], c["missed"]), (2, 0, 0))
         self.assertEqual((c["retained"], c["dead"], c["removed"]), (4, 6, 6))
+
+    def test_singletons(self):
+        row = dict(hit_peaks=[(30, .86), (15, .859), (7.7, .40), (1, .41), (16, .39)])
+        self.assertEqual(select(row, .4, .86, 6.7), [1, 7.7, 30])
+        self.assertEqual(select(row, .4), [1, 7.7, 15, 30])
+        toss = dict(hit_peaks=[(6.6, .649), (8.2, .993)])
+        self.assertEqual(select(toss, .4, .86, 6.7), [6.6, 8.2])
+        with self.assertRaises(ValueError):
+            select(dict(hits_s=[1], threshold=.4), .4, .86, 6.7)
