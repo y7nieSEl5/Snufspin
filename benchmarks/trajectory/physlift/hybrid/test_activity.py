@@ -7,7 +7,7 @@ import torch
 from activity_context import activity, net_targets, supervision
 from hand_toss import serve_arc, serve_window, partner_arc, throw_path
 from compete import contact_offset, refine_hits
-from features import WIDTH
+from features import CONTACT_RADIUS, WIDTH
 from path_net import court_ownership
 from tracks import inject_neighbor, latch_anchor, neighboring_track
 from test_parity import CAM
@@ -81,6 +81,20 @@ class ActivityTests(unittest.TestCase):
         scores = np.zeros(60)
         scores[20] = 0.92
         self.assertEqual(np.argmax(refine_hits(scores, np.nan_to_num(shift))), 27)
+
+    def test_outward_offsets_only_at_source_edges(self):
+        shifts = np.zeros(4500)
+        shifts[[0, 199, 200, 480, 4299, 4300, 4380, 4499]] = [
+            0.05, -0.05, -0.05, 0.05, 0.05, 0.05, 0.057, -0.05
+        ]
+        guarded = contact_offset(shifts, "soft0to35_guarded")
+        expected = shifts.copy()
+        expected[[199, 4300, 4380]] = 0
+        np.testing.assert_allclose(guarded, expected)
+        scores = np.zeros_like(shifts)
+        scores[4380] = 0.888
+        self.assertEqual(np.argmax(refine_hits(scores, guarded / CONTACT_RADIUS)), 4380)
+        np.testing.assert_allclose(contact_offset(shifts, "soft0to35"), shifts)
 
     def test_neighbor_projection_and_anchor(self):
         t = np.arange(121) / 60

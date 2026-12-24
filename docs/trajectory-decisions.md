@@ -171,7 +171,7 @@ Keep the Combined detector as the reference. Neither of the following changes im
 
 ## Rally detection with competing tracks
 
-**Use the frozen continuous track plus competing short tracks as the comparison model for further experiments.** Keep the live-play pipeline unchanged. The 29 recordings informed development. The six session groups measure transfer across those recordings, with no independent deployment test yet. [Architecture](architecture.md#experimental-rally-detection)
+**Use [hand_toss](../benchmarks/trajectory/physlift/hybrid/README.md) as the default neural hit detector on this branch.** Retain live-play for explicit historical comparisons. The 29 recordings informed calibration. G1 and G2 motivated the hand toss examples and timing guard, so neither provides independent validation of this release. [Architecture](architecture.md#experimental-rally-detection)
 
 | Comparison | Result and decision |
 | --- | --- |

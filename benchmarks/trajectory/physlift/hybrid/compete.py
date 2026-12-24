@@ -12,6 +12,7 @@ from features import ACTIVITY, CONTACT_RADIUS, POSE, RATE, WIDTH
 from path_net import AnchoredPathNet, court_ownership, local_support
 
 LENGTH = 360
+CONTEXT = 200  # 60 Hz ticks on each side of a scored interior
 
 
 class Clip:
@@ -271,9 +272,9 @@ def predict(models, key, trace=None, *, timing="soft35to70"):
         trace["fragments"] = np.empty_like(out)
         trace["weight"] = np.empty((n, 2))
     for start in range(0, n, 480):
-        left = max(0, start - 200)
+        left = max(0, start - CONTEXT)
         end = min(n, start + 480)
-        length = min(n, end + 200) - left
+        length = min(n, end + CONTEXT) - left
         x, index, *_ = batch([(clip, left)], length, "cuda")
         support = local_support(continuous[:, left : left + length], x, index)
         values = []
@@ -321,6 +322,14 @@ def predict(models, key, trace=None, *, timing="soft35to70"):
 
 def contact_offset(seconds, timing="soft35to70"):
     """Signed peak displacement in seconds for the evaluated timing policies."""
+    if timing == "soft0to35_guarded":
+        # Never move toward the missing side of a real clip boundary. Apply
+        # after joining crops so internal seams keep their normal corrections.
+        ticks = np.arange(len(seconds))
+        outward = ((ticks < CONTEXT) & (seconds < 0)) | (
+            (len(seconds) - 1 - ticks < CONTEXT) & (seconds > 0)
+        )
+        return np.where(outward, 0, contact_offset(seconds, "soft0to35"))
     if timing == "full":
         return seconds
     if timing == "hard35":

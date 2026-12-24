@@ -5,6 +5,11 @@ base=$HOME/Projects/snufspin-frame-tagger.CFaAGH/activity-v6
 tagger=$work/benchmarks/trajectory/rally-tagger
 py=$HOME/Projects/snufspin-players.DrYe14/.venv/bin/python
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+if [[ ${1:-} != --paired ]]; then
+    exec bash "$(dirname "$0")/../infer_hits.sh" "$@"
+fi
+# Reproduce the historical sealed comparison from its original staged directory.
+shift
 export PYTHONPATH="$work/compat:$tagger:$base:$base/benchmarks/trajectory/rally-tagger:$HOME/Projects/snufspin-tracker-benchmark/deps"
 (cd ../frozen-model && sha256sum -c model.sha256)
 sha256sum -c baseline.sha256

@@ -19,6 +19,8 @@ Preserve the source frame clock when exchanging observations. Keep measured poin
 
 ### Experimental rally detection
 
+The [default hit runner](../benchmarks/trajectory/physlift/hybrid/README.md) on this branch uses the frozen hand_toss ensemble. Its temporal decoder sees player activity, court ownership cues, live probability and net evidence. It exports hit times directly, with a directional guard on timing corrections near recording boundaries. The legacy paired benchmark remains available separately.
+
 On `experiment/physlift-rally`, the rally benchmark keeps several plausible ball paths alive until it scores events. This head runs in PyTorch. It can score hits and bounces without a Burn checkpoint. The learned Stage 2 flight fitter remains a separate downstream consumer. The default CLI on `main` still selects one WASB track.
 
 1. **Collect observations.** Combine full-frame, tiled and zoom WASB detections. The anchored run uses a 2×2 grid at step 2, keeps up to six peaks per tile at probability ≥0.15, then assigns component mass where available. Suppress duplicates within 7 native pixels. The separate weak-peak recovery stream is excluded.
