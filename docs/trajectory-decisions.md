@@ -4,7 +4,7 @@ The product workflow is on `main`. Research comparisons include `development/sho
 
 ## Current rally pipeline
 
-Use [the architecture map](architecture.md#match-analysis-across-branches) to locate the implementation. Keep the older live-play engine as a benchmark. The neural runner is the development default. The standalone CLI on `main` is unchanged.
+Use [the architecture map](architecture.md#match-analysis-across-branches) to locate the implementation. Keep the older live-play engine as a benchmark. The [integrated replay runner](rally-replay.md) combines the frozen detector, independent edit list, Stage 2 physics and downstream shot labels. The standalone tracker remains available.
 
 | Decision | Evidence and limits |
 | --- | --- |

@@ -2,6 +2,7 @@
 
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from path_net import AnchoredPathNet, PathNet
 
 def archive():
     sys.path[:0] = [
-        str(TAG / "activity-v6/benchmarks/trajectory/rally-tagger"),
+        os.environ.get("RALLY_HELPERS", str(TAG / "activity-v6/benchmarks/trajectory/rally-tagger")),
         str(TAG / "activity-v6"),
     ]
     import joint_eval

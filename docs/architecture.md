@@ -2,9 +2,11 @@
 
 Snufspin analyzes a fixed-camera tennis recording **events first**. The rally detector works from calibrated image observations and player movement. A hit can justify keeping video even when there is too little evidence to reconstruct a shot.
 
-## Match analysis across branches
+<a id="match-analysis-across-branches"></a>
 
-This diagram maps the framework across branches. Solid arrows show the processing paths. Dashed arrows mark handoffs that still need integration. For commands available from a checkout of `main`, see [the standalone pipeline](#1-pipeline-and-data-contracts).
+## Integrated match analysis
+
+[Run the integrated pipeline](rally-replay.md) on the prepared CUDA host. The [standalone commands](#1-pipeline-and-data-contracts) also work independently.
 
 ```mermaid
 flowchart TD
@@ -17,26 +19,25 @@ flowchart TD
     D --> E
     E["4 · AnchoredPathNet<br/>Continuous path, competing tracks, activity and ownership"]
     E -->|"peaks ≥ 0.40"| T["5a · Trim windows<br/>Source-time edit list"]
-    E -. "hits ≥ 0.86 plus shot windows" .-> F["5b · Stage 2<br/>Ray depth, cleanliness, phase and two-arc ODE"]
+    E -->|"hits ≥ 0.86 plus shot windows"| F["5b · Stage 2<br/>Ray depth, cleanliness, phase and two-arc ODE"]
     P --> L
-    E -. "contact times and hitter" .-> L
+    E -->|"contact times"| L
     F --> L["6 · Shot labels<br/>Serve, forehand, backhand, volley, overhead"]
-    T -. "apply edits" .-> O["7 · Replay and overlays<br/>Speed, landing, bounce, spin and labels when supported"]
+    T -->|"apply edits"| O["7 · Replay and overlays<br/>Speed, landing, bounce, spin and labels when supported"]
     F --> O
-    L -. "attach labels" .-> O
+    L -->|"attach labels"| O
 ```
 
 ### Where the stages live
 
-| Stage | Branch and entry point | Contract |
+| Stage | Entry point | Contract |
 | --- | --- | --- |
-| 1–3 and 7 | `main` provides calibration, player slots, stride-one WASB and rendering | Preserve the video hash, native pixel grid and exposure timestamps. The multi-scale capture runs with the rally detector. |
-| 4 | `development/rally-events` · [hit runner](https://github.com/y7nieSEl5/Snufspin/blob/d62f6fd998e9cef7622ab207f4d4da0cc0cb6c3d/benchmarks/trajectory/physlift/hybrid/README.md) | The frozen PyTorch `hand_toss` ensemble uses both players, court ownership and a guarded timing offset. The network scores hits, bounces, net contacts and live play. The default JSON exports `hits_s` and diagnostic net candidates. Internal heads are not all exported. |
-| 5a | `development/hit-trimming` · [edit generator](https://github.com/y7nieSEl5/Snufspin/blob/d62f6fd998e9cef7622ab207f4d4da0cc0cb6c3d/benchmarks/trajectory/physlift/hybrid/trim_hits.py) | This branch adds scored `hit_peaks`. Keep 2.0 s before and 2.2 s after each qualifying peak. Bridge gaps up to 2.5 s, including edges. With no qualifying peak, flag and retain the whole clip. Output is JSON, with no extra model or video rewrite. |
-| 5b | `development/shot-physics` · [Rust solver](https://github.com/y7nieSEl5/Snufspin/blob/8d179bd6db9cce7e2bd9b5019d9630cf27396184/rust/shot-model/src/two_arc_ode.rs) | Assemble adjacent contacts and measured tracks on the original clock, then supply the camera and shot-relative times. Burn predicts depth, cleanliness and phase. The two-arc RK4 fit models gravity, drag, Magnus force and rebound. Retain the single midpoint depth prior. |
-| 6 | `development/shot-classification` · [classification rules](https://github.com/y7nieSEl5/Snufspin/blob/ff38926f091a58917f8ffaba06661f87819701d5/snufspin/shot_classification.py) | Use the preceding opponent shot and player pose. Preserve unknown values when timing, bounce or clearance evidence is missing. |
-
-**Integration boundary.** A list of hit times lacks shot windows, hitter identity and the observations needed for a fit. Build those records before invoking Stage 2. Run classification on the original clock and map the results to the edit list only when rendering. The trim script cannot recover low-score peaks from an older thresholded hit list. Regenerate the scores for 0.40 trimming.
+| 1–3 | [Capture](../benchmarks/trajectory/physlift/hybrid/capture_rally.py) | Check video hash, calibration and exposure clock. Combine full-frame and far-court WASB with the 30 Hz pose stream. |
+| 4 | [Event inference](../benchmarks/trajectory/physlift/hybrid/blind/hybrid_infer.py) | Add the 2×2 step-2 tiled stream. The frozen hand_toss ensemble exports full scored peaks, hits at 0.86 and diagnostic net calls. |
+| 5a | [Edit list](../benchmarks/trajectory/physlift/hybrid/trim_hits.py) | Protect 2.0 s before and 2.2 s after each peak at 0.40. Bridge gaps up to 2.5 s including edges. |
+| 5b | [Shot assembly](../snufspin/rally_pipeline.py) and [Stage 2](../rust/shot-model/src/stage2_inference.rs) | Fit candidate paths in shot-relative time. Use learned depth, cleanliness and phase, a midpoint prior and the two-arc RK4 ODE. Fall back to one arc or abstain. |
+| 6 | [Classification](../snufspin/shot_classification.py) | Infer hitter direction from the incoming fitted path. Use player poses and the preceding opponent shot on the original clock. |
+| 7 | [Replay](../snufspin/rally_render.py) | Sample original timestamps inside the independent edit intervals and render the shot history, traces and landing map. |
 
 ### How a contact becomes a shot label
 
@@ -61,13 +62,13 @@ The standalone commands and experimental runners share video and observation con
 | Historical rally events and reconstruction on `benchmark/live-play` | The Rust crate in `rust/shot-model` trains and runs Burn models. | Frame scores, events, fitted trajectories and model metadata |
 | Optional trajectory selection on `development/wasb-recovery` | Python calls an external shot-model executable with a Stage 2 checkpoint. | Candidate tracks and shot windows in JSONL, followed by fitted alternatives |
 
-A Python checkout can consume saved predictions without containing Rust source. Running the experimental selector from scratch requires a compatible binary and checkpoint in addition to the Python dependencies. The default tracker and single-flight fitter on `main` require neither. The [selector instructions](https://github.com/y7nieSEl5/Snufspin/blob/5ee3a45b6c3935682f672b1f9e93bb0eab91df08/benchmarks/recovery/selector.md) describe the separate invocation.
+Replaying saved predictions does not need a Rust build. The integrated runner builds on the merged Rust solver and a separately staged checkpoint. Running the experimental selector from scratch requires a compatible binary and checkpoint in addition to the Python dependencies. The default tracker and single-flight fitter on `main` require neither. The [selector instructions](https://github.com/y7nieSEl5/Snufspin/blob/5ee3a45b6c3935682f672b1f9e93bb0eab91df08/benchmarks/recovery/selector.md) describe the separate invocation.
 
 Preserve the source frame clock when exchanging observations. Keep measured points separate from interpolated positions and fitted trajectories. In the analysis renderers, solid cyan and orange trails show the fit before and after a bounce. Use `--debug-detections` to inspect the raw white points against that fit.
 
 ### How the rally encoder combines tracks
 
-On `development/rally-events`, the rally benchmark keeps several plausible ball paths alive until it scores events. This head runs in PyTorch. It can score hits and bounces without a Burn checkpoint. The learned Stage 2 flight fitter remains a separate downstream consumer. The default CLI on `main` still selects one WASB track.
+The integrated detector keeps several plausible ball paths alive until it scores events. This head runs in PyTorch. It can score hits and bounces without a Burn checkpoint. The learned Stage 2 flight fitter remains a separate downstream consumer. The standalone `track` command still selects one WASB track.
 
 1. **Collect observations.** Combine full-frame, tiled and zoom WASB detections. The anchored run uses a 2×2 grid at step 2, keeps up to six peaks per tile at probability ≥0.15, then assigns component mass where available. Suppress duplicates within 7 native pixels. The separate weak-peak recovery stream is excluded.
 2. **Link short tracks.** Keep each linked ID as a variable-length sequence without a fixed top-K cutoff. On a 60 Hz timeline, encode observation time offsets, camera rays, valid ground intersections, incoming and outgoing motion, and available player context. The grid preserves the time offset of a measurement rather than treating each tick as a new observation.
