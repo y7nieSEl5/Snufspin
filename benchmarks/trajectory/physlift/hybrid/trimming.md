@@ -54,7 +54,7 @@ The reference-hit control still leaves 75.4 s of downtime and loses 9.8 s
 of labeled play. Better contact selection alone has limited scope with this
 padding. Next assess short resets and isolated contacts on new full matches.
 
-G1/G2 have archived calls only at .86. That replay saves 70.0 of 150.0 s
+The original G1/G2 archive contains calls only at .86. That replay saves 70.0 of 150.0 s
 and retains 38/40 hits. It cuts G1 at 0 and G2 at 42.943 s, keeps the G1
 throw at 22.267 s and extends the preceding rally through the 46.3 s
 redirect. These results do not evaluate .40.
@@ -104,4 +104,29 @@ observation on two windows without downtime labels.
 
 G2's documented 6.600 s toss and 8.200 s serve share a window under both
 rules. G1's .975 throw and .887 redirect exceed the high threshold.
-These are deductions from documented scores, not a full low-cutoff replay.
+The full replay below confirms both observations.
+
+## Watch a v1 edit
+
+Run after `infer_hits.sh` using the same encoded source that was scored.
+The renderer checks its hash. Use FFmpeg with libass, x264 and AAC.
+
+```sh
+python3 "$hybrid/render_trim.py" raw/g1/clip.mp4 hits/g1.json g1.mp4 > g1-edit.json
+```
+
+The renderer uses the flat .40 rule above. No singleton suppression.
+The strip above the picture shows source time, the retained interval
+number and the skipped duration immediately preceding it. Green HIT
+marks a detector call at .86 or above. Amber TRIM PEAK marks weaker
+evidence used only to retain footage. The number is the model score.
+Cuts snap to the nearest 30 fps frame for review. Audio uses the same
+grid of 1,600 samples at 48 kHz. The JSON contains the unrounded source
+intervals and expected output frame count.
+
+Fresh full-peak replay on the original G1/G2 windows used the guarded
+timing policy. Both input hashes match the reviewed clocks. G1 kept 27/27
+marked times in 56.0 s and G2 kept 13/13 in 62.6 s. At source time 0
+on G1, a .743 peak protected the first mark. On G2, a .671 peak at
+42.917 s protected the 42.943 s mark. G1 still retains the partner throw.
+Each recording produced four kept intervals. These are development checks.
