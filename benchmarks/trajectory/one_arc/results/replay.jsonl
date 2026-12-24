@@ -1,0 +1,17 @@
+{"id": "b1-0002", "players": 0, "neighbors": 0, "net": true, "speed_kmh": 74.80859693510654}
+{"id": "b1-0011", "players": 0, "neighbors": 0, "net": true, "speed_kmh": 65.95663727882989}
+{"id": "b2-0006", "players": 0, "neighbors": 2, "net": false, "speed_kmh": 41.85751831537158}
+{"id": "b2-0019", "players": 0, "neighbors": 1, "net": true, "speed_kmh": 63.03761711472435}
+{"id": "g1-0001", "players": 0, "neighbors": 1, "net": false, "speed_kmh": null, "reason": "rejected"}
+{"id": "g1-0003", "players": 0, "neighbors": 2, "net": false, "speed_kmh": 69.50095415595275}
+{"id": "g1-0005", "players": 0, "neighbors": 2, "net": false, "speed_kmh": 60.74760009420584}
+{"id": "g1-0012", "players": 0, "neighbors": 2, "net": false, "speed_kmh": 77.66855508897818}
+{"id": "g1-0015", "players": 0, "neighbors": 1, "net": false, "speed_kmh": 58.10405189984184}
+{"id": "g1-0016", "players": 0, "neighbors": 0, "net": true, "speed_kmh": null, "reason": "rejected"}
+{"id": "g1-0020", "players": 0, "neighbors": 1, "net": false, "speed_kmh": 68.01870021283379}
+{"id": "g1-0021", "players": 0, "neighbors": 0, "net": false, "speed_kmh": 74.13128601504643}
+{"id": "g1-0022", "players": 0, "neighbors": 0, "net": false, "speed_kmh": 56.81286300348341}
+{"id": "g1-0023", "players": 0, "neighbors": 1, "net": false, "speed_kmh": 58.50377575408065}
+{"id": "g1-0025", "players": 0, "neighbors": 1, "net": false, "speed_kmh": null, "reason": "rejected"}
+{"id": "g1-0026", "players": 0, "neighbors": 0, "net": true, "speed_kmh": null, "reason": "rejected"}
+{"id": "g2-0010", "players": 0, "neighbors": 2, "net": false, "speed_kmh": 60.6062695296599}

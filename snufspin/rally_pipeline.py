@@ -198,7 +198,7 @@ def resolve(events, options, poses, predictions):
     return events["hits"], shots, physics
 
 
-def analyze(root, key, output, binary, checkpoint):
+def analyze(root, key, output, binary, checkpoint, *, one_arc=False):
     folder = root / "raw" / key
     video = folder / "clip.mp4"
     track = read(folder / "contact.jsonl")
@@ -220,6 +220,9 @@ def analyze(root, key, output, binary, checkpoint):
         if set(predictions) != {r["id"] for r in rows}:
             raise ValueError("Stage 2 returned mismatched shots")
     shown, shots, physics = resolve(events, options, poses, predictions)
+    if one_arc:
+        from benchmarks.trajectory.one_arc.replay import diagnostics
+        write_rows(output/"one-arc.jsonl", diagnostics(shown, shots, physics, poses, predictions))
     detector_hits = [e for e in shown if not e.get("recovered")]
     write_rows(output/"events.jsonl", [dict(events, hits=shown, detector_hits=detector_hits)])
     write_rows(output/"shots.jsonl", shots.values())
@@ -236,5 +239,6 @@ if __name__ == "__main__":
     parser.add_argument("key")
     for name in ("output", "binary", "checkpoint"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--one-arc", action="store_true", help="save experimental one-arc fits separately")
     args = parser.parse_args()
-    analyze(args.root, args.key, args.output, args.binary, args.checkpoint)
+    analyze(args.root, args.key, args.output, args.binary, args.checkpoint, one_arc=args.one_arc)
