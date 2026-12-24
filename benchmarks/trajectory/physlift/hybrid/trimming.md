@@ -1,0 +1,78 @@
+# Hit-window trimming baseline
+
+Use **0.40 for edit decisions** and leave the contact list at 0.86. Keep 2 s before
+and 2.2 s after each qualifying peak. Retain gaps of at most 2.5 s, including at
+the recording edges. This joins hits up to 6.7 s apart. If no peaks qualify,
+keep the entire recording and flag it. No bounce, net or player rules.
+
+Run `python3 trim_hits.py hits/g1.json 75.008266` with the actual source duration
+in seconds. The output is a JSON edit list in source seconds. New hand_toss
+exports include hit_peaks alongside hits_s. For older files use
+`--cutoff 0.86` or regenerate scores. No source video is modified.
+
+## Development replay
+
+The full grid covers 640 combinations of cutoff, lead, tail and merge gap.
+These rows vary only the cutoff with the padding above. One-second context
+requires continuous coverage on both sides of each reference hit, clipped
+at the source edges. Saved time includes all removed footage, even mistakes.
+
+| Cutoff | Hits kept / 690 | With 1 s context | Saved / 2003.2 s | Live kept / 787.8 s | Downtime removed / 293.9 s |
+|---|---:|---:|---:|---:|---:|
+| .09 | 690 | 690 | 205.9 | 782.7 | 118.2 |
+| .20 | 689 | 687 | 285.0 | 777.6 | 153.6 |
+| .40 | 689 | 685 | 361.8 | 777.6 | 172.3 |
+| .50 | 687 | 682 | 407.6 | 777.6 | 177.2 |
+| .60 | 686 | 679 | 462.9 | 775.8 | 188.3 |
+| .86 | 654 | 638 | 675.0 | 769.0 | 204.4 |
+| Reference hits only | 690 | 690 | 583.7 | 778.0 | 218.5 |
+
+All 29 out-of-fold recordings contribute to hit coverage and saved time.
+Only P2/P3, T1–3 and V5 have live intervals. Treat their complement outside
+unknown regions as downtime. These are approximate boundaries. The archived
+calibration file filters peaks around unknown and approximate labels before
+replay and predates the clip-edge timing guard. V5 is particularly sensitive
+to that filtering. This sweep selects settings on the same development data.
+
+At .40 the output has 34 internal joins. All 29 recordings have qualifying
+peaks. Of 67 live spans, 59 survive in full. Of 61 with marked contacts,
+60 retain the uninterrupted interval from first through last mark.
+The sole lost hit is V5 at 137.383 s, a single mark in a 0.616 s labeled
+island surrounded by unknown time. Some spans touch and six have no hits,
+so these counts cannot establish point recall.
+
+| Clip | Live seconds lost | Downtime seconds removed / available |
+|---|---:|---:|
+| P2 | 0 | 41.87 / 63.37 |
+| P3 | 5.38 | 36.02 / 49.43 |
+| T1 | 0 | 6.08 / 34.30 |
+| T2 | 0 | 11.25 / 28.43 |
+| T3 | 0.25 | 19.97 / 53.74 |
+| V5 | 4.58 | 57.15 / 64.60 |
+
+The reference-hit control still leaves 75.4 s of downtime and loses 9.8 s
+of labeled play. Better contact selection alone has limited scope with this
+padding. Next assess short resets and isolated contacts on new full matches.
+
+G1/G2 have archived calls only at .86. That replay saves 70.0 of 150.0 s
+and retains 38/40 hits. It cuts G1 at 0 and G2 at 42.943 s, keeps the G1
+throw at 22.267 s and extends the preceding rally through the 46.3 s
+redirect. These results do not evaluate .40.
+
+## Reproduce
+
+Stage trim_hits.py, trim_benchmark.py and test_trim.py with the following
+files by basename from outputs. The input root argument contains the motion
+audit's meta.json and live.jsonl.
+
+- hand-toss-net-01/frozen-model/oof-peaks.json and hand-toss-net-01/predictions.json
+- blind-head-to-head-01/annotations/reviewed.json and blind-head-to-head-01/review/g{1,2}.json
+
+```sh
+python3 -m unittest test_trim
+root=$HOME/Projects/snufspin-motioneval.vHNMPD
+python3 trim_benchmark.py "$root" > grid.csv
+python3 trim_benchmark.py "$root" --detail .4 2 2.2 2.5
+python3 trim_benchmark.py "$root" --detail .86 2 2.2 2.5
+python3 trim_benchmark.py "$root" --oracle
+```
