@@ -133,7 +133,7 @@ Average speed is the summed 3D sample-to-sample distance divided by elapsed vide
 
 ## Credits
 
-See the [project credits](CREDITS.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+See the [project credits](CREDITS.md) for model authors, research references, datasets and benchmark implementations. The [third-party notices](THIRD_PARTY_NOTICES.md) include license texts and dataset attribution.
 
 ## Fixed-camera court calibration
 
