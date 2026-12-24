@@ -1,6 +1,6 @@
 # Rally hit detection
 
-The default detector on `experiment/physlift-rally` is **hand_toss**. Use [infer_hits.sh](infer_hits.sh) from a prepared recording directory on sc4. Keep the hybrid and ball_pool directories next to each other. The launcher uses the existing CUDA environment and the checkpoint package at `outputs/hand-toss-net-01/frozen-model` relative to the checkout. Set `HAND_TOSS_MODEL` to point at a staged copy. The [manifest](hand_toss.sha256) pins the two checkpoints, calibration peaks and policy.
+The default detector on `development/rally-events` is **hand_toss**. Use [infer_hits.sh](infer_hits.sh) from a prepared recording directory on sc4. Keep the hybrid and ball_pool directories next to each other. The launcher uses the existing CUDA environment and the checkpoint package at `outputs/hand-toss-net-01/frozen-model` relative to the checkout. Set `HAND_TOSS_MODEL` to point at a staged copy. The [manifest](hand_toss.sha256) pins the two checkpoints, calibration peaks and policy.
 
 ```sh
 cd "$recording_dir"
