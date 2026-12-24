@@ -1,0 +1,52 @@
+{
+  "mar9-02": {
+    "marked_frame": 983,
+    "reason": "unsupported_gap"
+  },
+  "mar9-03": {
+    "marked_frame": 1081,
+    "reason": "unsupported_gap"
+  },
+  "mar9-04": {
+    "marked_frame": 2135,
+    "reason": null,
+    "shared_frames": [
+      2080,
+      2085,
+      2090,
+      2096,
+      2098,
+      2120,
+      2130
+    ],
+    "last_detection_gap_s": 0.016683000000000447,
+    "baseline_height_at_mark_m": 0.037917566251756504,
+    "arms": {
+      "baseline": {
+        "path_m": 3.5799376348740677,
+        "speed_kmh": 0.970617794073713,
+        "range_offset_m": 0.0
+      },
+      "marked_hard": {
+        "path_m": 3.6496222014700916,
+        "speed_kmh": 0.7720297595389605,
+        "range_offset_m": 0.07527086841995315
+      },
+      "marked_soft": {
+        "path_m": 3.616412874510556,
+        "speed_kmh": 0.8666142401910849,
+        "range_offset_m": 0.03942946158085064
+      },
+      "early_soft": {
+        "path_m": 4.365246368694019,
+        "speed_kmh": 1.2479391334544256,
+        "range_offset_m": 0.8369764790888895
+      },
+      "late_soft": {
+        "path_m": 2.897158422919053,
+        "speed_kmh": 2.9496921300160244,
+        "range_offset_m": -0.7542283089740036
+      }
+    }
+  }
+}

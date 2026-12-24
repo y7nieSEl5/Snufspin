@@ -1,0 +1,233 @@
+<section id="snufspin-bounce-review">
+  <h2>CalTennis bounce review</h2>
+  <div class="viz-row" data-toolbar>
+    <label class="form-label" for="snuf-flight">Flight</label>
+    <select id="snuf-flight" class="form-select"></select>
+    <output id="snuf-total" class="text-small"></output>
+  </div>
+  <div class="viz-row" data-toolbar>
+    <button type="button" class="btn" id="snuf-prev" aria-label="Previous frame">← Frame</button>
+    <input type="range" step="1" class="form-range" id="snuf-frame" aria-label="Excerpt frame">
+    <button type="button" class="btn" id="snuf-next" aria-label="Next frame">Frame →</button>
+    <button type="button" class="btn btn-ghost" id="snuf-jump">Jump to bounce</button>
+  </div>
+  <output id="snuf-position" class="tabular-nums"></output>
+  <canvas id="snuf-image" class="cursor-interaction" aria-label="Full video frame above a zoomed crop. Click the ball center on the bounce frame."></canvas>
+  <div class="viz-row" data-toolbar>
+    <label class="form-check"><input type="checkbox" class="form-check-input" id="snuf-overlay" checked> Show WASB point</label>
+    <button type="button" class="btn" id="snuf-flag" aria-pressed="false">Flag this frame</button>
+    <button type="button" class="btn" id="snuf-accept">Confirm suggested bounce</button>
+    <button type="button" class="btn btn-ghost" id="snuf-unjudgeable">Bounce unclear</button>
+    <button type="button" class="btn btn-ghost" id="snuf-clear">Clear bounce mark</button>
+  </div>
+  <output id="snuf-mark" aria-live="polite"></output>
+  <div class="viz-row" data-toolbar>
+    <button type="button" class="btn btn-primary" id="snuf-submit">Send review to Codex</button>
+    <button type="button" class="btn btn-ghost" id="snuf-export">Show review JSON</button>
+  </div>
+  <textarea class="form-control" id="snuf-json" aria-label="Review JSON to copy" rows="6" readonly hidden></textarea>
+  <p id="snuf-error" class="text-destructive" role="alert"></p>
+</section>
+<style>
+  #snufspin-bounce-review {display: grid; gap: calc(var(--font-size-base) * .5);}
+  #snufspin-bounce-review [data-toolbar] {align-items: center; justify-content: flex-start;}
+  #snufspin-bounce-review #snuf-frame {width: min(38%, 20rem); flex: 1 1 7rem; min-width: 5rem;}
+  #snufspin-bounce-review #snuf-flight {width: auto; max-width: 100%;}
+  #snufspin-bounce-review #snuf-image {width: min(100%, 35rem); height: auto; display: block;}
+  #snufspin-bounce-review #snuf-json[hidden] {display: none;}
+  #snufspin-bounce-review #snuf-error:empty {display: none;}
+</style>
+<script id="snufspin-pilot-data" type="application/json">__PILOT_MEDIA__</script>
+<script>
+(() => {
+  const root = document.getElementById('snufspin-bounce-review');
+  const { flights, geometry } = JSON.parse(document.getElementById('snufspin-pilot-data').textContent);
+  const byId = (id) => root.querySelector('#snuf-' + id);
+  const flightPicker = byId('flight');
+  const slider = byId('frame');
+  const canvas = byId('image');
+  const ctx = canvas.getContext('2d');
+  const colorProbe = document.createElement('span');
+  colorProbe.hidden = true;
+  root.append(colorProbe);
+  canvas.width = geometry.width;
+  canvas.height = geometry.topHeight + geometry.detailHeight;
+  let flight, frame, proxy, paintedFrame;
+  let edits = {};
+  let changed = false;
+
+  const snapshot = () => ({version: 1, flights: edits});
+  const host = () => window.openai;
+  const current = () => edits[flight.id] ?? {incorrect_frames: []};
+  const currentFrameData = () => flight.frames[frame - flight.first];
+
+  function paint() {
+    if (!proxy || proxy.seeking || proxy.readyState < 2 || Math.abs(proxy.currentTime - proxyTime()) > .02) return;
+    ctx.drawImage(proxy, 0, 0, canvas.width, canvas.height);
+    paintedFrame = frame;
+    const [left, top, x, y] = currentFrameData();
+    const mark = (px, py, color, radius) => {
+      const ring = (a, b) => {
+        ctx.beginPath();
+        ctx.arc(a, b, radius, 0, Math.PI * 2);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      };
+      ring(px * geometry.width / geometry.sourceWidth, py * geometry.topHeight / geometry.sourceHeight);
+      const cropX = (px - left) / geometry.cropWidth;
+      const cropY = (py - top) / geometry.cropHeight;
+      if (cropX >= 0 && cropX < 1 && cropY >= 0 && cropY < 1) {
+        ring(cropX * geometry.width, geometry.topHeight + cropY * geometry.detailHeight);
+      }
+    };
+    const color = (token, fallback) => {
+      colorProbe.style.color = `var(${token}, var(${fallback}, var(--foreground)))`;
+      return getComputedStyle(colorProbe).color;
+    };
+    if (byId('overlay').checked && x !== null) mark(x, y, color('--yellow', '--viz-series-4'), 4.5);
+    const bounce = current().bounce;
+    if (bounce?.status === 'confirmed' && bounce.frame === frame) {
+      mark(bounce.x_px, bounce.y_px, color('--green', '--viz-series-2'), 6);
+    } else if (!bounce && frame === flight.bounce) {
+      mark(...flight.guess, color('--blue', '--viz-series-1'), 6.5);
+    }
+  }
+
+  function render() {
+    const review = current();
+    const flagged = review.incorrect_frames.includes(frame);
+    const bounce = review.bounce;
+    const elapsed = currentFrameData()[4];
+    byId('position').textContent = `Frame ${frame} · ${elapsed.toFixed(3)} s · contact ${flight.contact} · suggested bounce ${flight.bounce}`;
+    byId('prev').disabled = frame <= flight.first;
+    byId('next').disabled = frame >= flight.last;
+    byId('flag').textContent = flagged ? 'Unflag this frame' : 'Flag this frame';
+    byId('flag').setAttribute('aria-pressed', flagged);
+    byId('accept').disabled = frame !== flight.bounce || Boolean(bounce);
+    byId('clear').disabled = !bounce;
+    byId('submit').disabled = byId('export').disabled = Object.keys(edits).length === 0;
+    const reviewed = Object.values(edits).filter((entry) => entry.bounce).length;
+    byId('total').textContent = `${reviewed} of ${flights.length} bounces reviewed`;
+    const detail = bounce?.status === 'confirmed'
+      ? `Bounce marked at frame ${bounce.frame}, (${bounce.x_px}, ${bounce.y_px}) px`
+      : bounce ? 'Bounce marked unclear' : 'Bounce awaiting review';
+    byId('mark').textContent = `${detail} · ${review.incorrect_frames.length} flagged frames`;
+    byId('json').value = JSON.stringify(snapshot(), null, 2);
+    paint();
+  }
+
+  function save(review) {
+    changed = true;
+    if (review.bounce || review.incorrect_frames.length) edits[flight.id] = review;
+    else delete edits[flight.id];
+    render();
+    host()?.setWidgetState?.({modelContent: snapshot(), privateContent: {flight: flight.id, frame}})?.catch(() => {});
+  }
+
+  function proxyTime() {
+    return (frame - flight.first + .25) / geometry.fps;
+  }
+
+  function go(index) {
+    frame = Math.min(flight.last, Math.max(flight.first, index));
+    slider.value = frame;
+    if (proxy.readyState && Math.abs(proxy.currentTime - proxyTime()) > .001) {
+      paintedFrame = undefined;
+      proxy.currentTime = proxyTime();
+    }
+    render();
+  }
+
+  function select(id, index) {
+    flight = flights.find((item) => item.id === id) ?? flights[0];
+    flightPicker.value = flight.id;
+    slider.min = flight.first;
+    slider.max = flight.last;
+    paintedFrame = undefined;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    byId('error').textContent = '';
+    const video = document.createElement('video');
+    proxy = video;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.addEventListener('loadedmetadata', () => { if (video === proxy) go(frame); });
+    video.addEventListener('loadeddata', () => { if (video === proxy) paint(); });
+    video.addEventListener('seeked', () => { if (video === proxy) paint(); });
+    video.addEventListener('error', () => {
+      if (video === proxy) byId('error').textContent = 'This browser could not decode the video frames.';
+    });
+    video.src = `data:video/mp4;base64,${flight.media}`;
+    go(index ?? current().bounce?.frame ?? flight.bounce);
+  }
+
+  function markBounce(x, y) {
+    if (frame <= flight.contact + 3) {
+      byId('error').textContent = 'Choose a bounce frame after the racket contact.';
+      return;
+    }
+    const roundedPixel = (value, size) => Math.max(0, Math.min(size - .1, Math.round(value * 10) / 10));
+    byId('error').textContent = '';
+    save({...current(), bounce: {status: 'confirmed', frame,
+      x_px: roundedPixel(x, geometry.sourceWidth), y_px: roundedPixel(y, geometry.sourceHeight)}});
+  }
+
+  canvas.addEventListener('click', (event) => {
+    if (paintedFrame !== frame) return;
+    const box = canvas.getBoundingClientRect();
+    const u = (event.clientX - box.left) * canvas.width / box.width;
+    const v = (event.clientY - box.top) * canvas.height / box.height;
+    const [left, top] = currentFrameData();
+    if (v < geometry.topHeight) markBounce(u * geometry.sourceWidth / geometry.width, v * geometry.sourceHeight / geometry.topHeight);
+    else markBounce(left + u * geometry.cropWidth / geometry.width, top + (v - geometry.topHeight) * geometry.cropHeight / geometry.detailHeight);
+  });
+  for (const option of flights) flightPicker.add(new Option(option.label, option.id));
+  flightPicker.addEventListener('change', () => select(flightPicker.value));
+  slider.addEventListener('input', () => go(Number(slider.value)));
+  byId('prev').addEventListener('click', () => go(frame - 1));
+  byId('next').addEventListener('click', () => go(frame + 1));
+  byId('jump').addEventListener('click', () => go(current().bounce?.frame ?? flight.bounce));
+  byId('overlay').addEventListener('change', paint);
+  byId('flag').addEventListener('click', () => {
+    const flagged = new Set(current().incorrect_frames);
+    if (flagged.has(frame)) flagged.delete(frame); else flagged.add(frame);
+    save({...current(), incorrect_frames: [...flagged].sort((a, b) => a - b)});
+  });
+  byId('accept').addEventListener('click', () => markBounce(...flight.guess));
+  byId('unjudgeable').addEventListener('click', () => save({...current(), bounce: {status: 'unjudgeable'}}));
+  byId('clear').addEventListener('click', () => {
+    const {incorrect_frames} = current();
+    save({incorrect_frames});
+  });
+  const revealJson = () => {
+    byId('json').hidden = false;
+    byId('json').focus();
+    byId('json').select();
+  };
+  byId('export').addEventListener('click', revealJson);
+  byId('submit').addEventListener('click', async () => {
+    if (!host()?.sendFollowUpMessage) return revealJson();
+    try {
+      await host().sendFollowUpMessage({
+        title: 'Send CalTennis bounce review',
+        prompt: 'Apply these CalTennis pilot review marks and rerun the affected flight and landing evaluations. ' +
+          'Frames and coordinates refer to the decoded pilot excerpts.\n\n' + JSON.stringify(snapshot()),
+      });
+    } catch (error) {
+      byId('error').textContent = 'Could not send the review. Copy the JSON below into this chat.';
+      revealJson();
+    }
+  });
+
+  function restore(state) {
+    if (state?.modelContent?.version === 1) edits = state.modelContent.flights;
+    select(state?.privateContent?.flight, state?.privateContent?.frame);
+  }
+  restore(host()?.widgetState);
+  window.addEventListener('openai:set_globals', (event) => {
+    const state = event.detail?.globals?.widgetState;
+    if (state && !changed) restore(state);
+  });
+})();
+</script>
