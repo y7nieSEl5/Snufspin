@@ -1,0 +1,64 @@
+{
+  "dataset_revision": "6a37683d67e812cf50803c13e210a21a7bd024c5",
+  "n": 126,
+  "directions": {
+    "positive_x": 63,
+    "negative_x": 63
+  },
+  "conclusion": "Stored spin strongly matches body-local MuJoCo angular velocity with initially world-aligned body; a consistent world conversion fixes bounce interpretation but leaves negative Magnus relation before and after impact.",
+  "limits": [
+    "Generator/exporter source not found in public repositories searched.",
+    "Initial body orientation inferred as identity, not supplied in the seven exported arrays.",
+    "Ball orientation reconstructed numerically; finite differences and inertia/contact approximation limit precision."
+  ],
+  "method": "Read-only stratified hashed training sample, 128 requested, 2 excluded for short bounce support. Integrate body-frame angular velocity, compare world-frame impulse and aerodynamic transverse acceleration. Six quadrature/initial-time variants checked.",
+  "metrics": {
+    "flight_cosine": {
+      "median": -0.999999698030297,
+      "p10": -0.9999999657349861,
+      "p90": -0.9999979690343668,
+      "positive": 0,
+      "negative": 126
+    },
+    "flight_coefficient": {
+      "median": -0.0010032103965986207,
+      "p10": -0.0010038021797176637,
+      "p90": -0.0010021941069705306,
+      "positive": 0,
+      "negative": 126
+    },
+    "bounce_cosine": {
+      "median": 0.9995621126036975,
+      "p10": 0.9966062996587047,
+      "p90": 0.9999036154563123,
+      "positive": 126,
+      "negative": 0
+    },
+    "bounce_scale": {
+      "median": 1.1973889130636648,
+      "p10": 1.0752507195290963,
+      "p90": 1.3080009986001593,
+      "positive": 126,
+      "negative": 0
+    },
+    "outgoing_cosine": {
+      "median": -0.9996629115419002,
+      "p10": -0.9999873837402049,
+      "p90": -0.992996357502743,
+      "positive": 0,
+      "negative": 126
+    },
+    "outgoing_coefficient": {
+      "median": -0.0010024553414706254,
+      "p10": -0.0010073093914583753,
+      "p90": -0.0009720448107718154,
+      "positive": 0,
+      "negative": 126
+    }
+  },
+  "primary_sources": [
+    "https://huggingface.co/datasets/XSpaceCoderX/AD-Trajectories",
+    "https://mujoco.readthedocs.io/en/stable/overview.html#floating-objects"
+  ],
+  "raw_audit_sha256": "79f05663662428635725eb176270d2eb44d8315681bc756c63f838692adaf854"
+}

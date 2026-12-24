@@ -77,6 +77,19 @@ The metric court surface defines `z = 0`. A ball-center pixel at bounce is mappe
 | **One arc with fixed bounce height** | The 3.3 cm ball-center constraint used the marked time and original incoming inliers and withheld both the bounce click and SE pixels. Across seven shared configurations on three Mar 9 flights it improved path on 7/7 (median 2.74 → 1.52 m) and worsened speed on 7/7 (1.71 → 4.74 km/h). Both trends survived the ±8.3 ms offset check. Keep the fixed-height fit as a path comparison and score speed independently. [Bounce-height ablation](https://github.com/y7nieSEl5/Snufspin/blob/ca6ff52551b1225ed032793302dc9911afc4fd1d/benchmarks/trajectory/bounce-speed.md) |
 | **Two arcs, fixed vs. free bounce time** | Usable outgoing WASB runs existed on 14/15 flights within about 0.15 s (110/114 detections retained). At fixed time, adding outgoing points improved speed on 6/7 shared fits (median 4.74 → 4.24 km/h) and worsened path on all seven (1.52 → 1.83 m). Freeing time improved speed on 5/7 paired fixed-vs-free fits and worsened path on all seven. Against gravity on ten shared configurations, free time improved path on 10/10 and speed on 4/10. All four speed wins came from Mar 9–04 at the timing bound, with inferred rebounds of 306–367 km/h from about 71 km/h incoming. Keep free-time fitting experimental and retain fallback and unresolved cases, including Mar 4–04 with no outgoing detections. [Frozen-frame two-arc benchmark at `5676244`](https://github.com/y7nieSEl5/Snufspin/blob/56762441cd6962eedbd404a8791c50bb3aab9d51/benchmarks/trajectory/two-arc-bounce.md) |
 
+### Why we retired AD spin supervision
+
+The [current Stage 2 model](../benchmarks/trajectory/caltennis/targeted.md) started from fresh weights and used zero AD launches. Keep the [AD-trained spin heads](../benchmarks/trajectory/spin_class/README.md) for historical comparisons only. A good fit to AD flight paths could reward a spin direction that gives the wrong effect at impact.
+
+Our [first model](../benchmarks/trajectory/burn-shot-model.md) used a sign reversal to match airborne acceleration. That made the launch labels look consistent across court directions. The [rebound check](../benchmarks/trajectory/two_arc/README.md#spin-convention-and-stereo-marks) exposed the problem with carrying that sign into contact.
+
+We rechecked 128 training shots from the [audited AD-Trajectories revision](https://huggingface.co/datasets/XSpaceCoderX/AD-Trajectories/tree/6a37683d67e812cf50803c13e210a21a7bd024c5). Two lacked enough samples around the bounce, leaving 63 in each direction. Our initial interpretation overlooked that the recorded angular velocity is local to the ball. We integrated it to reconstruct orientation and expressed spin in world coordinates.
+
+- **Bounce.** The spin change then agreed with the direction expected from contact torque in all 126 shots. Median cosine similarity was +0.9996.
+- **Flight.** In all 126 shots, transverse acceleration after removing gravity opposed the expected Magnus direction (angular velocity crossed with linear velocity). Median cosine similarity was −1.0000 before the bounce and −0.9997 afterward. Flipping the spin sign fixes the flight comparison but breaks the bounce comparison.
+
+The export did not supply initial orientation. We inferred alignment with the world axes and could not verify the generator or exporter. The [audit results](../benchmarks/trajectory/ad-spin-audit.json) establish a systematic discrepancy in this sample. Its origin and prevalence across other releases remain unresolved.
+
 ### Historical AD representation and monocular stress tests
 
 | Comparison | Result and decision |
