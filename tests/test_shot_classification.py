@@ -1,7 +1,7 @@
 from math import pi
 import unittest
 
-from snufspin.shot_classification import annotate, classify, display_label, incoming
+from snufspin.shot_classification import annotate, classify, contact_player, display_label, incoming, stroke_side
 
 
 HIT = dict(id='b', time_s=1., direction='incoming_to_far')
@@ -27,6 +27,57 @@ def flight():
 
 
 class ClassificationTest(unittest.TestCase):
+    def test_replay_contact_and_ball_outvote_sweep(self):
+        self.assertEqual(stroke_side(dict(prep=-.209, contact=.177, finish=.291, ball=.605)), 'forehand')
+        self.assertEqual(stroke_side(dict(finish=.08, ball=-.456)), 'backhand')
+        self.assertIsNone(stroke_side(dict(ball=.01)))
+
+    def test_opening_serve_without_ankles_or_with_depth_drift(self):
+        fit = dict(method='two_arc_ode', stroke='serve',
+                   samples=[dict(time_s=.02, position_m=[25, 4, 2.9])])
+        for w in [[], poses(0, height=25, side='far', x_m=27.4)]:
+            self.assertEqual(classify(LAST, INPUT, fit, w)['family'], 'serve')
+        mid = dict(LAST, time_s=2)
+        self.assertEqual(classify(mid, INPUT, fit, w, (HIT, 1., flight()))['family'], 'overhead')
+
+    def test_two_sided_contact_overrules_late_doubles_outlier(self):
+        w = poses(12)
+        for _, frame in w:
+            frame['near'].append(dict(frame['near'][0], track_id='two', box_xyxy_px=[300,0,340,100]))
+        points = [dict(time_s=t, pixel=[110,50]) for t in [-.1,-.07,-.03]]
+        points.append(dict(time_s=.1, pixel=[320,50]))
+        self.assertEqual(contact_player(w, points), ('near', 'one'))
+        self.assertIsNone(contact_player(w, points[-1:]))
+
+    def test_volley_with_short_tracking_gap(self):
+        f = flight()
+        f['samples'] = f['samples'][:-2]
+        self.assertEqual(incoming((LAST, 1., f), HIT, {}), 'airborne')
+        f['samples'].pop()
+        shot = classify(HIT, INPUT, dict(stroke='volley'), poses(10,x_m=6), (LAST, 1., f))
+        self.assertEqual(shot['family'], 'volley')
+        f['refined_bounce_s'] = .5
+        self.assertEqual(classify(HIT, INPUT, dict(stroke='volley'), poses(10,x_m=6),
+                                  (LAST, 1., f))['family'], 'groundstroke')
+
+    def test_bystander_and_unsupported_single_arc(self):
+        inputs = dict(INPUT, detections=[dict(time_s=.02, pixel=[360,45])])
+        self.assertEqual(classify(HIT, inputs, {}, poses(10))['pose'], {})
+        event = dict(HIT, persistent=True)
+        fit = dict(method='one_arc_spline', samples=[dict(time_s=.01,position_m=[11,4,1])])
+        annotate([event], {'b': dict(input=INPUT)}, {'b': fit}, {'b': poses(10,x_m=1)})
+        self.assertEqual(event['review_reason'], 'incompatible_spline_launch')
+        self.assertNotIn('review_only', fit['classification'])
+
+    def test_net_serve_keeps_label_when_curve_crosses_stop(self):
+        event = dict(LAST, persistent=True, net_terminated=True)
+        fit = dict(method='one_arc_spline', reason='no_bounce_detected', stroke='serve',
+                   samples=[dict(time_s=.01, position_m=[23,3,2.8]),
+                            dict(time_s=.5, position_m=[10,4,.7])])
+        annotate([event], {'a': dict(input=INPUT)}, {'a': fit}, {'a': []})
+        self.assertEqual(fit['classification']['family'], 'serve')
+        self.assertEqual(event['review_reason'], 'crossed_net_stop')
+
     def test_single_wrist_and_reversed_camera(self):
         self.assertEqual(classify(HIT, INPUT, {}, poses(-20))['wing'], 'backhand')
         self.assertEqual(classify(HIT, INPUT, {}, poses(20))['wing'], 'forehand')

@@ -35,6 +35,19 @@ class TestRallyOverlay(unittest.TestCase):
         call, active = replay.draw(image, t)
         return image, call, active
 
+    def test_unresolved_persistent_contact_does_not_invent_side_or_hide_next(self):
+        hits = [dict(id=i, time_s=i, direction=direction, persistent=True)
+                for i, direction in enumerate(['unknown', 'incoming_to_near'])]
+        shots = {i: dict(input=dict(camera=camera(1), duration_s=1, detections=[])) for i in range(2)}
+        fits = {i: dict(refined_bounce_s=None, landing_m=None, samples=[], speed_kmh=None,
+                        spin={}, classification=None) for i in range(2)}
+        replay = RallyOverlay(hits, shots, fits, 30)
+        _, call, _ = self.render(replay, .5)
+        self.assertEqual(call.side, 'unknown')
+        self.assertEqual(call.view.speed, '--')
+        self.assertEqual(replay.history[1], ((), ()))
+        self.assertEqual(self.render(replay, 1.2)[1].side, 'far')
+
     def test_camera_relative_sides(self):
         for sign in (-1, 1):
             self.assertEqual(hitter_side('incoming_to_far', camera(sign)), 'near' if sign == 1 else 'far')

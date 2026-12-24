@@ -48,6 +48,8 @@ def faces_positive_x(camera):
 
 def hitter_side(direction, camera):
     """The tagger calls positive court X 'to_far' even for reversed views."""
+    if direction == 'unknown':
+        return 'unknown'
     moving_positive = {'incoming_to_far': True, 'incoming_to_near': False}[direction]
     return 'near' if moving_positive == faces_positive_x(camera) else 'far'
 
@@ -60,10 +62,11 @@ class Call:
     side: str
     view: ShotView
     spin: dict
+    net_terminated: bool = False
 
     @property
     def color(self):
-        return NEAR if self.side == 'near' else FAR
+        return {'near': NEAR, 'far': FAR}.get(self.side, MUTED)
 
     @property
     def bounce(self):
@@ -81,7 +84,7 @@ class Call:
             time_s=t, contact_m=xy, estimate_used='shared',
             outgoing_path=[s for s in samples if s['time_s'] > t])
         classification = prediction.get('classification')
-        stroke = display_label(classification) if classification else prediction['stroke']
+        stroke = display_label(classification) if classification else prediction.get('stroke')
         spin = prediction['spin']
         if classification:
             spin = spin.copy()
@@ -99,7 +102,7 @@ class Call:
         start = event['time_s']
         return cls(number, start, start + inputs['duration_s'],
                    hitter_side(event['direction'], view.camera), view,
-                   spin)
+                   spin, event.get('net_terminated', False))
 
 
 @lru_cache(maxsize=32)
@@ -201,6 +204,8 @@ def map_tile(background, call, count, landed):
     label(d, (120, 17), str(count), 22, bold=True)
     if call is None:
         mode = 'Waiting'
+    elif call.net_terminated:
+        mode = 'Net contact'
     elif call.bounce is not None:
         mode = 'Two-arc fit'
     else:
@@ -253,7 +258,8 @@ class RallyOverlay:
         self.dots = []
         for c, hit in zip(self.calls, hits, strict=True):
             self.history.append((tuple(recent['near']), tuple(recent['far'])))
-            recent[c.side] = [c.number-1, *recent[c.side][:ROWS]]
+            if c.side in recent:
+                recent[c.side] = [c.number-1, *recent[c.side][:ROWS]]
             if c.bounce is not None:
                 self.dots.append((c.bounce, mini(c.view.contact, self.positive), c.color))
             for bounce in physics[hit['id']].get('additional_bounces', ()):

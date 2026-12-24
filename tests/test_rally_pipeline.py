@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from snufspin.rally_pipeline import assemble, display_fit, resolve
+from snufspin.rally_pipeline import assemble, display_fit, recover_boundaries, resolve
 from snufspin.rally_render import schedule
 
 
@@ -26,7 +26,11 @@ class RallyPipelineTest(unittest.TestCase):
 
     def test_empty_footage_and_unresolved_events(self):
         events, options, poses = assemble("demo", self.track, self.scores, self.pose, [])
-        self.assertEqual(resolve(events, options, poses, {}), ([], {}, {}))
+        shown, shots, physics = resolve(events, options, poses, {})
+        self.assertEqual(len(shown), 2)
+        self.assertEqual(set(shots), set(physics))
+        self.assertEqual(shown[0]["direction"], "unknown")
+        self.assertIsNone(physics[shown[0]["id"]]["speed_kmh"])
         self.assertEqual(events["hits"][0]["reason"], "insufficient_observations")
         self.scores.update(hits_s=[], hit_peaks=[])
         events, _, _ = assemble("demo", self.track, self.scores, self.pose, [])
@@ -52,6 +56,40 @@ class RallyPipelineTest(unittest.TestCase):
         self.assertIsNone(physics[uid]["spin"]["rpm"])
         self.assertEqual(fit["spin"]["rpm"], -2000)
         self.assertIsNone(display_fit({"spin": {"rpm": 3000}})["spin"]["class"])
+
+    def test_bridge_only_inside_live_exchange(self):
+        hits = [68.62, 70.17, 73.30, 74.78]
+        peaks = [(71.85, .835), (71., .65)]
+        self.assertEqual(recover_boundaries(hits, peaks, []), {71.85: .835})
+        self.assertFalse(recover_boundaries(hits, peaks, [71.]))
+        self.assertFalse(recover_boundaries(hits[1:3], peaks, []))
+        self.assertFalse(recover_boundaries([1, 2, 27, 28], [(14, .85)], []))
+
+    def test_net_ends_window_without_changing_edit(self):
+        self.scores["net"] = [(2.01, .9), (2.2, .49), (2.6, .75)]
+        self.track["samples"] = [dict(time_s=i/10, pixel=[i, i]) for i in range(18, 33)]
+        events, rows, _ = assemble("demo", self.track, self.scores, self.pose, [])
+        a, b = events["hits"]
+        self.assertAlmostEqual(a["duration_s"], .6)
+        self.assertTrue(a["net_terminated"])
+        self.assertNotIn("net_terminated", b)
+        self.assertEqual(rows[a["id"]][0]["input"]["detections"][-1]["pixel"], [25, 25])
+        self.assertEqual(events["keep_s"], [[0, 5.2], [12, 16.2]])
+
+    def test_failed_spline_never_supplies_side_or_metrics(self):
+        for reason, height in [("no_finite_fit", 1), ("reprojection_support", 1),
+                               ("no_bounce_detected", -2.71), ("no_bounce_detected", 5)]:
+            event = dict(id="s", time_s=1., persistent=True, pose_side="near", contact_track_id="p")
+            row = dict(id="a", input=dict(duration_s=1, camera=dict(world_to_camera=[[0,-1,0]]),
+                                          detections=[]))
+            fit = dict(method="one_arc_spline", samples=[dict(time_s=0, position_m=[20,5,height])],
+                       reason=reason, speed_kmh=23, spin={"rpm": 900}, stroke="groundstroke")
+            with patch("snufspin.rally_pipeline.quality", return_value=(10, 0)):
+                shown, _, physics = resolve(dict(hits=[event]), {"s": [row]}, {"s": []}, {"a": fit})
+            self.assertEqual(shown[0]["direction"], "incoming_to_far")
+            self.assertFalse(physics["s"]["samples"])
+            self.assertIsNone(physics["s"]["speed_kmh"])
+            self.assertIsNone(physics["s"]["spin"]["rpm"])
 
     def test_join_uses_source_clock(self):
         cuts, indices = schedule([i/60 for i in range(241)], [[0, 1], [3, 4]])

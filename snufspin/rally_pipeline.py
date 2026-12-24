@@ -12,13 +12,31 @@ from benchmarks.trajectory.physlift.hybrid.trim_hits import select, windows
 from .analysis_overlay import project
 from .flight_evidence import player_window
 from .select_shots import launch_penalty, write_rows
-from .shot_classification import annotate, replay_hits
+from .shot_classification import annotate, contact_player
 from .tracking import file_sha256
 from .trajectory_selector import Peak, trajectories
 
 
 def read(path):
     return json.loads(path.read_text())
+
+
+def recover_boundaries(hits, peaks, nets):
+    """Bridge one missing shot only within an already established rally."""
+    recovered = {}
+    for i, (a, b) in enumerate(zip(hits, hits[1:])):
+        if not 2.2 < b-a <= 3.5 or any(a < t < b for t in nets):
+            continue
+        left = i > 0 and .35 <= a-hits[i-1] <= 2.2 and not any(hits[i-1] < t <= a for t in nets)
+        right = i+2 < len(hits) and .35 <= hits[i+2]-b <= 2.2 and not any(b <= t < hits[i+2] for t in nets)
+        if not (left and right):
+            continue
+        candidates = [(score, t) for t, score in peaks if .70 <= score < .86
+                      and .4 <= t-a <= 2.2 and .4 <= b-t <= 2.2]
+        if candidates:
+            score, t = max(candidates)
+            recovered[t] = score
+    return recovered
 
 
 def assemble(key, track, scores, pose, streams):
@@ -35,14 +53,31 @@ def assemble(key, track, scores, pose, streams):
         raise ValueError("Expected the frozen .86 detector and source clock")
     end = 2*clock[-1] - clock[-2]
     keep = windows(select(scores, .4), end, 2., 2.2, 2.5)
+    nets = sorted(t for t, score in scores.get("net") or [] if score >= .5)
+    recovered = recover_boundaries(hits, scores.get("hit_peaks", []), nets)
+    ids = {t: f"{key}-{i+1:04}" for i, t in enumerate(hits)}
+    for i, t in enumerate(recovered):
+        ids[t] = f"{key}-recovered-{i+1:04}"
+    hits = sorted(ids)
     events, options, poses = [], {}, {}
     for i, start in enumerate(hits):
-        uid = f"{key}-{i+1:04}"
+        uid = ids[start]
         # Never absorb the next contact or a second rally into the outgoing flight.
         stop = min(hits[i+1] if i+1 < len(hits) else end, start+3.5, end)
+        net = next((t for t in nets if start+.08 <= t < stop), None)
+        if net is not None:
+            stop = net
         duration = stop-start
-        events.append(dict(id=uid, time_s=start, duration_s=duration))
+        event = dict(id=uid, time_s=start, duration_s=duration, persistent=True)
+        if net is not None:
+            event.update(net_terminated=True, net_s=net)
+        if start in recovered:
+            event.update(recovered=True, peak=recovered[start])
+        events.append(event)
         poses[uid] = player_window(pose["timestamps_s"], pose["frames"], start, duration)
+        around = [dict(time_s=p["time_s"]-start, pixel=p["pixel"]) for p in track["samples"]
+                  if start-.12 <= p["time_s"] <= min(start+.15, stop)]
+        event["contact_observations"] = around
         frames = []
         for j in range(bisect_left(clock, start), bisect_left(clock, stop)):
             frames.append([Peak(j, clock[j]-start, (x, y), p)
@@ -55,7 +90,7 @@ def assemble(key, track, scores, pose, streams):
             candidates.append(anchor)
         options[uid] = [dict(id=f"{uid}-{n}", input=dict(camera=track["camera"],
                          duration_s=duration, detections=points)) for n, points in enumerate(candidates)]
-    return dict(id=key, video_sha256=digest, hits=events, keep_s=keep), options, poses
+    return dict(id=key, video_sha256=digest, camera=track["camera"], hits=events, keep_s=keep), options, poses
 
 
 def quality(row, fit):
@@ -88,8 +123,14 @@ def display_fit(fit):
     return fit
 
 
+def withhold(fit, reason):
+    return dict(fit, method="unresolved", reason=reason, samples=[], incoming_span_s=None,
+                speed_kmh=None, landing_m=None, refined_bounce_s=None, detected_bounce=None,
+                spin={"status": "abstain", "rpm": None, "class": None})
+
+
 def resolve(events, options, poses, predictions):
-    accepted, shots, physics = [], {}, {}
+    shots, physics = {}, {}
     for event in events["hits"]:
         uid = event["id"]
         ranked = []
@@ -98,19 +139,63 @@ def resolve(events, options, poses, predictions):
             score = quality(row, fit)
             if score is not None:
                 ranked.append((score, row, fit))
-        if not ranked:
-            event["reason"] = "unsupported_launch" if options[uid] else "insufficient_observations"
-            continue
-        _, row, fit = max(ranked, key=lambda item: item[0])
-        incoming = [p["position_m"][0] for p in fit["samples"]
-                    if p["time_s"] <= fit["incoming_span_s"][1]+1e-5]
-        event["direction"] = "incoming_to_far" if incoming[-1] > incoming[0] else "incoming_to_near"
-        accepted.append(event)
-        shots[uid] = dict(row, id=uid)
-        physics[uid] = dict(display_fit(fit), id=uid, candidate=row["id"])
-    annotate(accepted, shots, physics, poses)
-    shown = replay_hits(accepted, physics)
-    return shown, shots, physics
+        if ranked:
+            _, row, fit = max(ranked, key=lambda item: item[0])
+            fit = dict(display_fit(fit), id=uid, candidate=row["id"])
+            inputs = dict(row["input"])
+            if not 0 <= fit["samples"][0]["position_m"][2] <= 4:
+                fit = withhold(fit, "invalid_launch_height")
+            elif fit.get("method") == "one_arc_spline" and fit.get("reason") != "no_bounce_detected":
+                fit = withhold(fit, fit.get("reason") or "failed_ode")
+        else:
+            reason = "unsupported_launch" if options[uid] else "insufficient_observations"
+            inputs = (dict(options[uid][0]["input"]) if options[uid] else
+                      dict(duration_s=event["duration_s"], camera=events["camera"], detections=[]))
+            fit = withhold(dict(id=uid), reason)
+        # Prefer linked outgoing measurements over a noisy anchor on the same frames.
+        if (event.get("net_terminated") and fit["samples"]
+                and fit["samples"][0]["time_s"] > .15):
+            # A late fragment can begin on the wrong side. Use the leading
+            # linked 2D candidate independently of any depth solution.
+            row = options[uid][0]
+            inputs = dict(row["input"])
+            fit = withhold(dict(id=uid, candidate=row["id"], stroke=predictions[row["id"]].get("stroke")),
+                           "late_net_fragment")
+        around = event.get("contact_observations", [])
+        outgoing = [p for p in inputs["detections"] if p["time_s"] <= .15]
+        if len(outgoing) >= 2:
+            around = [p for p in around if p["time_s"] < 0] + outgoing
+        player = contact_player(poses[uid], around)
+        if player:
+            event["pose_side"], event["contact_track_id"] = player
+        side = event.get("pose_side")
+        if side:
+            inputs["contact_track_id"] = event["contact_track_id"]
+        if fit["samples"]:
+            incoming = [p["position_m"][0] for p in fit["samples"]
+                        if p["time_s"] <= fit["incoming_span_s"][1]+1e-5]
+            launch = "near" if incoming[-1] > incoming[0] else "far"
+            if side and side != launch:
+                fit = withhold(fit, "conflicting_hitter")
+            side = side or launch
+        if event.get("net_terminated"):
+            if fit.get("refined_bounce_s") is not None:
+                fit = withhold(fit, "conflicting_net_bounce")
+            fit.update(landing_m=None, spin={"status": "abstain", "rpm": None, "class": None})
+        if not fit["samples"]:
+            event["reason"] = fit["reason"]
+        event["direction"] = {"near": "incoming_to_far", "far": "incoming_to_near"}.get(side, "unknown")
+        shots[uid] = dict(id=uid, input=inputs)
+        physics[uid] = fit
+    annotate(events["hits"], shots, physics, poses)
+    for event in events["hits"]:
+        uid = event["id"]
+        fit = physics[uid]
+        review = event.get("review_reason")
+        if review:
+            physics[uid] = withhold(fit, review)
+            event["reason"] = review
+    return events["hits"], shots, physics
 
 
 def analyze(root, key, output, binary, checkpoint):
@@ -135,10 +220,11 @@ def analyze(root, key, output, binary, checkpoint):
         if set(predictions) != {r["id"] for r in rows}:
             raise ValueError("Stage 2 returned mismatched shots")
     shown, shots, physics = resolve(events, options, poses, predictions)
-    write_rows(output/"events.jsonl", [dict(events, hits=shown, detector_hits=events["hits"])])
+    detector_hits = [e for e in shown if not e.get("recovered")]
+    write_rows(output/"events.jsonl", [dict(events, hits=shown, detector_hits=detector_hits)])
     write_rows(output/"shots.jsonl", shots.values())
     write_rows(output/"physics.jsonl", physics.values())
-    print(key, len(events["hits"]), "events,", len(shown), "shown,",
+    print(key, len(detector_hits), "events,", len(shown), "shown,",
           Counter(physics[e["id"]]["method"] for e in shown), flush=True)
     from .rally_render import render
     render(video, track["frame_times_s"], events["keep_s"], shown, shots, physics, output/"replay.mp4")

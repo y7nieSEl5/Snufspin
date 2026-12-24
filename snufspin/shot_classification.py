@@ -22,7 +22,7 @@ def incoming(previous, hit, pose):
     samples = fit.get('samples', [])
     if (fit.get('reason') != 'no_bounce_detected' or fit.get('detected_bounce')
             or len(samples) < 5 or samples[0]['time_s'] > .15
-            or abs(samples[-1]['time_s'] - dt) > .10
+            or abs(samples[-1]['time_s'] - dt) > .22
             or any(b['time_s'] - a['time_s'] > .13 for a, b in zip(samples, samples[1:]))
             or min(s['position_m'][2] for s in samples) < .25):
         return 'unknown'
@@ -33,6 +33,32 @@ def incoming(previous, hit, pose):
     sign = 1 if last['direction'] == 'incoming_to_far' else -1
     start, end = (sign * (s['position_m'][0] - LENGTH/2) for s in (samples[0], samples[-1]))
     return 'airborne' if start < 0 < end else 'unknown'
+
+
+def contact_player(window, observations):
+    """Match a short 2D track on both sides of contact to visible player boxes."""
+    distances = {}
+    for t, frame in window:
+        if not -.12 <= t <= .15 or not observations:
+            continue
+        ball = min(observations, key=lambda p: abs(p['time_s'] - t))
+        if abs(ball['time_s'] - t) > .035:
+            continue
+        x, y = ball['pixel']
+        for side in ('near', 'far'):
+            for player in frame.get(side, ()):
+                if not player['visible']:
+                    continue
+                l, top, r, bottom = player['box_xyxy_px']
+                if bottom - top < 25:
+                    continue
+                d = hypot(x - (l+r)/2, y - (top+bottom)/2) / (bottom-top)
+                key = side, player['track_id']
+                distances.setdefault(key, {})[ball['time_s']] = d
+    ranked = sorted((median(d.values()), key) for key, d in distances.items() if len(d) >= 2)
+    if ranked and ranked[0][0] <= 1.15 and (len(ranked) == 1 or ranked[1][0] - ranked[0][0] > .2):
+        return ranked[0][1]
+    return None
 
 
 def pose_evidence(window, side, hand, inputs):
@@ -46,7 +72,10 @@ def pose_evidence(window, side, hand, inputs):
                     tracks.setdefault(p['track_id'], []).append((t, p))
     candidates = [track for track in tracks.values() if sum(abs(t) <= .08 for t, _ in track) >= 2]
     ball = next((d['pixel'] for d in inputs['detections'] if 0 <= d['time_s'] <= .11), None)
-    if len(candidates) > 1 and ball:
+    if inputs.get('contact_track_id') is not None:
+        candidates = [track for track in candidates
+                      if track[0][1]['track_id'] == inputs['contact_track_id']]
+    elif len(candidates) > 1 and ball:
         def distance(track):
             _, p = min(track, key=lambda item: abs(item[0]))
             l, top, r, bottom = p['box_xyxy_px']
@@ -58,6 +87,12 @@ def pose_evidence(window, side, hand, inputs):
     if len(candidates) != 1:
         return {}
     track, = candidates
+    if ball:
+        # The only detected doubles partner can be the bystander.
+        _, player = min(track, key=lambda item: abs(item[0]))
+        l, top, r, bottom = player['box_xyxy_px']
+        if hypot(ball[0] - (l+r)/2, ball[1] - (top+bottom)/2) > 1.5 * (bottom-top):
+            return {}
     positions = [p['x_m'] for t, p in track
                  if abs(t) <= .08 and p.get('x_m') is not None]
     result = dict(track_id=track[0][1]['track_id'], hand=hand,
@@ -71,17 +106,19 @@ def pose_evidence(window, side, hand, inputs):
         torso = [joints[i][0] for i in (5, 6, 11, 12) if joints[i][2] >= .45]
         x, y, score = joints[wrist]
         height = p['box_xyxy_px'][3] - p['box_xyxy_px'][1]
-        if height < 25 or score < .45 or len(torso) < 2:
+        if height < 25 or len(torso) < 2:
+            continue
+        scale = sign * (-1 if axis > 0 else 1) / height
+        if ball and abs(t) < .055 and abs(axis) > .9:
+            lateral.append(scale * (ball[0] - median(torso)))
+        if score < .45:
             continue
         center_y = median(joints[i][1] for i in (5, 6, 11, 12) if joints[i][2] >= .45)
         motion.append((t, (x - median(torso))/height, (y - center_y)/height))
         if abs(t) <= .09 and joints[wrist-4][2] >= .45:
             raised.append((joints[wrist-4][1] - y) / height)
         if abs(axis) >= .35:
-            scale = sign * (-1 if axis > 0 else 1) / height
             offsets.append((t, scale * (x - median(torso))))
-            if ball and abs(t) < .055 and abs(axis) > .9:
-                lateral.append(scale * (ball[0] - median(torso)))
     if len(motion) >= 5 and motion[0][0] <= -.08 and motion[-1][0] >= .06:
         _, xs, ys = zip(*motion)
         result['wrist_range'] = round(hypot(max(xs)-min(xs), max(ys)-min(ys)), 4)
@@ -108,8 +145,13 @@ def pose_evidence(window, side, hand, inputs):
 
 def stroke_side(pose):
     contact = pose.get('contact')
+    ball = pose.get('ball')
     if contact is None:
-        return None
+        if ball is None or abs(ball) < .18:
+            return None
+        return 'forehand' if ball > 0 else 'backhand'
+    if ball is not None and abs(ball) >= .18 and abs(contact) >= .09 and contact * ball > 0:
+        return 'forehand' if contact > 0 else 'backhand'
     prep, finish = pose.get('prep'), pose.get('finish')
     if prep is not None and finish is not None:
         sweep = prep - finish
@@ -168,14 +210,27 @@ def classify(hit, inputs, fit, window, previous=None, hands=None):
     serve_motion = raised and (high or raw == 'serve')
     serve_flight = high and raw == 'serve' and (raised is None or
                                                 (opening and service_landing(fit, side)))
-    if arrival == 'unknown' and at_baseline and (serve_motion or serve_flight):
+    # A serve into the net has no rebound to fit. Require an early,
+    # high launch near the server's end in the single-arc case.
+    net_serve = (hit.get('net_terminated') and high and fit.get('reason') == 'no_bounce_detected'
+                 and abs(samples[0]['position_m'][0] - baseline) <= 2.2)
+    opening_serve = (opening and high and raw == 'serve' and (fit.get('method') == 'two_arc_ode' or net_serve)
+                     and (pose.get('x_m') is None or
+                          (pose['x_m'] - baseline) * (1 if side == 'near' else -1) <= 2.2))
+    if arrival == 'unknown' and (opening_serve or (at_baseline and (serve_motion or serve_flight))):
         family, wing = 'serve', None
         style = serve_style(fit)
     elif raised and (high or raw == 'smash' or pose.get('above_head')):
         family = 'overhead'
         if not pose.get('above_head'):
             wing = None
-    elif arrival == 'airborne':
+    elif (arrival == 'airborne' or
+          (arrival == 'unknown' and raw == 'volley' and pose.get('x_m') is not None
+           and 3.5 < pose['x_m'] < LENGTH - 3.5
+           and previous is not None and previous[0]['direction'] != hit['direction']
+           and hit['time_s'] - previous[0]['time_s'] <= 3.5
+           and previous[2].get('reason') == 'no_bounce_detected'
+           and not previous[2].get('detected_bounce') and previous[2].get('refined_bounce_s') is None)):
         family = 'volley'
     elif arrival == 'bounced' or raw in ('groundstroke', 'short', 'lob'):
         family = 'groundstroke'
@@ -203,6 +258,15 @@ def review_reason(hit, fit, previous):
     """Exclude doubtful launches from the replay only. Preserve raw events."""
     c = fit['classification']
     pose = c['pose']
+    if hit.get('net_terminated') and fit.get('samples'):
+        # A fit extending well beyond the net conflicts with the detected stop.
+        sign = 1 if hit['direction'] == 'incoming_to_far' else -1
+        if any(sign * (p['position_m'][0] - LENGTH/2) > 1 for p in fit['samples']):
+            return 'crossed_net_stop'
+    if hit.get('persistent') and fit.get('method') == 'one_arc_spline' and pose.get('x_m') is not None:
+        start = fit['samples'][0]
+        if abs(start['position_m'][0] - pose['x_m']) > 2.5 + 35*start['time_s']:
+            return 'incompatible_spline_launch'
     if c['incoming'] == 'airborne' or c['family'] in ('overhead', 'serve'):
         return None
     if fit.get('contact_review'):
@@ -235,7 +299,7 @@ def review_reason(hit, fit, previous):
 
 def replay_hits(hits, physics):
     """Use the same history for rendering and replay scoring."""
-    return [h for h in hits if not (physics[h['id']].get('classification') or {}).get('review_only')]
+    return [h for h in hits if h.get('persistent') or not (physics[h['id']].get('classification') or {}).get('review_only')]
 
 
 def annotate(hits, shots, physics, windows, hands=None):
@@ -247,8 +311,14 @@ def annotate(hits, shots, physics, windows, hands=None):
             fit['classification'] = classify(hit, inputs, fit, windows[key], previous, hands)
             reason = review_reason(hit, fit, previous)
             if reason:
-                fit['classification']['review_only'] = reason
-            else:
+                if hit.get('persistent'):
+                    fit['classification']['style'] = None
+                    hit['review_reason'] = reason
+                else:
+                    fit['classification']['review_only'] = reason
+            if hit.get('net_terminated'):
+                previous = None
+            elif not reason and hit.get('reason') not in ('unsupported_launch', 'insufficient_observations'):
                 previous = hit, inputs['duration_s'], fit
         else:
             previous = None
