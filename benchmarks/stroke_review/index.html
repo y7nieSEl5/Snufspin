@@ -1,0 +1,204 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snufspin · Stroke review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111518;color:#eef3f2;font:15px system-ui}
+main{max-width:1650px;margin:auto;padding:2vw}header,footer,.bar,.line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{padding-bottom:22px}strong{font-size:19px}i{color:#beed75;font-style:normal}
+small,footer,aside p{color:#9eadaf;font-size:13px;line-height:1.55}a{color:#bcdbfa}
+.spacer{flex:1}section{display:grid;grid-template-columns:minmax(0,1fr) 355px;gap:24px}
+aside{border:1px solid #394347;background:#1c2226;border-radius:15px;padding:20px}
+h2{margin:6px 0 18px;line-height:1.25;font-size:23px}h4{margin:15px 0 6px;color:#b7c5c8;font-weight:500}
+button,select{background:#283136;border:1px solid #414c50;border-radius:7px;color:inherit;padding:9px 11px;cursor:pointer;font:inherit;font-size:14px}
+button:hover{border-color:#c6e498}button:disabled{opacity:.45}button.on{background:#284636;border-color:#92d9a0;color:#c2f5bf}
+#accept{background:#bce978;color:#12230e;width:100%;font-weight:650;margin:15px 0 10px;padding:13px}
+.line{gap:6px}.line button{flex:auto;padding:8px}#screen{overflow:hidden;position:relative;background:#080b0d;border-radius:12px;aspect-ratio:16/9}
+video,canvas,#stage{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}canvas{pointer-events:none}
+#seek{width:100%;margin:12px 0;accent-color:#bcf378}#clock{font:14px monospace;color:#bce978}
+progress{accent-color:#bce978;width:130px}footer{padding:16px 0}#error{color:#ffad79}
+@media(max-width:950px){section{display:block}aside{margin-top:15px}main{padding:12px}}
+</style>
+<main>
+<header><strong><i>◒</i> Snufspin</strong> <small> / &nbsp; Stroke review</small><div class="spacer"></div>
+<progress id="progress"></progress><span id="count"></span><button id="resume">Next pending</button><a href="/export">Export labels</a></header>
+<section><div>
+<div id="screen"><div id="stage"><video muted playsinline></video><canvas></canvas></div></div>
+<div style="position:relative"><span id="mark" style="position:absolute;color:#bce978;font-size:12px;transform:translateX(-50%);pointer-events:none">▼</span><input type="range" id="seek" step=".001"></div>
+<div class="bar"><button id="play">Pause</button><button id="back">−1 frame</button><button id="forward">+1 frame</button>
+<button id="contact">Contact</button><select id="rate"><option>1</option><option>0.75</option><option>0.5</option><option>0.25</option></select>×
+<button id="zoom">Zoom</button><button id="pose">Pose</button><button id="context">More context</button><div class="spacer"></div><span id="clock"></span></div>
+<footer><button id="prev">← Previous</button><span id="position"></span><button id="next">Next →</button><div class="spacer"></div><span id="clip"></span></footer>
+<small>Click the video to play or pause. Double-click to zoom anywhere. Use , and . to step frames and C for contact.</small>
+<p><small>G groundstroke · V volley · O overhead · A overhead serve &nbsp; / &nbsp; F forehand · B backhand &nbsp; / &nbsp; T topspin · L flat · I slice · K kick</small></p>
+<p id="error"></p>
+</div>
+<aside>
+<small id="mode"></small><h2 id="title"></h2>
+<div id="fields"></div>
+<p id="hint"></p>
+<button id="accept">Accept & next · Space</button>
+<div class="line"><button id="invalid">Invalid · X</button><button id="uncertain">Unsure · U</button><button id="skip">Skip · S</button></div>
+<p>Choose ? for an unknown attribute. Use Invalid for a false hit. Skip keeps the shot pending.</p>
+</aside></section>
+</main>
+<script>
+const $=id=>document.getElementById(id), v=document.querySelector('video'), canvas=document.querySelector('canvas')
+let rows,saved,pilot,i,row,label,frames,source,loading,zoom,wide=false,showPose=false,saving=false,dirty=false
+const empty=()=>({family:null,wing:null,style:null,start:null})
+const names={groundstroke:'Groundstroke',serve:'Overhead serve',overhead:'Overhead',volley:'Volley',forehand:'Forehand',backhand:'Backhand',true:'Yes',false:'No',null:'?',topspin:'Topspin',slice:'Slice',kick:'Kick',flat:'Flat'}
+function choose(field,value){
+ if(saving)return
+ dirty=true
+ if(field==='family' && value!==label.family){
+   label.style=null
+   label.start=value==='serve'?true:null
+   if(value==='serve')label.wing=null
+ }
+ if(field==='start'&&value===true)label.style=null
+ label[field]=value
+ render()
+}
+function group(field,name,values){
+ let title=document.createElement('h4'),line=document.createElement('div')
+ title.textContent=name;line.className='line'
+ for(let value of [...values,null]){
+   const b=document.createElement('button')
+   b.textContent=names[value];b.classList.toggle('on',label[field]===value)
+   b.onclick=()=>choose(field,value);line.append(b)
+ }
+ $('fields').append(title,line)
+}
+function render(){
+ let {family:f,wing,style,start}=label,under=f==='groundstroke'&&start===true
+ $('mode').textContent=dirty?'Editing':saved[row.id]?'Saved · '+saved[row.id].status:row.blind?'Blind check · label from video':'Heuristic prediction'
+ $('title').textContent=under?'Underarm serve':[wing,style,f].filter(Boolean).map(x=>names[x]).join(' · ')||'Choose a stroke'
+ $('fields').replaceChildren()
+ group('family','Swing',['groundstroke','volley','overhead','serve'])
+ if(f!=='serve')group('wing','Side',['forehand','backhand'])
+ if(f==='groundstroke')group('start','Did this shot start the point?',[true,false])
+ if(f==='serve'||(f==='groundstroke'&&!under))group('style','Spin',f==='serve'?['flat','slice','kick']:['topspin','flat','slice'])
+ $('hint').textContent=f==='groundstroke'?'Yes records an underarm serve. Check for a self-release before contact. A clip boundary alone is inconclusive.':f==='serve'?'For an underarm serve, select Groundstroke and confirm the point start.':'Use Overhead for a smash after a bounce. Mark airborne shots as volleys.'
+ $('accept').textContent=dirty||row.blind?'Save & next · Space':'Accept & next · Space'
+ $('accept').disabled=!Object.values(label).some(Boolean)||saving||loading
+}
+function bounds(){
+ $('seek').min=Math.max(0,row.time-(wide?5:2))
+ $('seek').max=Math.min(v.duration,row.time+(wide?2:.8))
+ const at=100*(row.time-$('seek').min)/($('seek').max-$('seek').min)
+ $('mark').style.left=at+'%'
+}
+function nearest(times,t,time=x=>x){
+ let a=0,b=times.length-1
+ while(a<b){let m=(a+b)>>1;if(time(times[m])<t)a=m+1;else b=m}
+ return a&&t-time(times[a-1])<time(times[a])-t?a-1:a
+}
+function step(d){
+ if(!frames)return
+ v.pause()
+ const ts=frames.times,j=nearest(ts,v.currentTime)
+ v.currentTime=ts[Math.max(0,Math.min(ts.length-1,j+d))]+.001
+}
+function magnify(point){
+ zoom=point
+ $('zoom').classList.toggle('on',!!point)
+ $('stage').style.transform=point?'translate('+Math.max(-100,Math.min(100,(.5-point[0])*300))+'%,'+Math.max(-100,Math.min(100,(.5-point[1])*300))+'%) scale(3)':''
+}
+function tick(){
+ if(frames&&!loading){
+  if(!v.paused&&!v.seeking&&v.currentTime>=+$('seek').max-.01)v.currentTime=+$('seek').min
+  $('seek').value=v.currentTime
+  $('clock').style.color=Math.abs(v.currentTime-row.time)<.1?'#fff':'#bce978'
+  $('clock').textContent=Math.round((v.currentTime-row.time)*1000)+' ms'
+  $('play').textContent=v.paused?'Play':'Pause'
+  if(showPose){
+   let ctx=canvas.getContext('2d'),p=frames.pose
+   ctx.clearRect(0,0,canvas.width,canvas.height)
+   ctx.lineWidth=3;ctx.strokeStyle='#bafe64'
+   for(let person of p[nearest(p,v.currentTime,x=>x[0])][1]){
+    for(let [a,b] of [[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]){
+     let [x,y,c]=person[a],[u,w,d]=person[b]
+     if(Math.min(c,d)<.3)continue
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,w);ctx.stroke()
+    }
+   }
+  }
+ }
+ requestAnimationFrame(tick)
+}
+function pending(from=0){
+ for(let j=0;j<rows.length;j++){
+  let k=(from+j)%rows.length,l=saved[rows[k].id]
+  if(!l||l.status==='skip')return k
+ }
+ return -1
+}
+function progress(){
+ const subset=rows.slice(0,i<pilot?pilot:rows.length)
+ const done=subset.filter(x=>saved[x.id]&&saved[x.id].status!=='skip').length
+ $('progress').max=subset.length;$('progress').value=done
+ $('count').textContent=(i<pilot?'Pilot ':'Total ')+done+' / '+subset.length
+}
+async function load(n){
+ if(loading||saving||n>=rows.length)return
+ if(n<0){$('error').textContent='Review complete. All labels are saved.';return}
+ if(dirty&&!confirm('Discard unsaved edits?'))return
+ loading=true;i=n;row=rows[i];dirty=false;v.pause();magnify(null)
+ $('error').textContent='';progress()
+ $('position').textContent=(i+1)+' of '+rows.length
+ $('clip').textContent=row.clip.toUpperCase()+'  ·  '+row.time.toFixed(3)+' s'
+ label={...(saved[row.id]?.label??(row.blind?empty():row.prediction))}
+ render()
+ try{
+  if(source!==row.clip){
+   frames=null;source=null
+   const ready=new Promise((ok,fail)=>{v.onloadedmetadata=ok;v.onerror=()=>fail(Error('Video unavailable'))})
+   v.src='/video/'+row.clip
+   const [meta]=await Promise.all([fetch('/frames/'+row.clip).then(x=>x.json()),ready])
+   frames=meta;source=row.clip;[canvas.width,canvas.height]=frames.size
+  }
+  bounds();v.currentTime=+$('seek').min;v.playbackRate=+$('rate').value
+  await v.play()
+ }catch(e){$('error').textContent=String(e)}
+ loading=false;render()
+}
+async function save(status){
+ if(saving||loading||!frames||status==='valid'&&$('accept').disabled)return
+ saving=true;render()
+ try{
+  let res=await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:row.id,status,label})})
+  if(!res.ok)throw Error('Save failed. Please check the selection and retry.')
+  saved[row.id]=await res.json();dirty=false;saving=false;progress();render()
+  let n=pending(i+1)
+  if(n===i&&status==='skip')$('error').textContent='Only this shot remains.'
+  else load(n)
+ }catch(e){saving=false;render();$('error').textContent=String(e)}
+}
+$('seek').oninput=()=>{v.pause();v.currentTime=+$('seek').value}
+$('rate').onchange=()=>v.playbackRate=+$('rate').value
+$('play').onclick=v.onclick=()=>v.paused?v.play():v.pause()
+v.onended=()=>{v.currentTime=+$('seek').min;v.play()}
+v.ondblclick=e=>{const r=$('screen').getBoundingClientRect();magnify(zoom?null:[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height])}
+$('zoom').onclick=()=>magnify(zoom?null:row.center||[.5,.5])
+$('context').onclick=()=>{wide=!wide;$('context').classList.toggle('on',wide);bounds();v.currentTime=+$('seek').min;v.play()}
+$('pose').onclick=()=>{showPose=!showPose;canvas.hidden=!showPose;$('pose').classList.toggle('on',showPose)}
+$('back').onclick=()=>step(-1);$('forward').onclick=()=>step(1)
+$('contact').onclick=()=>{v.pause();v.currentTime=row.time;step(0)}
+$('prev').onclick=()=>load(Math.max(0,i-1));$('next').onclick=()=>load(i+1)
+$('resume').onclick=()=>load(pending())
+$('accept').onclick=()=>save('valid')
+for(let id of ['invalid','skip','uncertain'])$(id).onclick=()=>save(id)
+document.onkeydown=e=>{
+ if(!row||e.metaKey||e.ctrlKey||e.altKey)return
+ const pick={g:'groundstroke',v:'volley',o:'overhead',a:'serve',f:'forehand',b:'backhand',t:'topspin',l:'flat',i:'slice',k:'kick'}[e.key]
+ if(pick&&!loading){
+  const button=[...document.querySelectorAll('#fields button')].find(b=>b.textContent===names[pick])
+  if(button){e.preventDefault();button.click()}
+  return
+ }
+ const action={' ':'accept',ArrowLeft:'prev',ArrowRight:'next',',':'back','.':'forward',c:'contact',x:'invalid',s:'skip',u:'uncertain',z:'zoom',p:'play'}[e.key]
+ if(action){e.preventDefault();if(!e.repeat||['.',','].includes(action))$(action).click()}
+}
+window.onbeforeunload=e=>{if(dirty||saving){e.preventDefault();e.returnValue=''}}
+fetch('/queue').then(x=>x.json()).then(data=>{({rows,saved,pilot}=data);tick();load(Math.max(0,pending()))})
+</script>
