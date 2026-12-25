@@ -14,6 +14,7 @@ from .court import LENGTH
 from .flight_evidence import player_window
 from .select_shots import launch_penalty, write_rows
 from .serve_opening import confirmed, proposals, toss
+from .stroke_pose import add_hand_arguments
 from .shot_classification import annotate, contact_player
 from .tracking import file_sha256
 from .trajectory_selector import Peak, trajectories
@@ -180,14 +181,14 @@ def _apply_openers(events, trials, options, poses, predictions):
     events["hits"].sort(key=lambda e: e["time_s"])
 
 
-def resolve(events, options, poses, predictions):
+def resolve(events, options, poses, predictions, hands=None):
     trials = events.pop("opening_trials", [])
     if trials:
         _apply_openers(events, trials, options, poses, predictions)
-    return _resolve_windows(events, options, poses, predictions)
+    return _resolve_windows(events, options, poses, predictions, hands)
 
 
-def _resolve_windows(events, options, poses, predictions):
+def _resolve_windows(events, options, poses, predictions, hands=None):
     shots, physics = {}, {}
     for event in events["hits"]:
         uid = event["id"]
@@ -245,7 +246,7 @@ def _resolve_windows(events, options, poses, predictions):
         event["direction"] = {"near": "incoming_to_far", "far": "incoming_to_near"}.get(side, "unknown")
         shots[uid] = dict(id=uid, input=inputs)
         physics[uid] = fit
-    annotate(events["hits"], shots, physics, poses)
+    annotate(events["hits"], shots, physics, poses, hands)
     for event in events["hits"]:
         uid = event["id"]
         fit = physics[uid]
@@ -256,7 +257,7 @@ def _resolve_windows(events, options, poses, predictions):
     return events["hits"], shots, physics
 
 
-def analyze(root, key, output, binary, checkpoint):
+def analyze(root, key, output, binary, checkpoint, hands=None):
     folder = root / "raw" / key
     video = folder / "clip.mp4"
     track = read(folder / "contact.jsonl")
@@ -278,7 +279,7 @@ def analyze(root, key, output, binary, checkpoint):
         if set(predictions) != {r["id"] for r in rows}:
             raise ValueError("Stage 2 returned mismatched shots")
     detector_hits = [e for e in events["hits"] if not e.get("recovered")]
-    shown, shots, physics = resolve(events, options, poses, predictions)
+    shown, shots, physics = resolve(events, options, poses, predictions, hands)
     write_rows(output/"events.jsonl", [dict(events, hits=shown, detector_hits=detector_hits)])
     write_rows(output/"shots.jsonl", shots.values())
     write_rows(output/"physics.jsonl", physics.values())
@@ -294,5 +295,7 @@ if __name__ == "__main__":
     parser.add_argument("key")
     for name in ("output", "binary", "checkpoint"):
         parser.add_argument(name, type=Path)
+    add_hand_arguments(parser)
     args = parser.parse_args()
-    analyze(args.root, args.key, args.output, args.binary, args.checkpoint)
+    analyze(args.root, args.key, args.output, args.binary, args.checkpoint,
+            dict(near=args.near_hand, far=args.far_hand))

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Run one uncut 16:9 fixed-camera recording on the prepared sc4 host.
 set -euo pipefail
-if [[ $# != 2 ]]; then
-    echo "usage: bash analyze_rally.sh SOURCE.mp4 NEW_RUN_DIRECTORY" >&2
+if [[ $# -lt 2 ]]; then
+    echo "usage: bash analyze_rally.sh SOURCE.mp4 NEW_RUN_DIRECTORY [--near-hand auto|left|right] [--far-hand auto|left|right]" >&2
     exit 2
 fi
 source_video=$(realpath "$1")
 work=$(realpath -m "$2")
+shift 2
 hybrid=$(cd "$(dirname "$0")" && pwd)
 cd "$hybrid/../../../.."
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
@@ -43,4 +44,4 @@ convert(["-xerror", "-i", sys.argv[1]], Path(sys.argv[2]), 1920, 1088, 17)' "$so
     --geocalib-weights "$geo" --review-dir "$work/review" > "$raw/camera.json"
 "$py" -m benchmarks.trajectory.physlift.hybrid.capture_rally "$raw" "$upstream" "$pose" "$impact"
 (cd "$work" && bash "$hybrid/infer_hits.sh" match)
-"$py" -m snufspin.rally_pipeline "$work" match "$work/analysis" "$binary" "$checkpoint"
+"$py" -m snufspin.rally_pipeline "$work" match "$work/analysis" "$binary" "$checkpoint" "$@"

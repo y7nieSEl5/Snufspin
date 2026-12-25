@@ -11,6 +11,12 @@ CUDA_VISIBLE_DEVICES=0 bash benchmarks/trajectory/physlift/hybrid/analyze_rally.
   /path/to/video.mp4 /path/to/new-run
 ```
 
+The runner infers racket hand per player track. Append `--near-hand left` or
+`--far-hand right` to override a tracker half. Here near means X=0 and far
+means X=23.77 m, regardless of camera orientation. See the
+[classifier notes](../benchmarks/recovery/selector.md#shot-classification)
+for per-track overrides and limitations.
+
 Open `analysis/replay.mp4`. The left panel shows the latest displayed shot and
 the recent history for each side. Speed is the mean over the supported incoming
 flight in km/h. The right panel accumulates bounce positions and indicates whether
@@ -94,8 +100,10 @@ helpers are needed from that tree.
    contact against visible near and far player boxes. An accepted flight can
    supply direction if the match is ambiguous. Leave the side unknown when
    neither is supported. The [classifier](../snufspin/shot_classification.py)
-   assumes right-handed players. It uses wrist and ball side, previous flight,
-   court position and serve evidence. An opening high two-arc serve can survive
+   uses both wrists, calibrated ball position, previous flight, court position
+   and serve evidence. Uncertain handedness can leave the wing blank.
+   Groundstroke spin marked `(est.)` comes from the vertical swing path
+   and has no RPM measurement. An opening high two-arc serve can survive
    absent or deep baseline poses. Omit spin at either ODE bound.
 
    Every contact gets a replay entry. Suppress speed, traces, spin and landing

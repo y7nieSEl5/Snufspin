@@ -2,6 +2,7 @@
 from math import hypot, pi
 from statistics import median
 
+from .stroke_pose import WRISTS, hand_vote, lateral_ball, paired_grip, swing_path, track_hands
 from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE, SINGLES_WIDTH
 
 
@@ -61,8 +62,7 @@ def contact_player(window, observations):
     return None
 
 
-def pose_evidence(window, side, hand, inputs):
-    camera = inputs['camera']
+def _contact_track(window, side, inputs):
     # Tracker near/far is world X, independent of where the camera stands.
     tracks = {}
     for t, frame in window:
@@ -85,19 +85,26 @@ def pose_evidence(window, side, hand, inputs):
         if best <= 1.15 and distance(candidates[1]) > best + .3:
             candidates = candidates[:1]
     if len(candidates) != 1:
-        return {}
+        return []
     track, = candidates
     if ball:
         # The only detected doubles partner can be the bystander.
         _, player = min(track, key=lambda item: abs(item[0]))
         l, top, r, bottom = player['box_xyxy_px']
         if hypot(ball[0] - (l+r)/2, ball[1] - (top+bottom)/2) > 1.5 * (bottom-top):
-            return {}
+            return []
+    return track
+
+
+def _measure(track, side, hand, inputs):
+    camera = inputs['camera']
+    detection = next((d for d in inputs['detections'] if 0 <= d['time_s'] <= .11), None)
+    ball = detection['pixel'] if detection else None
     positions = [p['x_m'] for t, p in track
                  if abs(t) <= .08 and p.get('x_m') is not None]
     result = dict(track_id=track[0][1]['track_id'], hand=hand,
                   x_m=median(positions) if positions else None)
-    wrist = 10 if hand == 'right' else 9
+    wrist = WRISTS[hand]
     sign = (1 if side == 'near' else -1) * (1 if hand == 'right' else -1)
     axis = camera['world_to_camera'][0][1]
     offsets, raised, lateral, motion = [], [], [], []
@@ -109,16 +116,22 @@ def pose_evidence(window, side, hand, inputs):
         if height < 25 or len(torso) < 2:
             continue
         scale = sign * (-1 if axis > 0 else 1) / height
-        if ball and abs(t) < .055 and abs(axis) > .9:
-            lateral.append(scale * (ball[0] - median(torso)))
+        center_y = median(joints[i][1] for i in (5, 6, 11, 12) if joints[i][2] >= .45)
+        if ball and abs(t) < .055:
+            offset = lateral_ball(camera, detection, (median(torso), center_y), height,
+                                  result['x_m'], 1 if side == 'near' else -1)
+            if offset is not None:
+                lateral.append(offset if hand == 'right' else -offset)
         if score < .45:
             continue
-        center_y = median(joints[i][1] for i in (5, 6, 11, 12) if joints[i][2] >= .45)
         motion.append((t, (x - median(torso))/height, (y - center_y)/height))
         if abs(t) <= .09 and joints[wrist-4][2] >= .45:
             raised.append((joints[wrist-4][1] - y) / height)
         if abs(axis) >= .35:
             offsets.append((t, scale * (x - median(torso))))
+    rise = swing_path(motion)
+    if rise is not None:
+        result['rise'] = rise
     if len(motion) >= 5 and motion[0][0] <= -.08 and motion[-1][0] >= .06:
         _, xs, ys = zip(*motion)
         result['wrist_range'] = round(hypot(max(xs)-min(xs), max(ys)-min(ys)), 4)
@@ -143,9 +156,67 @@ def pose_evidence(window, side, hand, inputs):
     return result
 
 
+def pose_evidence(window, side, hand, inputs):
+    """Explicit wrist check used by the point-opening detector."""
+    track = _contact_track(window, side, inputs)
+    return _measure(track, side, hand, inputs) if track else {}
+
+
+def _views(window, side, inputs):
+    track = _contact_track(window, side, inputs)
+    if not track:
+        return {}
+    paired = paired_grip(track)
+    return {hand: dict(_measure(track, side, hand, inputs), paired=paired) for hand in WRISTS}
+
+
+def _choose_pose(views, side, hands, inferred):
+    if not views:
+        return {}
+    key = side, views['left']['track_id']
+    hand = hands.get(key, hands.get(side, 'auto'))
+    source = 'override'
+    if hand == 'auto':
+        hand = inferred.get(key)
+        source = 'track'
+        if not hand:
+            hand = hand_vote(views)
+            source = 'contact'
+    if hand is None:
+        # Keep position and activity for review even when handedness is unknown.
+        result = dict(track_id=key[1], hand=None, hand_source='unknown',
+                      x_m=views['left']['x_m'], paired=views['left']['paired'])
+        for field in ('wrist_range', 'overhead', 'above_head'):
+            values = [v[field] for v in views.values() if field in v]
+            if values:
+                result[field] = max(values)
+        if result['paired']:
+            # A shared low-to-high path is independent of which hand holds
+            # the butt of the racket. Never infer dominance from grip alone.
+            rises = [v['rise'] for v in views.values() if 'rise' in v]
+            if len(rises) == 2 and rises[0]*rises[1] > 0:
+                result['rise'] = median(rises)
+        return result
+    result = dict(views[hand], hand_source=source)
+    if result['paired']:
+        support = views['left' if hand == 'right' else 'right']
+        # Both views use their own forehand-positive axis. Convert the
+        # support hand into the racket hand's coordinates before combining.
+        for field in ('prep', 'contact', 'finish'):
+            if field in support:
+                other = -support[field]
+                result[field] = (result.get(field, other) + other)/2
+        if 'rise' in support:
+            result['rise'] = (result.get('rise', support['rise']) + support['rise'])/2
+    return result
+
+
 def stroke_side(pose):
     contact = pose.get('contact')
     ball = pose.get('ball')
+    if (pose.get('paired') and contact is not None and contact <= .05
+            and (ball is None or ball < 0) and pose.get('prep', contact) < -.09):
+        return 'backhand'
     if contact is None:
         if ball is None or abs(ball) < .18:
             return None
@@ -194,7 +265,11 @@ def service_landing(fit, side):
 
 def classify(hit, inputs, fit, window, previous=None, hands=None):
     side = 'near' if hit['direction'] == 'incoming_to_far' else 'far'
-    pose = pose_evidence(window, side, (hands or {}).get(side, 'right'), inputs)
+    pose = _choose_pose(_views(window, side, inputs), side, hands or {}, {})
+    return _classify(hit, side, fit, pose, previous)
+
+
+def _classify(hit, side, fit, pose, previous):
     arrival = incoming(previous, hit, pose)
     baseline = 0 if side == 'near' else LENGTH
     raised = pose.get('overhead')
@@ -202,6 +277,7 @@ def classify(hit, inputs, fit, window, previous=None, hands=None):
     samples = fit.get('samples', [])
     high = bool(samples and samples[0]['time_s'] <= .14 and samples[0]['position_m'][2] >= 2.1)
     family = style = None
+    spin = fit.get('spin') or {}
     wing = stroke_side(pose)
     at_baseline = pose.get('x_m') is not None and abs(pose['x_m'] - baseline) <= 2.2
     # Permit an unconventional arm position on an opening high launch
@@ -237,13 +313,18 @@ def classify(hit, inputs, fit, window, previous=None, hands=None):
         family = 'volley'
     elif arrival == 'bounced' or raw in ('groundstroke', 'short', 'lob'):
         family = 'groundstroke'
-        spin = fit.get('spin') or {}
         if spin.get('status') == 'rpm_and_class' and spin.get('rpm') is not None:
             rpm = spin['rpm']
             style = 'topspin' if rpm > 300 else 'slice' if rpm < -300 else 'flat'
         elif spin.get('status') == 'class_only':
             style = spin.get('class')
-    return dict(family=family, wing=wing, style=style, incoming=arrival, pose=pose)
+    source = 'flight' if style else None
+    if (family == 'groundstroke' and not style and not raised and not hit.get('net_terminated')
+            and fit.get('method') != 'unresolved' and spin.get('reason') != 'at_ode_bound'
+            and not hit.get('review_reason') and abs(pose.get('rise', 0)) >= .22):
+        style = 'topspin' if pose['rise'] > 0 else 'slice'
+        source = 'pose'
+    return dict(family=family, wing=wing, style=style, style_source=source, incoming=arrival, pose=pose)
 
 
 def display_label(classification):
@@ -306,16 +387,29 @@ def replay_hits(hits, physics):
 
 
 def annotate(hits, shots, physics, windows, hands=None):
+    contacts = {}
+    votes = []
+    for hit in hits:
+        side = {'incoming_to_far': 'near', 'incoming_to_near': 'far'}.get(hit.get('direction'))
+        if side:
+            key = hit['id']
+            pair = _views(windows[key], side, shots[key]['input'])
+            contacts[key] = side, pair
+            if pair:
+                votes.append(((side, pair['left']['track_id']), pair))
+    inferred = track_hands(votes)
     previous = None
     for hit in hits:
         key = hit['id']
         inputs, fit = shots[key]['input'], physics[key]
-        if hit.get('direction') in ('incoming_to_near', 'incoming_to_far'):
-            fit['classification'] = classify(hit, inputs, fit, windows[key], previous, hands)
+        if key in contacts:
+            side, pair = contacts[key]
+            pose = _choose_pose(pair, side, hands or {}, inferred)
+            fit['classification'] = _classify(hit, side, fit, pose, previous)
             reason = review_reason(hit, fit, previous)
             if reason:
                 if hit.get('persistent'):
-                    fit['classification']['style'] = None
+                    fit['classification'].update(style=None, style_source=None)
                     hit['review_reason'] = reason
                 else:
                     fit['classification']['review_only'] = reason

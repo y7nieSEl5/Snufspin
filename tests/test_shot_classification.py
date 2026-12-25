@@ -6,6 +6,7 @@ from snufspin.shot_classification import annotate, classify, contact_player, dis
 
 HIT = dict(id='b', time_s=1., direction='incoming_to_far')
 LAST = dict(id='a', time_s=0., direction='incoming_to_near')
+RIGHT = {'near': 'right', 'far': 'right'}
 INPUT = dict(camera=dict(world_to_camera=[[0, -1, 0]]), duration_s=1., detections=[])
 
 
@@ -79,11 +80,13 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(event['review_reason'], 'crossed_net_stop')
 
     def test_single_wrist_and_reversed_camera(self):
-        self.assertEqual(classify(HIT, INPUT, {}, poses(-20))['wing'], 'backhand')
-        self.assertEqual(classify(HIT, INPUT, {}, poses(20))['wing'], 'forehand')
+        # A stationary visible wrist alone cannot establish racket ownership.
+        self.assertIsNone(classify(HIT, INPUT, {}, poses(-20))['wing'])
+        self.assertEqual(classify(HIT, INPUT, {}, poses(-20), hands=RIGHT)['wing'], 'backhand')
+        self.assertEqual(classify(HIT, INPUT, {}, poses(20), hands=RIGHT)['wing'], 'forehand')
         reverse = dict(INPUT, camera=dict(world_to_camera=[[0, 1, 0]]))
-        self.assertEqual(classify(HIT, reverse, {}, poses(20))['wing'], 'backhand')
-        self.assertEqual(classify(LAST, INPUT, {}, poses(20, side='far'))['wing'], 'backhand')
+        self.assertEqual(classify(HIT, reverse, {}, poses(20), hands=RIGHT)['wing'], 'backhand')
+        self.assertEqual(classify(LAST, INPUT, {}, poses(20, side='far'), hands=RIGHT)['wing'], 'backhand')
         left = classify(HIT, INPUT, {}, poses(20, hand=9), hands={'near': 'left'})
         self.assertEqual(left['wing'], 'backhand')
         self.assertIsNone(classify(HIT, INPUT, {}, poses(20, hand=9))['wing'])
@@ -96,24 +99,24 @@ class ClassificationTest(unittest.TestCase):
 
     def test_ball_breaks_tie_only_with_pose_support(self):
         inputs = dict(INPUT, detections=[dict(time_s=.05, pixel=[62, 45])])
-        self.assertEqual(classify(HIT, inputs, {}, poses(2))['wing'], 'backhand')
+        self.assertEqual(classify(HIT, inputs, {}, poses(2), hands=RIGHT)['wing'], 'backhand')
         self.assertIsNone(classify(HIT, inputs, {}, [])['wing'])
         tracks = poses(2)
         for _, frame in tracks:
             frame['near'].append(dict(frame['near'][0], track_id='two'))
-        self.assertIsNone(classify(HIT, inputs, {}, tracks)['wing'])
+        self.assertIsNone(classify(HIT, inputs, {}, tracks, hands=RIGHT)['wing'])
         for _, frame in tracks:
             frame['near'][1]['box_xyxy_px'] = [300, 0, 340, 100]
-        self.assertEqual(classify(HIT, inputs, {}, tracks)['pose']['track_id'], 'one')
+        self.assertEqual(classify(HIT, inputs, {}, tracks, hands=RIGHT)['pose']['track_id'], 'one')
 
     def test_incoming_only_and_preserve_original(self):
         fits = dict(a=flight(), b=dict(stroke='groundstroke', refined_bounce_s=.5))
         shots = {k: dict(input=INPUT) for k in fits}
-        annotate([LAST, HIT], shots, fits, dict(a=[], b=poses(-20)))
+        annotate([LAST, HIT], shots, fits, dict(a=[], b=poses(-20)), hands=RIGHT)
         self.assertEqual(display_label(fits['b']['classification']), 'backhand volley')
         self.assertEqual(fits['b']['stroke'], 'groundstroke')
         fits['a']['refined_bounce_s'] = .85
-        annotate([LAST, HIT], shots, fits, dict(a=[], b=poses(-20)))
+        annotate([LAST, HIT], shots, fits, dict(a=[], b=poses(-20)), hands=RIGHT)
         self.assertEqual(fits['b']['classification']['family'], 'groundstroke')
 
     def test_no_bounce_is_insufficient(self):
@@ -158,10 +161,10 @@ class ClassificationTest(unittest.TestCase):
     def test_high_backhand_at_net_with_wrist_near_shoulder(self):
         inputs = dict(INPUT, detections=[dict(time_s=.01, pixel=[65, -12])])
         fit = dict(stroke='serve', samples=[dict(time_s=.01, position_m=[7, 4, 2.09])])
-        result = classify(HIT, inputs, fit, poses(-22, height=44, x_m=8))
+        result = classify(HIT, inputs, fit, poses(-22, height=44, x_m=8), hands=RIGHT)
         self.assertEqual(display_label(result), 'backhand overhead')
         low = dict(INPUT, detections=[dict(time_s=.01, pixel=[65, 45])])
-        self.assertEqual(display_label(classify(HIT, low, fit, poses(-22, height=44, x_m=8))),
+        self.assertEqual(display_label(classify(HIT, low, fit, poses(-22, height=44, x_m=8), hands=RIGHT)),
                          'backhand')
 
     def test_review_flag_survives_classification_but_preserves_volleys_and_serves(self):
@@ -198,3 +201,97 @@ class ClassificationTest(unittest.TestCase):
         annotate([first, HIT], shots, fits, dict(a=[], b=[]))
         self.assertEqual(fits['b']['classification']['review_only'], 'continuing_after_bounce')
         self.assertEqual(fits['b']['samples'], flight()['samples'])
+
+
+def swing(hand, rise=0, track='one'):
+    frames = poses(0, hand=hand)
+    for t, frame in frames:
+        p = frame['near'][0]
+        p['track_id'] = track
+        p['keypoints'][hand] = [100 + (1 if hand == 10 else -1)*(20 - 110*t), 60-rise*t, .95]
+        p['keypoints'][19-hand] = [100, 60, .95]
+    return frames
+
+
+class StrokePoseTest(unittest.TestCase):
+    def test_auto_hand_and_track_specific_override(self):
+        for wrist, hand in [(9, 'left'), (10, 'right')]:
+            result = classify(HIT, INPUT, {}, swing(wrist))
+            self.assertEqual(result['pose']['hand'], hand)
+            self.assertEqual(result['wing'], 'forehand')
+        explicit = classify(HIT, INPUT, {}, swing(9), hands={'near': 'right', ('near', 'one'): 'left'})
+        self.assertEqual(explicit['pose']['hand'], 'left')
+        self.assertEqual(explicit['pose']['hand_source'], 'override')
+
+    def test_mixed_doubles_and_quiet_contacts(self):
+        windows = [swing(9, track='a'), swing(10, track='b')] * 2
+        for wrist, track in [(9, 'a'), (10, 'b'), (9, 'c')]:
+            quiet = poses(20, hand=wrist)
+            for _, frame in quiet:
+                frame['near'][0]['track_id'] = track
+            windows.append(quiet)
+        hits = [dict(HIT, id=i, time_s=2*i) for i in range(len(windows))]
+        fits = {i: {} for i in range(len(hits))}
+        annotate(hits, {i: dict(input=INPUT) for i in fits}, fits, dict(enumerate(windows)))
+        self.assertEqual([fits[i]['classification']['wing'] for i in (4, 5, 6)],
+                         ['backhand', 'forehand', None])
+        self.assertEqual(fits[4]['classification']['pose']['hand_source'], 'track')
+
+    def test_calibrated_oblique_and_ambiguous_depth(self):
+        camera = dict(world_to_camera=[[.6, -.8, 0], [0, 0, -1], [.8, .6, 0]],
+                      position_m=[-8, -6, 1], principal_px=[100, 50], focal_px=[600, 600])
+        for x, expected in [(65, 'backhand'), (150, 'forehand'), (103, None)]:
+            inputs = dict(INPUT, camera=camera, detections=[dict(time_s=.005, pixel=[x, 50])])
+            result = classify(HIT, inputs, {}, poses(1), hands=RIGHT)
+            self.assertEqual(result['wing'], expected)
+        # The same ray at a much later timestamp can lie on either side.
+        inputs['detections'] = [dict(time_s=.11, pixel=[150, 50])]
+        self.assertIsNone(classify(HIT, inputs, {}, poses(1), hands=RIGHT)['wing'])
+
+    def test_paired_grip_supports_backhand_without_relabeling_forehands(self):
+        for sign, expected in [(-1, 'backhand'), (1, 'forehand')]:
+            frames = poses(0)
+            for t, frame in frames:
+                joints = frame['near'][0]['keypoints']
+                joints[10] = [100 + sign*(6 - 60*t), 60, .95]
+                joints[9] = [100 + sign*(15 - 60*t), 60, .95]
+            result = classify(HIT, INPUT, {}, frames, hands=RIGHT)
+            self.assertTrue(result['pose']['paired'])
+            self.assertEqual(result['wing'], expected)
+        self.assertFalse(classify(HIT, INPUT, {}, swing(10))['pose']['paired'])
+
+    def test_vertical_path_is_a_style_estimate_only(self):
+        for rise, expected in [(140, 'topspin'), (-140, 'slice'), (0, None)]:
+            fit = dict(stroke='groundstroke', spin=dict(status='abstain', rpm=None))
+            result = classify(HIT, INPUT, fit, swing(9, rise))
+            self.assertEqual(result['style'], expected)
+            self.assertEqual(result['style_source'], 'pose' if expected else None)
+            self.assertIsNone(fit['spin']['rpm'])
+            fit['spin'] = dict(status='rpm_and_class', rpm=0)
+            result = classify(HIT, INPUT, fit, swing(9, rise))
+            self.assertEqual((result['style'], result['style_source']), ('flat', 'flight'))
+            fit['spin'] = {'status': 'class_only', 'class': 'slice'}
+            self.assertEqual(classify(HIT, INPUT, fit, swing(9, rise))['style'], 'slice')
+        fit = dict(stroke='groundstroke')
+        self.assertIsNone(classify(HIT, INPUT, fit, swing(9, 140), (LAST, 1., flight()))['style'])
+        self.assertIsNone(classify(HIT, INPUT, fit, swing(9, 140)[:7])['style'])
+
+    def test_shared_path_without_a_hand_vote_and_motion_guards(self):
+        frames = swing(9, 140)
+        for _, frame in frames:
+            joints = frame['near'][0]['keypoints']
+            x, y, _ = joints[9]
+            joints[10] = [x+6, y, .95]
+        fit = dict(stroke='groundstroke', spin={'status': 'abstain'})
+        estimated = classify(HIT, INPUT, fit, frames)
+        self.assertTrue(estimated['pose']['paired'])
+        self.assertIsNone(estimated['pose']['hand'])
+        self.assertEqual(estimated['style'], 'topspin')
+        for guarded in [dict(fit, method='unresolved'), dict(fit, spin={'reason': 'at_ode_bound'})]:
+            self.assertIsNone(classify(HIT, INPUT, guarded, frames)['style'])
+        self.assertIsNone(classify(dict(HIT, net_terminated=True), INPUT, fit, frames)['style'])
+        for t, frame in frames:
+            joints = frame['near'][0]['keypoints']
+            for j in (5, 6, 11, 12):
+                joints[j][1] -= 140*t
+        self.assertIsNone(classify(HIT, INPUT, fit, frames, hands=RIGHT)['style'])

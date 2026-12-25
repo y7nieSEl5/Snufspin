@@ -112,15 +112,19 @@ Replay a saved single-clip run with its matching player cache into a new directo
 python -m benchmarks.recovery.classify_shots outputs/selected players.json outputs/classified
 ```
 
-Both commands accept `--near-hand left` and `--far-hand left`. The default is right-handed. These are the tracker's court halves (near at X=0, far at X=23.77), which can be reversed on screen. Settings apply to a whole half for the entire clip. Mixed-handed doubles and players switching ends need per-player metadata. For old events without a video digest, check the recording identity before replay.
+Both commands default to `--near-hand auto --far-hand auto`. Automatic inference pools motion and ball proximity votes separately per tracker ID and court half over the recording. At least two votes and a 2-to-1 majority establish a track preference. Otherwise each contact needs its own evidence. A missing hand leaves the wing unknown. Wrist visibility alone does not establish dominance.
+
+Use `left` or `right` to override a whole tracker half (near at X=0, far at X=23.77), which can be reversed on screen. For mixed doubles, Python callers can pass `hands={('near', 'near-1'): 'left', ('near', 'near-2'): 'right'}` to `annotate`. Track overrides take precedence. If players change ends or a tracker ID is reassigned, process stable segments separately. For old events without a video digest, check the recording identity before replay.
 
 | Field | Interpretation |
 | --- | --- |
-| `wing` | Forehand or backhand. The racket wrist is measured relative to the torso from 210 ms before to 160 ms after contact. A large cross-body sweep can override a late contact estimate. Close to an end-on view, early ball position can resolve an ambiguous wrist. A second hand is optional. |
-| `pose` | Selected track, assumed hand, court X in metres, overhead cue and available lateral offsets in player heights. Positive offsets face the racket side. With multiple tracks, the early ball must identify a clear candidate. |
+| `wing` | Forehand or backhand. The racket wrist is measured relative to the torso from 210 ms before to 160 ms after contact. A large cross-body sweep can override a late contact estimate. Calibrated views use the lateral difference between torso and ball rays over plausible contact depths. A side-on or depth-ambiguous ray provides no vote. A second hand is optional. Sustained proximity and shared motion allow the support wrist to contribute to a two-handed backhand. |
+| `pose` | Selected track, hand, hand source, paired-wrist evidence, court X in metres, overhead cue and available lateral offsets in player heights. Positive offsets face the racket side. With multiple tracks, the early ball must identify a clear candidate. |
 | `incoming` | The preceding opponent window must reach this hit. A refined bounce supports `bounced`. A continuous elevated crossing reaching the receiver supports `airborne`. Gaps and uncertain bounces yield `unknown`. |
 | `family` | Groundstroke, volley, serve, overhead or null. Groundstroke can fall back to the fitter's groundstroke, lob or short label. Volley requires airborne evidence. Serve requires baseline position and evidence from arm elevation, early flight height or the fitter, with a service-box check for unusual opening poses. |
 | `style` | Groundstrokes use the guarded class or signed top RPM (flat within ±300). Serves use the guarded top RPM and the neural vertical-axis component. Low combined spin suggests flat, dominant positive top suggests kick, and dominant side suggests slice. Mixed or insufficient evidence yields null. |
+
+The groundstroke `style_source` is `flight`, `pose` or null. If spin is unavailable, sustained vertical wrist motion relative to the torso can suggest topspin or slice. The preparation, contact and finish medians must move consistently by at least 0.04 body heights per step and 0.22 overall. The overlay marks these estimates with `(est.)`. Pose cannot supply RPM or infer flat from a level swing. The raw spin report remains unchanged.
 
 The serve thresholds are provisional. The fitter reports uncertainty for the top component only. Its negative value alone cannot identify a slice serve. The overlay shows the top component separately from the serve label.
 

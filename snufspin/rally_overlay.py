@@ -92,6 +92,9 @@ class Call:
                 spin['class'] = 'Top' if spin.get('rpm') is not None else None
             elif classification['family'] == 'groundstroke':
                 spin['class'] = classification['style']
+                if classification.get('style_source') == 'pose':
+                    spin['class'] += ' (est.)'
+                    spin['rpm'] = None
         result = dict(metric_track=dict(samples=before), bounce=bounce,
                       speed=dict(average_speed_kmh=prediction['speed_kmh']),
                       stroke=dict(category=stroke))

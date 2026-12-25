@@ -6,6 +6,7 @@ from pathlib import Path
 
 from snufspin.flight_evidence import player_window
 from snufspin.select_shots import write_rows
+from snufspin.stroke_pose import add_hand_arguments
 from snufspin.shot_classification import annotate
 
 
@@ -14,8 +15,7 @@ def main():
     parser.add_argument('run', type=Path)
     parser.add_argument('players', type=Path)
     parser.add_argument('output', type=Path)
-    for side in ('near', 'far'):
-        parser.add_argument(f'--{side}-hand', choices=['left', 'right'], default='right')
+    add_hand_arguments(parser)
     args = parser.parse_args()
 
     def read(name):

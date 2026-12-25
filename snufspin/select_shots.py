@@ -12,6 +12,7 @@ import numpy as np
 from .court import LENGTH, DOUBLES_WIDTH
 from .contact_windows import ContactScores, _slice, hitter, raw_window, refine
 from .swing_recovery import recover
+from .stroke_pose import add_hand_arguments
 from .shot_classification import annotate, classify, service_landing
 from .trajectory_selector import Peak, trajectories
 from .flight_evidence import contact_activity, evidence, explanation, player_window, rejection_reason
@@ -651,9 +652,7 @@ def main():
     parser.add_argument('--continuations', action='store_true', help='refit supported continuations across quiet hits')
     parser.add_argument('--retime-serves', action='store_true', help='refit a high launch after an early serve call')
     parser.add_argument('--review-weak', action='store_true', help='keep weak unsupported calls in review only')
-    for side in ('near', 'far'):
-        parser.add_argument(f'--{side}-hand', choices=['right', 'left'], default='right',
-                            help=f'racket hand for the tracker {side} court half')
+    add_hand_arguments(parser)
     args = parser.parse_args()
     if args.gap_returns and not args.swing_video:
         parser.error('--gap-returns requires --swing-video')
