@@ -73,8 +73,13 @@ helpers are needed from that tree.
    contact against visible near and far player boxes. An accepted flight can
    supply direction if the match is ambiguous. Leave the side unknown when
    neither is supported. The [classifier](../snufspin/shot_classification.py)
-   assumes right-handed players. It uses wrist and ball side, previous flight,
-   court position and serve evidence. An opening high two-arc serve can survive
+   uses previous flight, court position and serve evidence for shot family.
+   The bundled [wing model](../snufspin/wing.py) assigns forehand or backhand
+   after the heuristic pass. Serves have no wing. The existing wrist and ball
+   rules remain the fallback when the selected track is unavailable or
+   `abs(world_to_camera[0][1]) < 0.80`. The Python runner accepts
+   `--near-hand left` and `--far-hand left` for the tracker halves, defaulting
+   to right. Spin and serve style continue to use fit evidence. An opening high two-arc serve can survive
    absent or deep baseline poses. Omit spin at either ODE bound.
 
    Every contact gets a replay entry. Suppress speed, traces, spin and landing

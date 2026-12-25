@@ -8,11 +8,12 @@ import numpy as np
 import torch
 from torch import nn
 
+from snufspin.wing import WINGS, Wing, sequence
 from .prepare import ROOT
 
 SOURCE = ROOT / 'backup-20261225-085250' / 'corrected.jsonl'
 OUT = ROOT / 'motion-v1'
-CLASSES = dict(wing=['forehand', 'backhand'], family=['groundstroke', 'volley', 'overhead', 'serve'],
+CLASSES = dict(wing=WINGS, family=['groundstroke', 'volley', 'overhead', 'serve'],
                start=[False, True])
 
 
@@ -25,59 +26,11 @@ def target(row):
 
 
 def features(pose, hit, inputs, gap, incoming):
-    """Contact-centered keypoints, flight observations and continuous context."""
-    side = 'near' if hit['direction'] == 'incoming_to_far' else 'far'
-    sign = 1 if side == 'near' else -1
-    axis = inputs['camera']['world_to_camera'][0][1]
-    flip = -sign if axis > 0 else sign
-    t = hit['time_s']
-    times = np.asarray(pose['timestamps_s'])
-    tracks = defaultdict(list)
-    for i in range(*np.searchsorted(times, [t-1.55, t+.56])):
-        for p in pose['frames'][i][side]:
-            if p['visible'] and p.get('keypoints'):
-                tracks[p['track_id']].append((times[i]-t, p))
-    ball = [(p['time_s'], p['pixel']) for p in inputs['detections'] if p['time_s'] <= .55]
-    candidates = []
-    for uid, track in tracks.items():
-        dt, p = min(track, key=lambda item: abs(item[0]))
-        if abs(dt) > .15:
-            continue
-        l, top, r, b = p['box_xyxy_px']
-        distance = 0
-        if ball and ball[0][0] < .12:
-            x, y = ball[0][1]
-            distance = np.hypot(x-(l+r)/2, y-(top+b)/2)/max(1, b-top)
-        candidates.append((uid != inputs.get('contact_track_id'), distance, abs(dt), uid, p))
-    seq = np.zeros((41, 27), np.float32)
+    seq, depth = sequence(pose, hit, inputs)
     context = [min(gap, 5)/5, float(incoming == 'bounced'), float(incoming == 'airborne'), 0., 0.]
-    if not candidates:
-        return seq, context
-    _, _, _, uid, player = min(candidates)
-    depth = player.get('x_m')
     if depth is not None:
-        context[3:] = [np.clip((depth if sign == 1 else 23.77-depth)/12, -1, 2), 1.]
-    track = tracks[uid]
-    for j, offset in enumerate(np.linspace(-1.5, .5, 41)):
-        dt, p = min(track, key=lambda item: abs(item[0]-offset))
-        if abs(dt-offset) > .04:
-            continue
-        l, top, r, b = p['box_xyxy_px']
-        height = max(b-top, 1)
-        joints = np.array(p['keypoints'][5:13], dtype=float)
-        torso = joints[[0, 1, 6, 7]]
-        torso = torso[torso[:, 2] >= .35]
-        if len(torso) < 2:
-            continue
-        center = torso[:, :2].mean(0)
-        joints[:, :2] = np.clip((joints[:, :2]-center)*[flip, 1]/height, -1.5, 1.5)
-        joints[:, :2] *= joints[:, 2:]
-        seq[j, :24] = joints.flatten()
-        if ball:
-            when, xy = min(ball, key=lambda item: abs(item[0]-offset))
-            if abs(when-offset) <= .04:
-                seq[j, 24:26] = np.clip((xy-center)*[flip, 1]/height, -2, 2)
-                seq[j, 26] = 1
+        near = hit['direction'] == 'incoming_to_far'
+        context[3:] = [np.clip((depth if near else 23.77-depth)/12, -1, 2), 1.]
     return seq, context
 
 
@@ -115,13 +68,9 @@ def dataset():
     return rows, torch.tensor(np.stack(xs)).transpose(1, 2), torch.tensor(cs, dtype=torch.float32)
 
 
-class Motion(nn.Module):
+class Motion(Wing):
     def __init__(self):
         super().__init__()
-        self.net = nn.Sequential(nn.Conv1d(27, 32, 5, padding=2), nn.ReLU(),
-                                 nn.Conv1d(32, 32, 5, padding=2), nn.ReLU(),
-                                 nn.AdaptiveAvgPool1d(6), nn.Flatten(), nn.Dropout(.25))
-        self.wing = nn.Linear(192, 2)
         self.family = nn.Linear(197, 4)
         self.start = nn.Linear(197, 2)
 

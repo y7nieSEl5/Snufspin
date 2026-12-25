@@ -40,3 +40,23 @@ Development predictions leave out each of B, C, D, E, the three pilot recordings
 | Blind subset across both | 22/26 | 24/26 | 23/26 |
 
 Most labels were prediction-assisted. The blind subset has only groundstrokes and no starts. Neither it nor P2/P3 measures rare-family recall. Grouped development family macro F1 fell from 0.764 to 0.456. The learned start head found 5 of 10 P2/P3 starts with 6 false calls. Keep family and point-start outputs experimental.
+
+## Integrated wing replay
+
+The default rally runner, selector CLI with player data, and saved-run reclassifier use the encoder and wing head only. The three-seed CPU checkpoint is bundled at `snufspin/wing-v1.pt`. To export a new bundle from compatible full checkpoints use `benchmarks.stroke_review.predict.export(checkpoint_directory, output_path)` with Path arguments. The research trainer still includes the original auxiliary tasks. Neither auxiliary head is loaded in replay.
+
+The full player timeline supplies 1.5 s before to 0.5 s after detected contact. The rules still receive their original short windows. Explicit left-hand settings negate lateral joint and ball coordinates and exchange anatomical joint pairs. A (side, track_id) hand override takes precedence over the side default in the learned model. Mirrored synthetic inputs produce identical features. There is no measured real left-handed accuracy. Reviewed camera axis magnitudes range from 0.807 to 1.0, so the model defers below 0.80. This gate describes data coverage and has no sideline validation.
+
+### December replay checks
+
+Replaying the cached inputs for all 34 clips changed 346 of 1,021 wing fields and no other fit fields. All 17 heuristic serves remained wingless. Only P2 and P3 are held out of the deployed weights. All 89 labeled wing results there matched standalone inference.
+
+| P2/P3 decision | Correct | Wrong | Abstained |
+|---|---:|---:|---:|
+| Heuristic | 45 | 9 | 35 |
+| Integrated | 73 | 6 | 10 |
+| Experimental minimum score 0.65 | 68 | 5 | 16 |
+
+All ten abstentions lacked a visible keyed hitter pose within 150 ms. Of the six errors, five show glare. P2 contacts 28 and 31 were wrong with scores above 0.90. These scores are uncalibrated.
+
+An exploratory retrain added previous opposite-direction outgoing detections from 550 to 25 ms before contact for consecutive hits separated by at most 3.5 s. Only pre-contact ball channels changed. With the same seeds, grouped development improved from 400 to 401 correct out of 425. P2 contacts 61 and 67 improved while P2 contact 1 and P3 contact 56 regressed. The original outgoing-only features remain in use.

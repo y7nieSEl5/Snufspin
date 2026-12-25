@@ -247,8 +247,8 @@ def display_label(classification):
     family, wing, style = (classification[k] for k in ('family', 'wing', 'style'))
     if family == 'serve':
         return f'{style} serve' if style else 'serve'
-    if family == 'overhead' and wing == 'backhand':
-        return 'backhand overhead'
+    if family == 'overhead':
+        return f'{wing} overhead' if wing else 'overhead'
     if family == 'volley':
         return f'{wing} volley' if wing else 'volley'
     return wing or family or 'unclassified shot'
@@ -302,7 +302,7 @@ def replay_hits(hits, physics):
     return [h for h in hits if h.get('persistent') or not (physics[h['id']].get('classification') or {}).get('review_only')]
 
 
-def annotate(hits, shots, physics, windows, hands=None):
+def annotate(hits, shots, physics, windows, hands=None, *, players=None):
     previous = None
     for hit in hits:
         key = hit['id']
@@ -322,3 +322,14 @@ def annotate(hits, shots, physics, windows, hands=None):
                 previous = hit, inputs['duration_s'], fit
         else:
             previous = None
+
+    # Finish the entire heuristic pass first, including review and serve decisions.
+    if players is not None:
+        from .wing import predict_wings
+
+        eligible = [h for h in hits if h.get('direction') in ('incoming_to_near', 'incoming_to_far')
+                    and physics[h['id']]['classification']['family'] != 'serve'
+                    and physics[h['id']].get('reason') != 'conflicting_hitter']
+        inputs = {h['id']: shots[h['id']]['input'] for h in eligible}
+        for uid, result in predict_wings(eligible, inputs, players, hands).items():
+            physics[uid]['classification']['wing'] = result['wing']

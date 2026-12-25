@@ -1,4 +1,4 @@
-"""Replay classification on one saved selector run without rerunning inference."""
+"""Replay classification on one saved selector run without rerunning flight inference."""
 import argparse
 from collections import Counter
 import json
@@ -35,7 +35,7 @@ def main():
         if size != [players['width'], players['height']] or not 0 <= h['time_s'] <= times[-1]:
             parser.error('camera dimensions or hit times do not match player data')
         windows[h['id']] = player_window(times, players['frames'], h['time_s'], 0)
-    annotate(hits, shots, physics, windows, dict(near=args.near_hand, far=args.far_hand))
+    annotate(hits, shots, physics, windows, dict(near=args.near_hand, far=args.far_hand), players=players)
     args.output.mkdir(parents=True)
     write_rows(args.output / 'events.jsonl', [events])
     write_rows(args.output / 'shots.jsonl', shots.values())

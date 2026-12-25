@@ -3,34 +3,25 @@ import argparse
 import json
 from pathlib import Path
 
-import numpy as np
-import torch
-
-from .motion import CLASSES, OUT, Motion, features
+from snufspin.wing import Wing, predict_wings
 
 
-def predict(events, shots, pose, checkpoint=OUT):
+def export(checkpoint, output):
+    """Package only the shared encoder and wing parameters."""
+    import torch
+
+    keys = Wing().state_dict().keys()
+    states = []
+    for seed in (11, 23, 37):
+        state = torch.load(checkpoint / f'model-{seed}.pt', map_location='cpu', weights_only=True)
+        states.append({k: state[k] for k in keys})
+    torch.save(states, output)
+
+
+def predict(events, shots, pose):
     if not events.get('video_sha256') or events['video_sha256'] != pose['video_sha256']:
         raise ValueError('Player tracks and events must identify the same video')
-    items = []
-    for h in events['hits']:
-        if h.get('direction') not in ('incoming_to_far', 'incoming_to_near'):
-            continue
-        # The wing head consumes only the sequence. Context is ignored here.
-        x, _ = features(pose, h, shots[h['id']], 0., 'unknown')
-        if x.any():
-            items.append((h['id'], x))
-    if not items:
-        return {}
-    batch = torch.tensor(np.stack([x for _, x in items])).transpose(1, 2)
-    model = Motion().eval()
-    scores = []
-    with torch.no_grad():
-        for seed in (11, 23, 37):
-            model.load_state_dict(torch.load(checkpoint / f'model-{seed}.pt', weights_only=True))
-            scores.append(model.wing(model.net(batch)).softmax(1))
-    return {uid: dict(wing=CLASSES['wing'][int(p.argmax())], forehand_score=float(p[0]))
-            for (uid, _), p in zip(items, torch.stack(scores).mean(0))}
+    return predict_wings(events['hits'], shots, pose)
 
 
 if __name__ == '__main__':

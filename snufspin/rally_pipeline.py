@@ -129,7 +129,7 @@ def withhold(fit, reason):
                 spin={"status": "abstain", "rpm": None, "class": None})
 
 
-def resolve(events, options, poses, predictions):
+def resolve(events, options, poses, predictions, *, players=None, hands=None):
     shots, physics = {}, {}
     for event in events["hits"]:
         uid = event["id"]
@@ -187,7 +187,7 @@ def resolve(events, options, poses, predictions):
         event["direction"] = {"near": "incoming_to_far", "far": "incoming_to_near"}.get(side, "unknown")
         shots[uid] = dict(id=uid, input=inputs)
         physics[uid] = fit
-    annotate(events["hits"], shots, physics, poses)
+    annotate(events["hits"], shots, physics, poses, hands, players=players)
     for event in events["hits"]:
         uid = event["id"]
         fit = physics[uid]
@@ -198,7 +198,7 @@ def resolve(events, options, poses, predictions):
     return events["hits"], shots, physics
 
 
-def analyze(root, key, output, binary, checkpoint, *, one_arc=False):
+def analyze(root, key, output, binary, checkpoint, *, one_arc=False, hands=None):
     folder = root / "raw" / key
     video = folder / "clip.mp4"
     track = read(folder / "contact.jsonl")
@@ -206,8 +206,9 @@ def analyze(root, key, output, binary, checkpoint, *, one_arc=False):
         raise ValueError("Video differs from capture")
     streams = [read(folder / "candidates.json"), read(root / "hit-cache" / (key+".tile")),
                read(folder / "zoom.json")]
+    players = read(folder / (key+"-30.jsonl"))
     events, options, poses = assemble(key, track, read(root / "hits" / (key+".json")),
-                                      read(folder / (key+"-30.jsonl")), streams)
+                                      players, streams)
     output.mkdir(parents=True, exist_ok=False)
     rows = [row for group in options.values() for row in group]
     predictions = {}
@@ -223,7 +224,7 @@ def analyze(root, key, output, binary, checkpoint, *, one_arc=False):
     # Keep the optional neural prior out of the regular physics export.
     regular = ({key: {k:v for k,v in row.items() if k != "midpoint"}
                 for key, row in predictions.items()} if one_arc else predictions)
-    shown, shots, physics = resolve(events, options, poses, regular)
+    shown, shots, physics = resolve(events, options, poses, regular, players=players, hands=hands)
     if one_arc:
         from benchmarks.trajectory.one_arc.replay import diagnostics
         write_rows(output/"one-arc.jsonl", diagnostics(shown, shots, physics, poses, predictions, binary))
@@ -244,5 +245,8 @@ if __name__ == "__main__":
     for name in ("output", "binary", "checkpoint"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--one-arc", action="store_true", help="save experimental one-arc fits separately")
+    for side in ("near", "far"):
+        parser.add_argument(f"--{side}-hand", choices=["left", "right"], default="right")
     args = parser.parse_args()
-    analyze(args.root, args.key, args.output, args.binary, args.checkpoint, one_arc=args.one_arc)
+    analyze(args.root, args.key, args.output, args.binary, args.checkpoint, one_arc=args.one_arc,
+            hands=dict(near=args.near_hand, far=args.far_hand))

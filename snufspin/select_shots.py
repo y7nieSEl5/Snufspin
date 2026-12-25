@@ -450,11 +450,11 @@ def retime_serves(rows, shots, cache, crops, directory, binary, checkpoint, hand
             rows[i] = candidate
 
 
-def _publish(rows, directory, events, hands):
+def _publish(rows, directory, events, hands, *, players=None):
     if events is not None:
         hits = [dict(r.hit, id=r.shot['id']) for r in rows if not r.decision['reject_hit']]
         annotate(hits, {r.shot['id']: r.shot for r in rows}, {r.physics['id']: r.physics for r in rows},
-                 {r.shot['id']: r.poses for r in rows}, hands)
+                 {r.shot['id']: r.poses for r in rows}, hands, players=players)
         write_rows(directory / 'events.jsonl', [dict(events, hits=hits)])
     for name, field_name in [('shots', 'shot'), ('physics', 'physics'), ('decisions', 'decision')]:
         write_rows(directory / f'{name}.jsonl', (getattr(r, field_name) for r in rows))
@@ -664,7 +664,8 @@ def main():
     data = json.loads(args.candidates.read_text())
     if events.get('video_sha256', data['video_sha256']) != data['video_sha256']:
         parser.error('events and candidates refer to different videos')
-    cache = read_cache(data, json.loads(args.players.read_text()) if args.players else None)
+    players = json.loads(args.players.read_text()) if args.players else None
+    cache = read_cache(data, players)
     crops = read_crops(data, json.loads(args.crops.read_text())) if args.crops else None
     with args.shots.open() as stream:
         shots = list(map(json.loads, stream))
@@ -697,7 +698,7 @@ def main():
         write_rows(args.output / 'contact_edits.jsonl', edits)
         write_rows(args.output / 'contact_events.jsonl', [events])
         write_rows(args.output / 'contact_shots.jsonl', shots)
-    _publish(rows, args.output, events, hands)
+    _publish(rows, args.output, events, hands, players=players)
 
 
 if __name__ == '__main__':
