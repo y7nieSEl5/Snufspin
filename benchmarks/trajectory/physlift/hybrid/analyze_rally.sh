@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
 # Run one uncut 16:9 fixed-camera recording on the prepared sc4 host.
 set -euo pipefail
+options=()
+model=pinhole
+stem=clip
+camera=camera
+if [[ ${1:-} == --radial ]]; then
+    options=(--radial)
+    model=distorted
+    stem=distorted
+    camera=distorted
+    shift
+fi
 if [[ $# != 2 ]]; then
-    echo "usage: bash analyze_rally.sh SOURCE.mp4 NEW_RUN_DIRECTORY" >&2
+    echo "usage: bash analyze_rally.sh [--radial] SOURCE.mp4 NEW_RUN_DIRECTORY" >&2
     exit 2
 fi
 source_video=$(realpath "$1")
@@ -18,7 +29,7 @@ pose=$HOME/Projects/snufspin-players.DrYe14/yolo11m-pose.pt
 impact=$HOME/Projects/snufspin-frame-tagger.CFaAGH/activity-v6/impact
 binary=$PWD/rust/shot-model/target/release/snufspin-shot
 checkpoint=${STAGE2_MODEL:-/mnt/zhitai/lyf/stage2-target.06IRI1/targeted-calibrated}
-geo=$PWD/data/calibration-models/hub/geocalib/pinhole.tar
+geo=$PWD/data/calibration-models/hub/geocalib/$model.tar
 for f in "$source_video" "$py" "$binary" "$pose" "$geo" "$impact"/{native,rank}/rank.pt \
          "$upstream/wasb" "$upstream/fpfilter/pretrained_weights/wasb_tennis_best.pth.tar" \
          data/tennis-court/{texflip/LETR/src,letr_best_checkpoint.pth}; do
@@ -38,9 +49,12 @@ mkdir -p "$raw"
 "$py" -c 'import sys
 from pathlib import Path
 from benchmarks.trajectory.physlift.hybrid.blind.encode import convert
-convert(["-xerror", "-i", sys.argv[1]], Path(sys.argv[2]), 1920, 1088, 17)' "$source_video" "$raw/clip.mp4"
-"$py" -m snufspin calibrate-court "$raw/clip.mp4" --device cuda \
-    --geocalib-weights "$geo" --review-dir "$work/review" > "$raw/camera.json"
+convert(["-xerror", "-i", sys.argv[1]], Path(sys.argv[2]), 1920, 1088, 17)' "$source_video" "$raw/$stem.mp4"
+"$py" -m snufspin calibrate-court "$raw/$stem.mp4" --device cuda "${options[@]}" \
+    --geocalib-weights "$geo" --review-dir "$work/review" > "$raw/$camera.json"
+if [[ $model == distorted ]]; then
+    "$py" -m benchmarks.trajectory.physlift.hybrid.rectify_rally "$raw"
+fi
 "$py" -m benchmarks.trajectory.physlift.hybrid.capture_rally "$raw" "$upstream" "$pose" "$impact"
 (cd "$work" && bash "$hybrid/infer_hits.sh" match)
 "$py" -m snufspin.rally_pipeline "$work" match "$work/analysis" "$binary" "$checkpoint"

@@ -1,12 +1,70 @@
 # Court refinement on seven CalTennis clips
 
+## Gravity-guided search and pooled median lines
+
+The current solver accepted **7/7 clips**. The comparison below starts at
+`79a2269`. We decoded the seven clips and reused cached TEXflip detections
+and GeoCalib outputs, then regenerated proposals and fitted each camera.
+The survey cameras were used for scoring only. These are development clips.
+
+| Clip | Center error (m) | Landmark p90 (px) | Ray p95 (°) | Winning proposal |
+|---|---:|---:|---:|---|
+| c06E910 | 0.232 → 0.222 | 8.6 → 8.6 | 0.49 → 0.48 | Frame |
+| c06E1020 | 0.261 → 0.135 | 9.0 → 11.2 | 0.53 → 0.50 | Pooled median |
+| c06E1780 | 0.144 → 0.182 | 12.8 → 14.5 | 0.57 → 0.66 | Frame |
+| c22W185 | 0.132 → 0.102 | 2.3 → 1.7 | 0.33 → 0.28 | Frame |
+| c06E715 | 0.303 → 0.303 | 35.8 → 35.8 | 1.21 → 1.21 | Frame |
+| c06W910 | 0.504 → 0.504 | 23.9 → 23.9 | 1.25 → 1.25 | Paint only |
+| c06W1020 | 0.300 → 0.167 | 10.3 → 7.2 | 0.63 → 0.40 | Paint only |
+
+The initial pooled search lost c06W910. Its 26 median fragments produced
+enough competing rectangles to crowd out a good paint-only seed. We kept
+a separate paint-only shortlist alongside the pooled search. Both now
+compete even when an eligible frame proposal exists. A 6° proposal tolerance
+accommodated gravity error on c06E715, where 4° yielded 47.8 px. The final
+7° gravity check is unchanged. On c06E1780 the earlier 2.6 cm candidate
+was still available but its normalized paint score was lower (5.59 versus
+6.37 across eight images). Subpixel centering cannot resolve that discrepancy
+on its own.
+
+In one CPU timing pass over the same 56 LETR fragment sets (seven samples
+and one median per clip), median time for `vp_partitions` fell from 37.86 ms
+to 0.35 ms. That excludes the detectors, extra paint proposals, rectangle
+matching, fitting and replay.
+
+### Camera-only speed comparison
+
+We held the previous replay's 48 scored views, selected pixels, clocks and
+shot boundaries fixed, substituted the cameras and reran Stage 2. All 48
+views retained common incoming support. The [per-view results](court-yaw.csv)
+give speeds in km/h. The table reports absolute errors. This experiment
+cannot measure changes in tracking, shot selection or coverage.
+
+| Views | Median (km/h) | Mean (km/h) | p90 (km/h) |
+|---|---:|---:|---:|
+| All 48 | 2.86 → 2.81 | 3.19 → 3.08 | 6.51 → 5.96 |
+| Bounce (27) | 2.01 → 2.27 | 2.78 → 2.85 | 6.17 → 5.61 |
+| Airborne (21) | 3.83 → 2.92 | 3.71 → 3.38 | 6.35 → 6.34 |
+
+Twenty views improved, 14 stayed identical and 14 regressed. Keeping the
+new proposals and reverting to raw paint counts gave 2.86 km/h overall,
+2.01 on bounces and 3.83 airborne. The tighter ranking accounts for most
+of the change, including the bounce regression.
+
+Separately, the optional radial launcher preserved all 5,635 frame times
+when rectifying c06E1780. A 16-second excerpt completed the full pipeline
+and rendered three events. This tests integration on a benchmark camera.
+Wide-angle phone accuracy remains unmeasured.
+
+## Earlier seven-clip benchmark
+
 The automatic solver in `1461685` accepted all seven clips using
 paint refinement and a median line fallback. The original segment solver accepted four,
 and the first refinement in `7a7edb2` accepted five. These seven 94-second
 clips cover only three camera placements. The two March 6 west clips were
 used to develop the fallback, so they count as regression tests.
 
-## How the winner changed
+### How the winner changed
 
 Each run used the same GeoCalib pinhole estimates and TEXflip detections on
 seven frames. Refined runs also used a 13-frame median. The survey camera
@@ -43,14 +101,14 @@ same original proposals. Its starting service score was 0.980 and the helper
 declined its own adjustment (0.972). None of the updated cameras changed
 during capture.
 
-The current capture path uses the calibrated camera directly. After removing
+The simplified capture path uses the calibrated camera directly. After removing
 the second paint fit, we repeated track association on all seven clips and
 compared every camera and sample in the resulting replay inputs. All seven
 matched the archived inputs exactly. Rebuilding the simplified solver's
 cameras from decoded clips and cached detector outputs also reproduced all
 seven camera matrices and translations exactly.
 
-## Why the west clips needed another detector
+### Why the west clips needed another detector
 
 Neither ranking nor eligibility recovered the west clips on its own or in
 combination. The highest-paint existing candidates had zero frames with
@@ -63,7 +121,7 @@ passed the four-line test. Independent proposals now also need both
 baselines on the median. All seven winners passed the bidirectional paint
 test on 7/7 real frames. Both west winners still had 0/7 joint segment votes.
 
-## Fixed-window comparison
+### Fixed-window comparison
 
 On the 26 original automatic shots we retained the selected pixels and
 time windows, substituted each camera and reran Stage 2. All methods were
@@ -75,7 +133,7 @@ These numbers exclude the separate capture adjustment. For the two west
 clips the updated camera scored 3.70 km/h versus 3.23 with the survey
 camera on 16 previously assisted shots.
 
-## End-to-end replay
+### End-to-end replay
 
 We held the replay pipeline at `f221002`, reused camera-independent
 full-frame detections, motion and tiles, and reran camera-dependent

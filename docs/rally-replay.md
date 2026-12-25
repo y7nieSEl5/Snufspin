@@ -11,6 +11,16 @@ CUDA_VISIBLE_DEVICES=0 bash benchmarks/trajectory/physlift/hybrid/analyze_rally.
   /path/to/video.mp4 /path/to/new-run
 ```
 
+For mild radial distortion, put `--radial` before the video path. This uses
+[GeoCalib’s distorted checkpoint](https://github.com/cvg/GeoCalib/releases/download/v1.0/geocalib-distorted.tar)
+at `data/calibration-models/hub/geocalib/distorted.tar` in place of the pinhole
+checkpoint. The launcher keeps the normalized source and its calibration as
+`raw/match/distorted.mp4` and `distorted.json`. It then [rectifies the clip](../benchmarks/trajectory/physlift/hybrid/rectify_rally.py)
+with FFmpeg, preserves audio and checks the frame clock. All detectors and
+rendering use the rectified `clip.mp4` and its matching `camera.json`. This
+requires an extra encode and supports one radial coefficient with square pixels.
+Strong fisheye distortion is outside this model.
+
 Open `analysis/replay.mp4`. The left panel shows the latest displayed shot and
 the recent history for each side. Speed is the mean over the supported incoming
 flight in km/h. The right panel accumulates bounce positions and indicates whether
@@ -46,7 +56,7 @@ helpers are needed from that tree.
    and [automatic paint refinement](architecture.md#automatic-court-refinement).
    Calibration rejection stops the run. The capture step validates the video
    hash and converts world-to-camera translation to camera center.
-   It preserves the accepted pose and intrinsics through track association. This path assumes pinhole footage without lens distortion.
+   It preserves the accepted pose and intrinsics through track association.
 2. Capture full-frame WASB candidates, native motion, 30 Hz player poses,
    a distant-court crop when geometry permits, and four step-2 tiles.
    The frozen hand_toss ensemble uses the anchor, competing tracklets and
