@@ -1,18 +1,14 @@
-"""Local camera refinement from fixed-camera paint and optional net observations."""
+"""Local camera refinement from fixed-camera paint."""
 
 import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
 from .calibration import Camera, Intrinsics
-from .court import DOUBLES_WIDTH, LENGTH
 from .court_paint import _ridge_strength, _sample_segment
 from .line_court import _PAINT
 
 GROUND = np.dstack((_PAINT, np.zeros(_PAINT.shape[:2])))
-# Approximate each half of a doubles net by a straight span to the center strap.
-NET = np.array([[[LENGTH / 2, DOUBLES_WIDTH / 2, .914], [LENGTH / 2, y, 1.07]]
-                for y in (-.914, DOUBLES_WIDTH + .914)])
 
 
 def ridge_points(gray, endpoints, radius):
@@ -33,7 +29,7 @@ def ridge_points(gray, endpoints, radius):
     return observed[np.linspace(0, len(observed) - 1, min(40, len(observed)), dtype=int)]
 
 
-def polish(camera, gray, *, up=None, net=False):
+def polish(camera, gray, *, up=None):
     """Alternate ridge association and robust point-to-line fitting in rectified pixels."""
     K = camera.intrinsics.K
     params = np.r_[cv2.Rodrigues(camera.R)[0].ravel(), camera.t]
@@ -51,15 +47,8 @@ def polish(camera, gray, *, up=None, net=False):
                 groups.append(samples)
         if min(sum(line[0, axis] == line[1, axis] for line in model) for axis in (0, 1)) < 2:
             break
-        count = len(groups)
-        if net and np.all(result.depth(NET) > 0):
-            halves = [ridge_points(gray, result.project(line), min(radius, 5)) for line in NET]
-            if all(points is not None and len(points) >= 12 for points in halves):
-                model.extend(NET)
-                groups.extend(halves)
         observed = np.vstack(groups)
         ids = np.repeat(np.arange(len(groups)), list(map(len, groups)))
-        weights = np.where(ids < count, 1., .35)
         xyz = np.array(model)
 
         def matrix(x):
@@ -74,7 +63,7 @@ def polish(camera, gray, *, up=None, net=False):
             projected = (xyz @ rotation.T + x[3:6]) @ matrix(x).T
             lines = np.cross(projected[:, 0], projected[:, 1])
             lines /= np.maximum(np.linalg.norm(lines[:, :2], axis=1, keepdims=True), 1e-10)
-            distance = (np.sum(observed * lines[ids, :2], axis=1) + lines[ids, 2]) * weights
+            distance = np.sum(observed * lines[ids, :2], axis=1) + lines[ids, 2]
             if up is None:
                 return distance
             return np.r_[distance, x[6] / .12, (rotation[:, 2] - up) / np.deg2rad(2)]
@@ -88,7 +77,7 @@ def polish(camera, gray, *, up=None, net=False):
         if candidate.center[2] <= 0 or np.any(candidate.depth(GROUND) <= 0):
             break
         params, result = fit.x, candidate
-        diagnostics["passes"].append({"paint_lines": count, "net": len(groups) > count,
+        diagnostics["passes"].append({"paint_lines": len(groups),
                                       "focal_px": float(result.intrinsics.K[0, 0])})
     return result, diagnostics
 

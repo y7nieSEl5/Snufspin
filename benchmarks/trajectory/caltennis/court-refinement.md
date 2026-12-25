@@ -1,7 +1,7 @@
 # Court refinement on seven CalTennis clips
 
 The automatic solver in `1461685` accepted all seven clips using
-`--refine-court --paint-fallback`. The original segment solver accepted four,
+paint refinement and a median line fallback. The original segment solver accepted four,
 and the first refinement in `7a7edb2` accepted five. These seven 94-second
 clips cover only three camera placements. The two March 6 west clips were
 used to develop the fallback, so they count as regression tests.
@@ -42,6 +42,13 @@ error to 0.252 m. Paint ranking already selects a better candidate from the
 same original proposals. Its starting service score was 0.980 and the helper
 declined its own adjustment (0.972). None of the updated cameras changed
 during capture.
+
+The current capture path uses the calibrated camera directly. After removing
+the second paint fit, we repeated track association on all seven clips and
+compared every camera and sample in the resulting replay inputs. All seven
+matched the archived inputs exactly. Rebuilding the simplified solver's
+cameras from decoded clips and cached detector outputs also reproduced all
+seven camera matrices and translations exactly.
 
 ## Why the west clips needed another detector
 

@@ -1,7 +1,10 @@
 import argparse
 import importlib.util
+import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import cv2
@@ -11,34 +14,45 @@ from snufspin.calibration import CourtMapping, Intrinsics
 from test_court_calibration import camera_fixture, frame_fixture
 
 
-class SolverOptionsTests(unittest.TestCase):
-    def test_automatic_refinement_and_legacy_routes(self):
-        from snufspin.court_commands import add_court_commands, solver_options
+class CalibrationCliTests(unittest.TestCase):
+    def test_manual_landmarks_bypass_automatic_detection(self):
+        from snufspin.calibration import read_calibration
+        from snufspin.court_commands import add_court_commands, run_court_command
+        from snufspin.video import Video
 
         parser = argparse.ArgumentParser()
         add_court_commands(parser.add_subparsers(dest="command"))
+        camera = camera_fixture()
+        image, points = frame_fixture(camera)
+        clicks = {name: xy.tolist() for name, xy in points.items()}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "points.json"
+            path.write_text(json.dumps({0: clicks, 1: clicks}))
+            video = Video(path, 1280, 720, (0., 1.))
+            args = parser.parse_args(["calibrate-court", str(path), "--landmarks", str(path)])
+            with (patch("snufspin.court_commands.read_sample_frames", return_value=[(0, image), (1, image)]),
+                  patch("sys.stdout", new_callable=io.StringIO) as output):
+                run_court_command(video, args, parser)
+                result = read_calibration(video, json.loads(output.getvalue()))
+        self.assertEqual(result.source["method"], "manual_landmarks")
+        np.testing.assert_allclose(result.camera.center, camera.center, atol=.05)
 
-        def options(*flags):
-            return solver_options(parser.parse_args(["calibrate-court", "clip.mp4", *flags]))
+    def test_geocalib_options_require_automatic_intrinsics(self):
+        from snufspin.court_commands import add_court_commands, run_court_command
 
-        self.assertEqual(options(), (True, True, True))
-        self.assertEqual(options("--solver", "vp-segments"), (True, True, True))
-        self.assertEqual(options("--no-refine-court"), (True, False, False))
-        self.assertEqual(options("--no-paint-fallback"), (True, True, False))
-        self.assertEqual(options("--intrinsics", "k.json"), (True, False, False))
-        self.assertEqual(options("--intrinsics", "k.json", "--refine-court"), (True, True, True))
-        self.assertEqual(options("--paint-fallback"), (False, False, True))
-        for flags in [("--solver", "crossings"), ("--detector", "heatmap"), ("--landmarks", "points.json")]:
-            self.assertEqual(options(*flags), (False, False, False))
-        for flag in ("--net-tape", "--radial"):
-            with self.assertRaisesRegex(ValueError, "require court refinement"):
-                options("--no-refine-court", flag)
+        parser = argparse.ArgumentParser()
+        add_court_commands(parser.add_subparsers(dest="command"))
+        for flag in ("--landmarks", "--intrinsics"):
+            for option in (["--radial"], ["--geocalib-weights", "geo.tar"]):
+                args = parser.parse_args(["calibrate-court", "clip.mp4", flag, "input.json", *option])
+                with self.assertRaisesRegex(ValueError, "automatic intrinsics"):
+                    run_court_command(None, args, parser)
 
 
 @unittest.skipUnless(importlib.util.find_spec("scipy"), "requires optional calibration dependencies")
 class RefinementTests(unittest.TestCase):
-    def test_polish_recovers_focal_and_uses_net_only_with_evidence(self):
-        from snufspin.court_polish import NET, polish
+    def test_polish_recovers_focal_only_with_gravity(self):
+        from snufspin.court_polish import polish
         from snufspin.court_segments import TEMPLATE_XYZ, TEMPLATE_NAMES, fit_segment_pose
 
         true = camera_fixture()
@@ -48,13 +62,9 @@ class RefinementTests(unittest.TestCase):
         observed = dict(zip(TEMPLATE_NAMES, true.project(TEMPLATE_XYZ)))
         seed, _ = fit_segment_pose(CourtMapping.from_camera(true), observed, Intrinsics(K))
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        fixed, info = polish(seed, gray, net=True)
+        fixed, _ = polish(seed, gray)
         np.testing.assert_array_equal(fixed.intrinsics.K, K)
-        self.assertFalse(any(row["net"] for row in info["passes"]))
-        for line in true.project(NET):
-            cv2.line(gray, *np.rint(line).astype(np.int32), 255, 2, cv2.LINE_AA)
-        refined, info = polish(seed, gray, up=true.R[:, 2], net=True)
-        self.assertTrue(any(row["net"] for row in info["passes"]))
+        refined, _ = polish(seed, gray, up=true.R[:, 2])
         self.assertLess(abs(refined.intrinsics.K[0, 0] - 800), 15)
         self.assertLess(np.linalg.norm(refined.center - true.center), np.linalg.norm(seed.center - true.center))
 
@@ -78,17 +88,16 @@ class RefinementTests(unittest.TestCase):
                 flipped = [23.77, 10.97, 0] + true.center * [-1, -1, 1]
                 self.assertLess(min(np.linalg.norm(cal.camera.center - c) for c in (true.center, flipped)), .1)
 
-    def test_paint_fallback_recovers_pose_when_vp_search_is_empty(self):
-        from snufspin.court_segments import TEMPLATE_XYZ, fit_court_segments
+    def test_blank_median_rejects_without_additional_fallback(self):
+        from snufspin.court_segments import fit_court_segments
 
-        camera = camera_fixture()
-        frame, _ = frame_fixture(camera)
-        frames = {0: frame, 1: frame}
-        segments = dict.fromkeys(frames, camera.project(TEMPLATE_XYZ))
-        with patch("snufspin.court_segments.best_vp_hypothesis", return_value=None):
-            cal, info = fit_court_segments(frames, segments, {}, camera.intrinsics, paint_fallback=True)
-        self.assertEqual(info["winning_frame"], "paint")
-        np.testing.assert_allclose(cal.camera.center, camera.center, atol=1e-4)
+        blank = np.zeros((360, 640, 3), np.uint8)
+        lines = np.empty((0, 2, 2))
+        cal, info = fit_court_segments({0: blank, 1: blank}, {0: lines, 1: lines}, {},
+                                       camera_fixture().intrinsics, background=(blank, lines))
+        self.assertIsNone(cal)
+        self.assertEqual(info["status"], "no_segment_pose")
+        self.assertEqual(set(info["frames"]), {"0", "1", "median", "median_paint"})
 
     def test_radial_straightness(self):
         from snufspin.court_polish import refine_k1
@@ -105,11 +114,6 @@ class RefinementTests(unittest.TestCase):
         self.assertLess(abs(result.distortion[0] + .09), .01)
 
     def test_cli_preserves_supplied_lens_in_original_pixels(self):
-        import argparse
-        import io
-        import tempfile
-        from pathlib import Path
-
         from snufspin.calibration import read_calibration
         from snufspin.court_commands import add_court_commands, run_court_command
         from snufspin.court_segments import TEMPLATE_XYZ
@@ -124,7 +128,7 @@ class RefinementTests(unittest.TestCase):
             path = Path(folder) / "lens.json"
             path.write_text(json.dumps(dict(width=1280, height=720, **camera.intrinsics.to_dict())))
             video = Video(path, 1280, 720, (0., 1., 2.))
-            args = parser.parse_args(["calibrate-court", str(path), "--refine-court", "--intrinsics", str(path)])
+            args = parser.parse_args(["calibrate-court", str(path), "--intrinsics", str(path)])
             with (patch("snufspin.letr.LETR") as model,
                   patch("snufspin.court_commands.read_sample_frames",
                         side_effect=lambda video, indexes: [(i, image) for i in indexes]),
@@ -147,7 +151,7 @@ class RefinementTests(unittest.TestCase):
         frames = {0: frame, 1: frame}
         cal, info = fit_court_segments(frames, dict.fromkeys(frames, empty),
                                        {"camera_up": true.R[:, 2].tolist()}, true.intrinsics,
-                                       background=(frame, empty), paint_fallback=True)
+                                       background=(frame, empty))
         self.assertEqual(info["winning_frame"], "median_paint")
         entry = info["frames"]["median_paint"]
         self.assertEqual(entry["joint_support_frames"], 0)
@@ -199,7 +203,6 @@ class RefinementTests(unittest.TestCase):
 
         best_segments = dict(eligible=True, median_segment_score=6., paint_score=100.)
         best_paint = dict(eligible=True, median_segment_score=5., paint_score=110.)
-        self.assertLess(pose_rank(best_segments), pose_rank(best_paint))
         best_segments["combined_paint_score"] = 150.
         best_paint["combined_paint_score"] = 165.
         self.assertLess(pose_rank(best_paint), pose_rank(best_segments))

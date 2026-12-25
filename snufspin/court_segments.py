@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares, linear_sum_assignment
 
+from . import court_polish
 from .calibration import Calibration, Camera, CourtMapping
 from .court import LINES
 from .court_fit import CORNERS, _physical_court
@@ -144,18 +145,6 @@ def segment_support(mapping, prepared, width):
     }
 
 
-def best_vp_hypothesis(prepared, width, height):
-    """Match court markings using rectangle proposals from both VP families."""
-    segments, lengths, equations, _, _ = prepared
-    best = None
-    for groups in vp_partitions(segments, lengths, equations):
-        along, across, _ = groups
-        candidates = _line_hypotheses(segments, equations, along, across, width, height, 1)
-        if candidates and (best is None or candidates[0][0] > best[0][0]):
-            best = candidates[0], groups
-    return best
-
-
 def fit_segment_pose(mapping, matched_segments, intrinsics):
     """Fit metric rotation and translation while keeping intrinsics fixed."""
     model = TEMPLATE_XYZ[[TEMPLATE_NAMES.index(name) for name in matched_segments]]
@@ -224,9 +213,7 @@ def score_refinement(camera, intrinsics, up, median, entry, *, independent=False
 
 
 def pose_rank(candidate):
-    if "combined_paint_score" in candidate:
-        return not candidate["eligible"], -candidate["combined_paint_score"], -candidate["median_segment_score"]
-    return not candidate["eligible"], -candidate["median_segment_score"], -candidate["paint_score"]
+    return not candidate["eligible"], -candidate["combined_paint_score"], -candidate["median_segment_score"]
 
 
 def wide_hypotheses(prepared, width, height):
@@ -241,25 +228,7 @@ def wide_hypotheses(prepared, width, height):
     return _line_hypotheses(segments, equations, None, None, width, height, 12, rects=rectangles())
 
 
-def fit_paint_seed(mapping, prepared, width, intrinsics):
-    """Use the best observed fragment per marking across frames to initialize a camera."""
-    best = {}
-    predicted = mapping.project(_PAINT)[None]
-    for segments, *_ in prepared.values():
-        if not len(segments):
-            continue
-        scores = _segment_scores(predicted, segments, max(4., width / 120))[0]
-        for m, i in zip(*linear_sum_assignment(scores, maximize=True)):
-            if scores[m, i] >= .35 and (m not in best or scores[m, i] > best[m][0]):
-                best[m] = scores[m, i], segments[i]
-    if min(sum(ACROSS[m] == axis for m in best) for axis in (True, False)) < 2:
-        return None, {"status": "insufficient_paint_seed_segments"}
-    matched = {TEMPLATE_NAMES[m]: segment for m, (_, segment) in best.items()}
-    return fit_segment_pose(mapping, matched, intrinsics)
-
-
-def fit_court_segments(frames, refined_segments, source, intrinsics, *,
-                       background=None, net=False, paint_fallback=False):
+def fit_court_segments(frames, refined_segments, source, intrinsics, *, background):
     """Select a shared pose in the rectified image grid from blind segment matches."""
     if len(frames) < 2 or frames.keys() != refined_segments.keys():
         raise ValueError("the segment solver needs matching segments on at least two sampled frames")
@@ -267,51 +236,41 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
         raise ValueError("the segment solver needs pinhole intrinsics with zero distortion")
     height, width = next(iter(frames.values())).shape[:2]
     gray = {index: cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) for index, frame in frames.items()}
-    fraction = .03 if background is not None else .06
     prepared = {
-        index: _prepare_segments(segments, width, height, fraction)
+        index: _prepare_segments(segments, width, height, .03)
         for index, segments in refined_segments.items()
     }
     diagnostics = {"frames": {}}
     ranked = []
     proposals = dict(prepared)
-    if background is not None:
-        from .court_polish import polish
-
-        image, fragments = background
-        median = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        proposals["median"] = _prepare_segments(fragments, width, height, fraction)
+    image, fragments = background
+    median = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    proposals["median"] = _prepare_segments(fragments, width, height, .03)
 
     def evaluate(index, camera, entry, seed_score=None):
         mapping = CourtMapping.from_camera(camera)
         entry.update(score_segment_pose(mapping, prepared, gray, width))
         entry["camera_center_m"] = camera.center.tolist()
         entry["focal_px"] = float(camera.intrinsics.K[0, 0])
-        if background is not None:
-            score_refinement(camera, intrinsics, source.get("camera_up"), median, entry,
-                             independent=index == "median_paint")
-            if seed_score is not None:
-                entry["seed_paint_score"] = seed_score
-                if entry["combined_paint_score"] <= seed_score:
-                    return
+        score_refinement(camera, intrinsics, source.get("camera_up"), median, entry,
+                         independent=index == "median_paint")
+        if seed_score is not None:
+            entry["seed_paint_score"] = seed_score
+            if entry["combined_paint_score"] <= seed_score:
+                return
         ranked.append((index, camera, mapping, entry))
 
     def consider(index, camera, entry):
         evaluate(index, camera, entry)
-        if background is not None:
-            candidate, info = polish(camera, median, up=source.get("camera_up"), net=net)
-            if info["passes"]:
-                refined = {**entry, "polish": info}
-                refined["seed_endpoint_line_p90_px"] = refined.pop("endpoint_line_p90_px")
-                evaluate(index, candidate, refined, entry["combined_paint_score"])
+        candidate, info = court_polish.polish(camera, median, up=source.get("camera_up"))
+        if info["passes"]:
+            refined = {**entry, "polish": info}
+            refined["seed_endpoint_line_p90_px"] = refined.pop("endpoint_line_p90_px")
+            evaluate(index, candidate, refined, entry["combined_paint_score"])
 
     def search(index, lines):
         entry = diagnostics["frames"][str(index)] = {}
-        if background is None:
-            hypothesis = best_vp_hypothesis(lines, width, height)
-            candidates = [hypothesis[0]] if hypothesis else []
-        else:
-            candidates = wide_hypotheses(lines, width, height)
+        candidates = wide_hypotheses(lines, width, height)
         if not candidates:
             entry["status"] = "no_vanishing_direction_hypothesis"
             return
@@ -340,24 +299,10 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
     for index, lines in proposals.items():
         search(index, lines)
 
-    if background is not None and paint_fallback and not any(row[3]["eligible"] for row in ranked):
-        from .court_polish import median_paint_segments
+    if not any(row[3]["eligible"] for row in ranked):
+        fragments = court_polish.median_paint_segments(image)
+        search("median_paint", _prepare_segments(fragments, width, height, .03))
 
-        fragments = median_paint_segments(image)
-        search("median_paint", _prepare_segments(fragments, width, height, fraction))
-
-    if paint_fallback and not any(row[3]["eligible"] for row in ranked):
-        from .court_paint import select_paint_mapping
-
-        winner, _, info = select_paint_mapping(frames, refined_segments)
-        diagnostics["paint_fallback"] = info
-        if winner is not None:
-            camera, fit = fit_paint_seed(winner.mapping, prepared, width, intrinsics)
-            info["pose_status"] = fit["status"]
-            if camera is not None:
-                first = len(ranked)
-                consider("paint", camera, fit)
-                diagnostics["frames"]["paint"] = min(ranked[first:], key=lambda item: pose_rank(item[3]))[3]
     if not ranked:
         diagnostics["status"] = "no_segment_pose"
         return None, diagnostics
@@ -367,5 +312,4 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *,
         diagnostics["status"] = "segment_pose_support_failed"
         return None, diagnostics
     diagnostics.update(status="camera", pose_status="accepted", winning_frame=index)
-    method = "vp_segments_refined" if background is not None else "vp_segments"
-    return Calibration(mapping, {**source, "pose_method": method}, camera), diagnostics
+    return Calibration(mapping, {**source, "pose_method": "vp_segments_refined"}, camera), diagnostics

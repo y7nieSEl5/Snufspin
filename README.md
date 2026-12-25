@@ -164,31 +164,22 @@ GeoCalib intrinsics across seven samples, groups TEXflip segments by vanishing
 direction and refines pose and focal length against visible paint. It checks
 gravity and camera geometry. At least two painted lines in each direction
 must be supported on the temporal median and at least four of seven frames.
-If no pose qualifies, the solver tries additional paint proposals.
+If no TEXflip candidate qualifies, the solver detects bright lines on the
+median background and tries those once. A failed fit rejects calibration.
 
-Use `--no-paint-fallback` to skip the extra proposals or `--no-refine-court`
-to restore the original segment solver. Explicit `--intrinsics` accepts
-`width`, `height`, `K` and optional OpenCV `distortion` in decoded pixels.
-The segment solver rectifies frames before detection and preserves the lens
-model. With supplied intrinsics, `--refine-court` enables pose refinement
-while keeping the intrinsics fixed.
+- Use `--radial` to estimate mild radial distortion with GeoCalib's distorted checkpoint.
+- Use `--intrinsics` for known `width`, `height`, `K` and optional OpenCV
+  `distortion` in decoded pixels. The solver rectifies the images and keeps
+  the supplied intrinsics fixed during pose refinement.
+- Use `--landmarks` for manual source-pixel points keyed by zero-based frame
+  index and [court landmark name](snufspin/court.py) in JSON. This bypasses
+  the detectors and accepts optional `--intrinsics`.
 
-Add `--net-tape` for a visible doubles net or `--radial` for mild radial
-distortion. Both enable refinement. The radial option uses GeoCalib's
-distorted checkpoint and cannot be combined with supplied intrinsics.
-Review overlays before using a new camera for 3D measurements. Court labels
-can differ by 180° from an external reference. For blind CalTennis runs,
-reserve the published calibration for scoring. See the
-[refinement details](docs/architecture.md#automatic-court-refinement) and
-[seven-clip replay](benchmarks/trajectory/caltennis/court-refinement.md).
-
-Select `--solver crossings` for the crossing-based fit. `--detector heatmap`,
-`--landmarks`, and `--paint-fallback` alone also select that solver when `--solver` is omitted.
-`--detector heatmap` uses the older TennisCourtDetector with its
-[published source and checkpoint](https://github.com/yastrebksv/TennisCourtDetector#pretrained-model).
-`--landmarks` supplies manual source-pixel points as a JSON object keyed by zero-based frame
-index and [court landmark name](snufspin/court.py). The TEXflip crossings solver's
-`--paint-fallback` tries a shared plane fit when individually supported frame fits disagree.
+Only automatic intrinsics support `--radial`. Review overlays before using
+a new camera for 3D measurements. Court labels can differ by 180° from an
+external reference. For blind CalTennis runs, reserve the published calibration
+for scoring. See the [refinement details](docs/architecture.md#automatic-court-refinement)
+and [seven-clip replay](benchmarks/trajectory/caltennis/court-refinement.md).
 
 For an explicit CalTennis benchmark reference, use `import-caltennis VIDEO CALIBRATION`
 with a `--pixel-transform` when the published and decoded dimensions differ.

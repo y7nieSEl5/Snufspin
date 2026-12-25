@@ -8,10 +8,8 @@ import numpy as np
 from .calibration import CourtMapping
 from .court import LANDMARKS, LINES
 from .court_review import markings_agree
-from .line_court import line_hypotheses
 
 _SEGMENTS = {line: np.array([LANDMARKS[n][:2] for n in ends]) for line, ends in LINES.items()}
-_ANCHORS = np.array(list(LANDMARKS.values()))[:, :2]
 _ALONG = {name for name in LINES if "baseline" not in name and not name.startswith("service")}
 
 
@@ -94,41 +92,3 @@ def bidirectional_paint(frame, *, both_baselines=False):
     if both_baselines and not {"baseline_a", "baseline_b"} <= strong:
         return False
     return frame["supported"] and min(len(strong & _ALONG), len(strong - _ALONG)) >= 2
-
-
-def select_paint_mapping(frames, segments):
-    """Rerank distinct LETR hypotheses with a single mapping scored across the clip."""
-    gray = {index: cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) for index, image in frames.items()}
-    height, width = next(iter(gray.values())).shape
-    projections = []
-    ranked = []
-    for frame, lines in segments.items():
-        for H in line_hypotheses(lines, width, height):
-            mapping = CourtMapping(H)
-            points = mapping.project(_ANCHORS)
-            if any(np.max(np.linalg.norm(points - earlier, axis=1)) < 3 for earlier in projections):
-                continue
-            projections.append(points)
-            candidate = score_mapping(mapping, gray)
-            if sum(info["supported"] for info in candidate.frames.values()) >= max(2, len(frames) // 2 + 1):
-                ranked.append((candidate, points, frame))
-    ranked.sort(key=lambda row: -row[0].score)
-    diagnostics = {"scored_hypotheses": len(projections), "eligible_hypotheses": len(ranked)}
-    if not ranked:
-        diagnostics["status"] = "no_shared_paint_mapping"
-        return None, gray, diagnostics
-    winner, points, source_frame = ranked[0]
-    diagnostics.update({"status": "selected", "winning_frame": source_frame, "score": winner.score,
-                        "frames": winner.frames})
-    for runner, other, frame in ranked[1:]:
-        spread = np.quantile(np.linalg.norm(points - other, axis=1), 0.9)
-        if spread > max(6.0, width / 120):
-            margin = winner.score - runner.score
-            ambiguous = margin <= max(2 * len(frames), 0.02 * winner.score)
-            diagnostics["alternative"] = {"frame": frame, "score": runner.score, "margin": margin,
-                                          "p90_separation_px": float(spread), "ambiguous": ambiguous}
-            if ambiguous:
-                diagnostics["status"] = "ambiguous_paint_mapping"
-                return None, gray, diagnostics
-            break
-    return winner, gray, diagnostics

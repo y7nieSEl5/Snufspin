@@ -45,8 +45,8 @@ helpers are needed from that tree.
    Fit TEXflip segments and GeoCalib intrinsics with the vp-segments solver
    and [automatic paint refinement](architecture.md#automatic-court-refinement).
    Calibration rejection stops the run. The capture step validates the video
-   hash, converts world-to-camera translation to camera center, and checks
-   court paint. This path assumes pinhole footage without lens distortion.
+   hash and converts world-to-camera translation to camera center.
+   It preserves the accepted pose and intrinsics through track association. This path assumes pinhole footage without lens distortion.
 2. Capture full-frame WASB candidates, native motion, 30 Hz player poses,
    a distant-court crop when geometry permits, and four step-2 tiles.
    The frozen hand_toss ensemble uses the anchor, competing tracklets and
@@ -114,7 +114,7 @@ contact times. A confirmed opener records `opening_check` with the peak
 and either live probability or the original `toss_s` and replaced ID.
 Re-anchoring keeps that ID. The `keep_s` field records source edit
 intervals. Join `shots.jsonl` to `physics.jsonl` by ID. The input camera is
-the paint-checked camera. Candidate-level inputs and solver results remain in
+the camera from calibration. Candidate-level inputs and solver results remain in
 `candidates.jsonl` and `fits.jsonl`. Keep the normalized video and capture
 files for reruns of the analysis step. The run directory also holds temporary
 model inputs and intermediate tracks.

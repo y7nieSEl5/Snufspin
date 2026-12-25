@@ -39,7 +39,7 @@ mkdir -p "$raw"
 from pathlib import Path
 from benchmarks.trajectory.physlift.hybrid.blind.encode import convert
 convert(["-xerror", "-i", sys.argv[1]], Path(sys.argv[2]), 1920, 1088, 17)' "$source_video" "$raw/clip.mp4"
-"$py" -m snufspin calibrate-court "$raw/clip.mp4" --device cuda --solver vp-segments \
+"$py" -m snufspin calibrate-court "$raw/clip.mp4" --device cuda \
     --geocalib-weights "$geo" --review-dir "$work/review" > "$raw/camera.json"
 "$py" -m benchmarks.trajectory.physlift.hybrid.capture_rally "$raw" "$upstream" "$pose" "$impact"
 (cd "$work" && bash "$hybrid/infer_hits.sh" match)
