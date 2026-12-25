@@ -4,7 +4,7 @@ from collections import defaultdict, deque
 from contextlib import closing
 from itertools import islice
 from pathlib import Path
-import subprocess
+import hashlib
 import sys
 
 from .tracking import BallPoint, file_sha256, track_report
@@ -43,21 +43,32 @@ def _selected_frames(frames, window_size, detect, tracker, candidate_sink=None):
         yield frame_index, select(frame_index)
 
 
+# Digest of the complete src tree exported from REVISION.
+SOURCE_SHA256 = "e53ebef9cc396a723446c7738a685fd5c24e29d21131e2ae368af7e54c7b8784"
+
+
+def source_digest(src):
+    digest = hashlib.sha256()
+    for path in sorted(src.rglob("*")):
+        if "__pycache__" in path.parts or path.name == ".DS_Store" or path.suffix == ".pyc":
+            continue
+        if path.is_file():
+            digest.update(path.relative_to(src).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def validate_assets(upstream, weights):
+    if source_digest(upstream / "src") != SOURCE_SHA256:
+        raise ValueError(f"expected unmodified WASB-SBDT src from {REVISION}")
+    if not weights.is_file() or file_sha256(weights) != WEIGHTS_SHA256:
+        raise ValueError("--weights must be the official WASB (Ours) Tennis checkpoint; see README.md")
+
+
 def _detector(video, upstream, weights, device, threads):
     if threads < 1:
         raise ValueError("--threads must be positive")
-    try:
-        revision = subprocess.check_output(
-            ["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL,
-        ).strip()
-    except subprocess.CalledProcessError as error:
-        raise ValueError("--upstream must point to the WASB-SBDT git checkout") from error
-    if revision != REVISION or not (upstream / "src" / "configs").is_dir():
-        raise ValueError(f"expected a WASB-SBDT checkout at {REVISION}")
-    if subprocess.check_output(["git", "-C", str(upstream), "status", "--porcelain", "--", "src"]):
-        raise ValueError("the pinned WASB-SBDT src directory must be clean")
-    if not weights.is_file() or file_sha256(weights) != WEIGHTS_SHA256:
-        raise ValueError("--weights must be the official WASB (Ours) Tennis checkpoint; see README.md")
+    validate_assets(upstream, weights)
 
     # WASB uses top-level imports rooted at its src directory.
     sys.path.insert(0, str((upstream / "src").resolve()))
@@ -160,7 +171,7 @@ def spaced_candidates(video, upstream, weights, requests, device="cpu", threads=
 
 
 def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", threads: int = 4,
-             *, peak_sink=None, candidate_sink=None, recovery_threshold: float | None = None) -> dict:
+             *, peak_sink=None, candidate_sink=None, frame_reader=None, recovery_threshold: float | None = None) -> dict:
     if recovery_threshold is not None and not .1 <= recovery_threshold <= .5:
         raise ValueError("recovery peak threshold must be in [0.1, 0.5]")
     cfg, tracker, prepare, predict = _detector(video, upstream, weights, device, threads)
@@ -198,7 +209,7 @@ def run_wasb(video: Video, upstream: Path, weights: Path, device: str = "cpu", t
     if needs_inf_alias:
         np.Inf = np.inf
     try:
-        with torch.inference_mode(), closing(decode_bgr_frames(video)) as frames:
+        with torch.inference_mode(), closing((frame_reader or decode_bgr_frames)(video)) as frames:
             for frame_index, result in _selected_frames(map(prepare, frames), window_size, detect,
                                                         tracker, candidate_sink):
                 x, y = float(result["x"]), float(result["y"])

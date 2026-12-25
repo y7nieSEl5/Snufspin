@@ -8,7 +8,7 @@ import subprocess
 
 import numpy as np
 
-from benchmarks.trajectory.physlift.hybrid.trim_hits import select, windows
+from .rally.trim_hits import select, windows
 from .analysis_overlay import project
 from .court import LENGTH
 from .flight_evidence import player_window

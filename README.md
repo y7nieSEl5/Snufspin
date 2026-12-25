@@ -4,7 +4,7 @@
 
 Snufspin is an offline tennis shot analysis framework. Its default ball tracker is the official WASB Tennis model at stride 1, with measured positions in source pixels. The shot analysis command also accepts manual observations, with optional shot labels and metric trajectories.
 
-For a fixed-camera recording, [run the end-to-end rally pipeline](docs/rally-replay.md) on the prepared CUDA host. It calibrates the camera, detects contacts, trims downtime, fits Stage 2 trajectories and renders a classified replay.
+For a fixed-camera recording, [run the end-to-end rally pipeline](docs/rally-replay.md) on a configured CUDA host with `python -m snufspin analyze-rally input.mp4 --output results/`. It calibrates the camera, detects contacts, trims downtime, fits Stage 2 trajectories and renders a classified replay.
 
 See the [event-first architecture](docs/architecture.md#match-analysis-across-branches). For a standalone checkout, use the [main CLI pipeline](docs/architecture.md#1-pipeline-and-data-contracts). The [decision log](docs/trajectory-decisions.md#current-rally-pipeline) explains the separate cutoffs for replay editing and shot analysis.
 

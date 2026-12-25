@@ -1,14 +1,13 @@
 # End-to-end rally replay
 
-Run [analyze_rally.sh](../benchmarks/trajectory/physlift/hybrid/analyze_rally.sh)
-from a checkout on the prepared CUDA host. It takes one fixed, level, behind-baseline
+Run the CLI from the project root on a CUDA host. It takes one fixed, level, behind-baseline
 16:9 recording and a new run directory. It processes the whole input. Extract an
 excerpt first if only part of a match is needed.
 
 ```sh
 cargo build --locked --release --manifest-path rust/shot-model/Cargo.toml
-CUDA_VISIBLE_DEVICES=0 bash benchmarks/trajectory/physlift/hybrid/analyze_rally.sh \
-  /path/to/video.mp4 /path/to/new-run
+CUDA_VISIBLE_DEVICES=0 python -m snufspin analyze-rally \
+  /path/to/video.mp4 --output /path/to/new-run
 ```
 
 The runner locks racket hand per player track after one clear swing or two
@@ -27,25 +26,30 @@ The trail uses projected fitted positions. Near and far refer to the camera.
 
 ## Inputs and dependencies
 
-This is an offline research runner for the existing sc4 environment. Model
-weights and upstream repositories are separate from the Git history. Use a
-full clone with the `benchmark/live-play` history. The launcher extracts its
-capture helpers at `5c79b505` into the run directory. On a staged checkout set
-`RALLY_HELPERS` to the absolute path of that revision's
-`benchmarks/trajectory/rally-tagger` directory. Only the capture and scoring
-helpers are needed from that tree.
+The [runtime](../snufspin/rally/) runs offline from a source snapshot.
+It needs neither Git history nor the benchmark directories. Model files,
+third-party source and the compiled Rust binary are separate assets.
+Run `python -m snufspin analyze-rally --help` for defaults. Command-line
+paths take precedence over environment variables.
 
-- Use the Python environment, pinned WASB and YOLO assets and both impact
-  rankers listed in the launcher. Override Python with `RALLY_PYTHON`.
-  The interpreter also needs GeoCalib, Kornia, NumPy, SciPy, OpenCV, Pillow,
-  PyTorch, torchvision and Ultralytics. Provide FFmpeg and ffprobe on PATH.
+| Option | Environment variable | Contents |
+|---|---|---|
+| `--upstream` | `RALLY_UPSTREAM` | Directory containing the pinned WASB source at `wasb/src` and Tennis weights at `fpfilter/pretrained_weights/wasb_tennis_best.pth.tar` |
+| `--pose` | `RALLY_POSE` | YOLO11m pose checkpoint |
+| `--impact` | `RALLY_IMPACT` | Directory containing `native/rank.pt` and `rank/rank.pt` |
+| `--events` | `HAND_TOSS_MODEL` | [Frozen event package](../snufspin/rally/hand_toss.sha256) |
+| `--stage2` | `STAGE2_MODEL` | [Stage 2 checkpoint](../snufspin/rally/stage2.sha256) |
+| `--binary` | `RALLY_BINARY` | Release build of `snufspin-shot` |
+| `--geocalib` | `RALLY_GEOCALIB` | GeoCalib pinhole weights |
+
+- Use the dependencies for WASB and pose inference in one environment.
+  Include GeoCalib, Kornia, NumPy, SciPy, OpenCV, Pillow, PyTorch,
+  torchvision and Ultralytics. Provide FFmpeg and ffprobe on PATH.
 - Follow the [court setup](../README.md#fixed-camera-court-calibration) for TEXflip and
-  LETR. Place GeoCalib under `data/calibration-models/GeoCalib` or install it,
-  and provide `data/calibration-models/hub/geocalib/pinhole.tar`.
-- Supply the [frozen event package](../benchmarks/trajectory/physlift/hybrid/hand_toss.sha256)
-  via `HAND_TOSS_MODEL` and the [targeted Stage 2 checkpoint](../benchmarks/trajectory/physlift/hybrid/stage2.sha256)
-  via `STAGE2_MODEL` if they are outside their default locations. Use absolute
-  paths. The launcher checks both manifests before processing video.
+  LETR. Place GeoCalib under `data/calibration-models/GeoCalib` or install it.
+- The [legacy launcher](../benchmarks/trajectory/physlift/hybrid/analyze_rally.sh)
+  preserves the prepared host's paths and positional output argument.
+  It delegates to the CLI using the interpreter selected by `RALLY_PYTHON`.
 
 ## Data flow
 

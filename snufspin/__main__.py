@@ -37,6 +37,8 @@ def read_shot(data: dict) -> Shot:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python3 -m snufspin")
     commands = parser.add_subparsers(dest="command", required=True)
+    from .rally.runner import add_command
+    add_command(commands)
     probe = commands.add_parser("probe", help="show frame indexes and timestamps")
     probe.add_argument("video", type=Path)
     review = commands.add_parser("analyze", help="produce per-shot labels and speed summaries")
@@ -114,6 +116,13 @@ def main() -> None:
     flight.add_argument("--end-frame", type=int, required=True)
     add_court_commands(commands)
     args = parser.parse_args()
+    if args.command == "analyze-rally":
+        from .rally.runner import run
+        try:
+            run(args)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            parser.exit(1, f"snufspin: {error}\n")
+        return
     if args.command in ("track", "track-wasb") and args.model_source is not None and args.weights is None:
         parser.error("--model-source requires explicit TrackNet --weights")
 
