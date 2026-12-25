@@ -1,0 +1,153 @@
+{
+  "clips": 29,
+  "valid": [
+    "b3",
+    "b4",
+    "b5",
+    "c1",
+    "e2"
+  ],
+  "groups": {
+    "1": {
+      "strong": 0,
+      "total": 30,
+      "available": 30,
+      "valid": 6,
+      "vs_shift": 0.40169491525423723
+    },
+    "2": {
+      "strong": 0,
+      "total": 11,
+      "available": 8,
+      "valid": 0,
+      "vs_shift": 0.4004237288135593
+    },
+    "3": {
+      "strong": 1,
+      "total": 5,
+      "available": 5,
+      "valid": 1,
+      "vs_shift": 0.6237288135593221
+    },
+    "4": {
+      "strong": 0,
+      "total": 3,
+      "available": 3,
+      "valid": 0,
+      "vs_shift": 0.5310734463276837
+    },
+    "N": {
+      "strong": 1,
+      "total": 4,
+      "available": 4,
+      "valid": 1,
+      "vs_shift": 0.8135593220338982
+    },
+    "T": {
+      "strong": 2,
+      "total": 15,
+      "available": 15,
+      "valid": 6,
+      "vs_shift": 0.5644067796610168
+    },
+    "T_reference": {
+      "strong": 2,
+      "total": 15,
+      "available": 15,
+      "valid": 6,
+      "vs_shift": 0.6548022598870056
+    },
+    "extra": {
+      "strong": 4,
+      "total": 71,
+      "available": 30,
+      "valid": 13,
+      "vs_shift": 0.5918079096045197
+    },
+    "matched": {
+      "strong": 69,
+      "total": 565,
+      "available": 155,
+      "valid": 89,
+      "vs_shift": 0.7935483870967742
+    },
+    "miss": {
+      "strong": 11,
+      "total": 125,
+      "available": 74,
+      "valid": 16,
+      "vs_shift": 0.608680714612918
+    },
+    "tp": {
+      "strong": 68,
+      "total": 565,
+      "available": 155,
+      "valid": 89,
+      "vs_shift": 0.7899945325314379
+    },
+    "weak_hit": {
+      "strong": 4,
+      "total": 46,
+      "available": 29,
+      "valid": 6,
+      "vs_shift": 0.5493863237872588
+    },
+    "weak_other": {
+      "strong": 7,
+      "total": 340,
+      "available": 166,
+      "valid": 44,
+      "vs_shift": 0.4806003675719828
+    }
+  },
+  "arms": {
+    "visual": {
+      "changed": 0,
+      "calls": 636,
+      "hits": 565,
+      "extras": 71,
+      "refs": 690,
+      "within10": 188,
+      "within20": 302,
+      "within35": 431,
+      "within50": 487,
+      "f1": 0.8521870286576169
+    },
+    "retime": {
+      "changed": 42,
+      "calls": 636,
+      "hits": 565,
+      "extras": 71,
+      "refs": 690,
+      "within10": 180,
+      "within20": 301,
+      "within35": 428,
+      "within50": 485,
+      "f1": 0.8521870286576169
+    },
+    "promote": {
+      "changed": 1,
+      "calls": 637,
+      "hits": 565,
+      "extras": 72,
+      "refs": 690,
+      "within10": 188,
+      "within20": 302,
+      "within35": 431,
+      "within50": 487,
+      "f1": 0.8515448379804069
+    },
+    "lower_cutoff": {
+      "changed": 116,
+      "calls": 752,
+      "hits": 593,
+      "extras": 159,
+      "refs": 690,
+      "within10": 193,
+      "within20": 312,
+      "within35": 443,
+      "within50": 504,
+      "f1": 0.8224687933425797
+    }
+  }
+}

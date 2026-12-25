@@ -19,6 +19,8 @@ Exports stop at the last source timestamp even when the feature grid extends thr
 
 ## Experiment history
 
+[Audio onset and synchronization audit](audio.md) tests acoustic support, timing and missed hits on the 29 development recordings.
+
 [Geometric timing and candidate verification](contact_refinement.md) reports the six-group replay and optional exporter for timing, RGB, flight and sequence models.
 
 The [hand toss and net contact experiment](hand_toss.md) scales the hybrid pool to 3,072 timelines. The previous [controlled comparison](neighbor.md) tested neighboring-court decoys, positive loss weight and timing shrinkage.
