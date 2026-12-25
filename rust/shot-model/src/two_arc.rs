@@ -537,8 +537,17 @@ pub(crate) struct Minimum {
 
 /// Small diagonally scaled damped least squares, with projected box bounds.
 pub(crate) fn minimize(
+    x: Vec<f64>,
+    limits: &[(f64, f64)],
+    residual: impl Fn(&[f64], &mut Vec<f64>),
+) -> Option<Minimum> {
+    minimize_with_step(x, limits, 1e-5, residual)
+}
+
+pub(crate) fn minimize_with_step(
     mut x: Vec<f64>,
     limits: &[(f64, f64)],
+    relative_step: f64,
     residual: impl Fn(&[f64], &mut Vec<f64>),
 ) -> Option<Minimum> {
     let mut r = Vec::new();
@@ -555,7 +564,7 @@ pub(crate) fn minimize(
     for _ in 0..80 {
         for (i, column) in columns.iter_mut().enumerate() {
             let saved = x[i];
-            let eps = 1e-5 * (1. + saved.abs());
+            let eps = relative_step * (1. + saved.abs());
             x[i] += eps;
             work.clear();
             residual(&x, &mut work);

@@ -42,7 +42,46 @@ neural, clearance and wrist priors.
   sigma below 100 rad/s for class and 40 for RPM. No one-arc calibration
   or independent spin labels are available.
 
-### Comparison on the same views
+### One-arc differentiation and spin prior
+
+Use a forward difference step of `1e-8 * (1 + abs(x))` for one-arc
+optimization. The earlier `1e-5` step can bias the Jacobian enough to shift
+speed along weakly constrained directions. The covariance calculation
+continues to use central differences. A separate build with the smaller
+step for two arcs still saturated at −2,000 RPM on B2 shots 2, 4, 9 and 12.
+The two-arc default stays at `1e-5`.
+
+Use soft-L1 for the two neural spin residuals on flights without endpoints.
+On [40 validation views](results/refined-validation.csv) with cached seeds
+without midpoint depth, mean absolute error went from 6.842 to 6.802 with
+the derivative change, then to 6.766 km/h with soft-L1. Median 3D RMSE
+went from 1.219 to 1.166 m. Applying soft-L1 to anchored flights lost
+two simulated net cases to the pixel support check. Keeping the quadratic
+prior for all anchored flights retained [48/48 volleys and 47/48 net stops](results/refined-timing.csv).
+In this simulation the resulting median errors were 2.24 and 3.02 km/h.
+
+[Updated frozen test](results/refined.csv) accepted 78/80 unanchored views.
+The 77 shared successes below use absolute speed errors in km/h.
+These are repeated comparisons on the same test recordings.
+
+| Method | Median | P90 | Mean |
+| --- | ---: | ---: | ---: |
+| SciPy | 4.52 | 15.11 | 6.60 |
+| Rust at b01693a | 4.76 | 14.38 | 6.65 |
+| Smaller step only | 4.71 | 14.38 | 6.56 |
+| Smaller step and robust spin prior | 4.71 | 14.01 | 6.47 |
+
+The frozen benchmark requests `audit_speed` on the unanchored arm.
+Differentiate mean speed over the scored timestamps and propagate the
+local fit covariance through that gradient. Without the spline, depth,
+spin and clearance penalties, median speed sigma reached 89 km/h on
+validation. With those penalties it fell to 10.1 km/h. Regularized ±1σ
+covered 27/40 validation and 54/77 test views with finite estimates, but
+Spearman correlation with absolute error was −0.14 and +0.27 respectively.
+One accepted test view lacked an estimate. Keep both columns diagnostic
+only. Replay does not use these values to rank shots or show confidence.
+
+### Comparison at b01693a
 
 [Full test results](results/merged.csv) use the same 80 frozen views.
 Speed errors below are absolute km/h. Restricting to the 77 successes
@@ -133,9 +172,9 @@ checkout. Run in a fresh directory with absolute paths.
 pkg=benchmarks.trajectory.one_arc
 "$bin" infer-real-physics "$model" "$ref/test-inputs.jsonl" seeds.jsonl --one-arc-seed
 python -m "$pkg.grounded" "$ref" "$dataset" "$weights"
-python -m "$pkg.frozen" "$bin" "$ref" seeds.jsonl grounded.json > merged.csv
-python -m "$pkg.frozen" "$bin" "$ref" "$cached_validation_predictions" grounded.json validation > merged-validation.csv
-python -m "$pkg.timing" "$bin" "$ref" "$model" "$binary_at_83af7b8" > timing.csv
+python -m "$pkg.frozen" "$bin" "$ref" seeds.jsonl grounded.json > refined.csv
+python -m "$pkg.frozen" "$bin" "$ref" "$cached_validation_predictions" grounded.json validation > refined-validation.csv
+python -m "$pkg.timing" "$bin" "$ref" "$model" "$binary_at_83af7b8" > refined-timing.csv
 python -m "$pkg.surface" "$bin" "$model" "$replay_data/b2/shots.jsonl" > surface.csv
 python -m "$pkg.replay" "$replay_data" "$bin" "$model" > replay-rust.jsonl
 ```

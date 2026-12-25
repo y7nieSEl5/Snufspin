@@ -51,8 +51,9 @@ def run(binary, root, seeds, grounded, split="test"):
         rows[uid] = dict(id=uid, reference=speed(smooth), spline=speed(spline),
                          rk45=old["free"], players=len(contacts), bounce=bool(seed["detected_bounce"]))
         truth[uid] = xyz, scale
-        jobs.append(case(uid, src, seed, [], t))
-        jobs.append(dict(jobs[-1], id=uid+"-pure", disable_clearance=True))
+        flight = case(uid, src, seed, [], t)
+        jobs.append(dict(flight, audit_speed=True))
+        jobs.append(dict(flight, id=uid+"-pure", disable_clearance=True))
         if contacts:
             jobs.append(case(uid+"-pose", src, seed, contacts, t))
     assert len(rows) == {"test": 80, "validation": 40}[split]
@@ -66,6 +67,9 @@ def run(binary, root, seeds, grounded, split="test"):
                 path = np.array([p["position_m"] for p in result["samples"]])
                 row[arm] = scale*np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
                 row[arm+"_rmse"] = np.sqrt(np.mean(np.sum((path-xyz)**2, axis=1)))
+                if arm == "free":
+                    row["speed_sigma_kmh"] = result["speed_sigma_kmh"]
+                    row["regularized_speed_sigma_kmh"] = result["regularized_speed_sigma_kmh"]
                 row[arm+"_spin"] = result["spin"]["status"]
     writer = csv.DictWriter(sys.stdout, list(dict.fromkeys(k for row in rows.values() for k in row)),
                             lineterminator="\n")

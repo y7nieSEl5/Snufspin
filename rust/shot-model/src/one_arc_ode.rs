@@ -2,7 +2,7 @@
 use crate::{
     geometry::Camera,
     read_json,
-    two_arc::{Camera64, minimize},
+    two_arc::{Camera64, minimize_with_step},
     two_arc_ode::{aero, inverse_normal, spin_report},
     write_json,
 };
@@ -43,6 +43,8 @@ struct Case {
     disable_clearance: bool,
     #[serde(default)]
     fixed_times: bool,
+    #[serde(default)]
+    audit_speed: bool,
 }
 
 fn huber(pair: [f64; 2], delta: f64) -> [f64; 2] {
@@ -152,28 +154,51 @@ impl Case {
             if let Some([t, depth]) = self.midpoint {
                 out.push((camera.distance(at(t)) - depth) / 4.);
             }
-            out.extend([
-                (x[6] - self.initial[6]) / 100.,
-                (x[7] - self.initial[7]) / 100.,
-            ]);
+            // Without endpoints, forcing a poor neural spin estimate can bias range.
+            // Retain the stronger prior for short, contact-constrained flights.
+            for i in [6, 7] {
+                let r = (x[i] - self.initial[i]) / 100.;
+                out.push(if self.contacts.is_empty() && self.net.is_none() {
+                    soft_l1(r)
+                } else {
+                    r
+                });
+            }
             if let Some([mu, sigma]) = self.sweep {
                 out.push((x[6] - mu) / sigma);
             }
         }
     }
 
-    // Exclude neural, wrist and clearance priors from reporting information.
-    fn sigma(&self, x: &[f64]) -> Option<f64> {
+    // Differentiate the same path length per elapsed second scored by replay.
+    fn speed(&self, x: &[f64]) -> f64 {
+        let s = self.launch(x);
+        let mut length = 0.;
+        let mut last: Option<Vector3> = None;
+        for &t in &self.times {
+            let p = aero().integrate(s, t - self.epoch).position_m;
+            if let Some(q) = last {
+                length += (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt();
+            }
+            last = Some(p);
+        }
+        3.6 * length / (self.times.last().unwrap() - self.times[0])
+    }
+
+    // Spin reporting excludes all spline, neural, wrist and clearance penalties.
+    // The benchmark also compares speed uncertainty with these penalties included.
+    fn uncertainty(&self, x: &[f64], priors: bool) -> Option<(f64, f64)> {
         if x[6].abs() >= 349.99 || x[7].abs() >= 349.99 {
             return None;
         }
         let mut raw = vec![];
-        self.residual(x, &mut raw, false);
+        self.residual(x, &mut raw, priors);
         let n = self.detections.len() * 2;
         let skip = usize::from(self.net.is_some());
         let end = if self.fixed_times { 8 } else { x.len() };
         let dof = n.saturating_sub(end - skip).max(1);
         let variance = (raw[..n].iter().map(|v| v * v).sum::<f64>() / dof as f64).max(1.);
+        let mut gradient = Vec::new();
         let mut columns = vec![];
         for i in skip..end {
             let step = 1e-5 * (1. + x[i].abs());
@@ -181,32 +206,47 @@ impl Case {
                 let mut y = x.to_vec();
                 y[i] += delta;
                 let mut r = vec![];
-                self.residual(&y, &mut r, false);
-                r
+                self.residual(&y, &mut r, priors);
+                (r, if self.audit_speed { self.speed(&y) } else { 0. })
             };
+            let (plus, sp) = eval(step);
+            let (minus, sm) = eval(-step);
+            gradient.push((sp - sm) / (2. * step));
             columns.push(
-                eval(step)
-                    .iter()
-                    .zip(eval(-step))
+                plus.iter()
+                    .zip(minus)
                     .map(|(a, b)| (a - b) / (2. * step))
                     .collect(),
             );
         }
         let w = vec![1.; raw.len()];
         let top = 6 - skip;
-        let v = match columns.len() {
-            8 => inverse_normal::<8>(&columns, &w)?[top][top],
-            9 => inverse_normal::<9>(&columns, &w)?[top][top],
-            10 => inverse_normal::<10>(&columns, &w)?[top][top],
+        fn propagate<const N: usize>(matrix: [[f64; N]; N], g: &[f64], top: usize) -> (f64, f64) {
+            let mut speed = 0.;
+            for i in 0..N {
+                for j in 0..N {
+                    speed += g[i] * matrix[i][j] * g[j];
+                }
+            }
+            (matrix[top][top], speed)
+        }
+        let (spin, speed) = match columns.len() {
+            8 => propagate(inverse_normal::<8>(&columns, &w)?, &gradient, top),
+            9 => propagate(inverse_normal::<9>(&columns, &w)?, &gradient, top),
+            10 => propagate(inverse_normal::<10>(&columns, &w)?, &gradient, top),
             _ => return None,
         };
-        Some((v * variance).sqrt()).filter(|s| s.is_finite())
+        let spin_sd = (spin * variance).sqrt();
+        let speed_sd = (speed * variance).sqrt();
+        (spin_sd.is_finite() && speed_sd.is_finite()).then_some((spin_sd, speed_sd))
     }
 
     fn fit(&self) -> Result<Value, &'static str> {
         let obs = &self.detections;
         let limit = if self.fixed_times { 0. } else { TIME_LIMIT };
-        if obs.len() < 6
+        if (self.audit_speed
+            && (self.times.len() < 2 || self.times.windows(2).any(|p| p[1] <= p[0])))
+            || obs.len() < 6
             || obs.windows(2).any(|p| p[1].time_s <= p[0].time_s)
             || obs.last().unwrap().time_s - obs[0].time_s < 0.12
             || self.contacts.len() + usize::from(self.net.is_some()) > 2
@@ -242,8 +282,10 @@ impl Case {
             limits.push((earliest, limit));
             start.push(earliest.max(0.));
         }
+        // A larger forward step biases the weakly observed depth and spin directions.
         let optimum =
-            minimize(start, &limits, |x, out| self.residual(x, out, true)).ok_or("no_fit")?;
+            minimize_with_step(start, &limits, 1e-8, |x, out| self.residual(x, out, true))
+                .ok_or("no_fit")?;
         let x = &optimum.x;
         let s = self.launch(x);
         let at = |t: f64| aero().integrate(s, t - self.epoch).position_m;
@@ -282,13 +324,19 @@ impl Case {
             .iter()
             .map(|&t| json!({"time_s":t,"position_m":at(t)}))
             .collect();
-        Ok(json!({
+        let uncertainty = self.uncertainty(x, false);
+        let mut result = json!({
             "id": self.id,
             "samples": samples,
-            "spin": spin_report(x[6], self.sigma(x)),
+            "spin": spin_report(x[6], uncertainty.map(|u|u.0)),
             "net_m": net,
             "time_offsets_s": &x[8..],
-        }))
+        });
+        if self.audit_speed {
+            result["speed_sigma_kmh"] = json!(uncertainty.map(|u| u.1));
+            result["regularized_speed_sigma_kmh"] = json!(self.uncertainty(x, true).map(|u| u.1));
+        }
+        Ok(result)
     }
 }
 
