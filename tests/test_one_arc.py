@@ -4,7 +4,7 @@ import numpy as np
 
 from benchmarks.trajectory.caltennis.geometry import project
 from benchmarks.trajectory.one_arc.fit import Contact, NET, shared, solve, trajectory
-from benchmarks.trajectory.one_arc.replay import anchors, connected, player
+from benchmarks.trajectory.one_arc.replay import anchors, connected, player, swing
 
 
 class OneArcTest(unittest.TestCase):
@@ -48,9 +48,11 @@ class OneArcTest(unittest.TestCase):
         a = dict(id="a", time_s=0., duration_s=.6, direction="incoming_to_far",
                  pose_side="near", contact_track_id="n")
         b = dict(id="b", time_s=.6, direction="incoming_to_near")
-        p = dict(visible=True, track_id="n", x_m=3., y_m=6.)
+        p = dict(visible=True, position_source="ankles", edge_clipped=False, track_id="n", x_m=3., y_m=6.)
         poses = {"a": [(t, dict(near=[p, dict(p, track_id="other", x_m=9.)])) for t in (0, .04)]}
         self.assertEqual(player(a, poses), (3., 6.))
+        for bad in (dict(p, edge_clipped=True), dict(p, position_source="box_bottom")):
+            self.assertIsNone(player(a, {"a": [(0, dict(near=[bad])), (.04, dict(near=[p]))]}))
         self.assertTrue(connected(a, b))
         self.assertFalse(connected(a, dict(b, time_s=2.)))
         a["net_terminated"] = True
@@ -60,6 +62,35 @@ class OneArcTest(unittest.TestCase):
         self.assertTrue(cs[1].net)
         self.assertIsNone(cs[1].player)
 
+    def test_receiver_requires_opponent_and_grounded_track(self):
+        a = dict(id="a", time_s=0., duration_s=.6, direction="incoming_to_far")
+        b = dict(id="b", time_s=.6, direction="incoming_to_near",
+                 pose_side="far", contact_track_id="f")
+        p = dict(visible=True, track_id="f", position_source="ankles",
+                 edge_clipped=False, x_m=21., y_m=6.)
+        poses = {"b": [(t, dict(far=[p])) for t in (-.04, 0.)]}
+        fits = {"b": dict(method="one_arc_spline")}
+        obs = [dict(time_s=.02), dict(time_s=.56)]
+        contact, = anchors([a, b], 0, fits, poses, obs)
+        self.assertEqual((contact.time, contact.player), (.6, (21., 6.)))
+        b["direction"] = a["direction"]
+        self.assertEqual(list(anchors([a, b], 0, fits, poses, obs)), [])
+
+    def test_wrist_sweep_needs_both_sides_of_contact(self):
+        event = dict(id="a", pose_side="near", contact_track_id="n")
+        pose = dict(hand="right", track_id="n")
+        fit = dict(classification=dict(pose=pose))
+        def frame(t):
+            joints = [(0, 50, 1.)]*17
+            joints[10] = (0, 75 if t < 0 else 45, 1.)
+            return t, dict(near=[dict(visible=True, track_id="n", keypoints=joints,
+                                      box_xyxy_px=[0, 0, 50, 100])])
+        frames = [frame(t) for t in (-.1, -.05, .05, .1)]
+        self.assertEqual(swing(event, {"a": frames}, fit), [150, 100])
+        self.assertIsNone(swing(event, {"a": frames[1:]}, fit))
+        pose["overhead"] = True
+        self.assertIsNone(swing(event, {"a": frames}, fit))
+
     def test_replay_uses_withheld_seed_and_keeps_source_unchanged(self):
         from unittest.mock import patch
         from benchmarks.trajectory.one_arc.replay import diagnostics
@@ -68,7 +99,7 @@ class OneArcTest(unittest.TestCase):
         obs = [dict(time_s=t) for t in np.arange(10)/20]
         shots = {"a": dict(input=dict(camera={}, detections=obs))}
         fits = {"a": dict(method="unresolved", candidate="a-1", samples=[])}
-        poses = {"a": [(t, dict(near=[dict(visible=True, track_id="n", x_m=1., y_m=4.)]))
+        poses = {"a": [(t, dict(near=[dict(visible=True, position_source="ankles", edge_clipped=False, track_id="n", x_m=1., y_m=4.)]))
                        for t in (0., .04)]}
         seed = dict(method="one_arc_spline", detected_bounce=None)
         with patch("benchmarks.trajectory.one_arc.replay.solve",

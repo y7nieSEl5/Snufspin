@@ -214,15 +214,19 @@ def analyze(root, key, output, binary, checkpoint, *, one_arc=False):
     if rows:
         inputs, results = output/"candidates.jsonl", output/"fits.jsonl"
         write_rows(inputs, rows)
-        subprocess.run([binary, "infer-real-physics", checkpoint, inputs, results], check=True)
+        subprocess.run([binary, "infer-real-physics", checkpoint, inputs, results,
+                        *(["--one-arc-seed"] if one_arc else [])], check=True)
         with results.open() as f:
             predictions = {r["id"]: r for r in map(json.loads, f)}
         if set(predictions) != {r["id"] for r in rows}:
             raise ValueError("Stage 2 returned mismatched shots")
-    shown, shots, physics = resolve(events, options, poses, predictions)
+    # Keep the optional neural prior out of the regular physics export.
+    regular = ({key: {k:v for k,v in row.items() if k != "midpoint"}
+                for key, row in predictions.items()} if one_arc else predictions)
+    shown, shots, physics = resolve(events, options, poses, regular)
     if one_arc:
         from benchmarks.trajectory.one_arc.replay import diagnostics
-        write_rows(output/"one-arc.jsonl", diagnostics(shown, shots, physics, poses, predictions))
+        write_rows(output/"one-arc.jsonl", diagnostics(shown, shots, physics, poses, predictions, binary))
     detector_hits = [e for e in shown if not e.get("recovered")]
     write_rows(output/"events.jsonl", [dict(events, hits=shown, detector_hits=detector_hits)])
     write_rows(output/"shots.jsonl", shots.values())

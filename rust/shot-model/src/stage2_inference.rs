@@ -29,6 +29,11 @@ const CONFIDENCE: f32 = 0.45;
 
 #[derive(Args)]
 pub struct InferArgs {
+    #[command(flatten)]
+    surface: two_arc_ode::Surface,
+    /// Include the neural midpoint range for optional single-flight refinement.
+    #[arg(long)]
+    one_arc_seed: bool,
     checkpoint: PathBuf,
     /// JSONL rows with id and input. All detections share one clip clock.
     inputs: PathBuf,
@@ -486,6 +491,8 @@ struct Sample {
 
 #[derive(Serialize)]
 struct ResultRow {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    midpoint: Option<[f64; 2]>,
     id: String,
     method: &'static str,
     reason: Option<&'static str>,
@@ -548,9 +555,12 @@ fn reconstruct(
     controls: (Controls, Controls),
     spin_sigma_scale: f64,
     depth_anchor_sigma_m: Option<f64>,
+    surface: two_arc_ode::Surface,
+    one_arc_seed: bool,
 ) -> ResultRow {
     let input = &example.input;
     let mut row = ResultRow {
+        midpoint: None,
         id: example.id.clone(),
         method: "unresolved",
         reason: Some("insufficient_incoming_support"),
@@ -577,7 +587,7 @@ fn reconstruct(
         };
         let mut case = ode_case(example, &neural, &curve, event, plan.retry);
         case.depth_anchor_sigma_m = depth_anchor_sigma_m;
-        match two_arc_ode::fit(&case) {
+        match two_arc_ode::fit_surface(&case, surface) {
             Ok(fit) => {
                 let (first, last) = fit.support();
                 metric(
@@ -619,6 +629,27 @@ fn reconstruct(
         controls: controls.1,
         spans: [plan.fallback, None],
     };
+    if one_arc_seed {
+        let mid = (first + last) * 0.5;
+        row.midpoint = input
+            .detections
+            .iter()
+            .zip(&neural.depth)
+            .zip(&neural.confidence)
+            .filter(|&((d, &depth), &p)| {
+                d.time_s >= first
+                    && d.time_s <= last
+                    && p >= CONFIDENCE
+                    && depth.is_finite()
+                    && depth > 0.
+            })
+            .map(|((d, &depth), _)| [d.time_s as f64, depth as f64])
+            .min_by(|a, b| {
+                (a[0] - mid as f64)
+                    .abs()
+                    .total_cmp(&(b[0] - mid as f64).abs())
+            });
+    }
     row.method = "one_arc_spline";
     row.landing_m = infer_landing(&curve, neural.spin);
     metric(&mut row, example, first, last, last, |t| curve.point(t, 0));
@@ -626,6 +657,13 @@ fn reconstruct(
 }
 
 pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
+    ensure!(
+        (0.0..=1.0).contains(&args.surface.friction)
+            && (0.0..=1.0).contains(&args.surface.tangential_restitution)
+            && args.surface.forward_sigma.is_finite()
+            && args.surface.forward_sigma > 0.,
+        "invalid bounce parameters"
+    );
     ensure!(args.batch_size > 0, "batch size must be positive");
     let (model, spin_sigma_scale, saved_sigma) = load_model(&args.checkpoint, dev)?;
     let depth_anchor_sigma_m = args.depth_anchor_sigma_m.or(saved_sigma);
@@ -663,6 +701,8 @@ pub(crate) fn infer(args: InferArgs, dev: &Device) -> Result<()> {
                 controls,
                 spin_sigma_scale,
                 depth_anchor_sigma_m,
+                args.surface,
+                args.one_arc_seed,
             );
             serde_json::to_writer(&mut output, &row)?;
             output.write_all(b"\n")?;

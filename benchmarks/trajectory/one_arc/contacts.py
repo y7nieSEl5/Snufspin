@@ -34,13 +34,15 @@ def pairs(refs):
             yield a, b, hit, hit-dt
 
 
-def feet(result, camera):
+def feet(result, camera, grounded=False):
     origin = np.array(camera["position_m"])
     for box, joints in zip(result.boxes.xyxy.cpu().numpy(), result.keypoints.data.cpu().numpy()):
         l, top, r, bottom = box
         if bottom >= camera["image_size_px"][1]-10:
             continue
         reliable = min(joints[15:17, 2]) > .5
+        if grounded and (not reliable or min(l, top, camera["image_size_px"][0]-r) <= 10):
+            continue
         pixel = joints[15:17, :2].mean(0) if reliable else [(l+r)/2, bottom]
         ray, = rays(camera, np.array([pixel]))
         if ray[2] >= -1e-4:

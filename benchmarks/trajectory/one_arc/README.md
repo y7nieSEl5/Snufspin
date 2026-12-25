@@ -1,10 +1,96 @@
 # One airborne arc with contact constraints
 
-Add `--one-arc` to the usual `python -m snufspin.rally_pipeline` invocation
-to write experimental positions and mean observed speeds in one-arc.jsonl.
-The normal physics, shot labels and overlay stay unchanged. Only selected
-one-arc splines and detected net stops are considered. Retain unresolved
-rows for coverage. No spin measurement is published.
+Add `--one-arc` to `python -m snufspin.rally_pipeline` to run the
+[Rust second pass](../../../rust/shot-model/src/one_arc_ode.rs) and write
+`one-arc.jsonl`. The ordinary physics output and overlay retain the selected
+Stage 2 result. Rebuild the release binary before replay.
+
+## Rust experiment
+
+The eight variables are launch position, velocity, topspin and sidespin.
+A quadratic through the spline samples initializes position and velocity.
+The same RK4 and 0.05/s spin decay as the two-arc solver predict pixels.
+The objective uses vector Huber loss (2 px scale, transition at 5 px),
+neural range nearest midflight (4 m) and neural spin (100 rad/s per axis).
+Require at least 70% of observations within 8 px. Keep the event clock fixed.
+
+* Replay requires at least two visible, unclipped ankle locations on the
+  assigned track within ±80 ms, with under 1.5 m spread per axis. Use
+  their median with a 0.9 m Huber scale. Soft contact heights span
+  0.3–1.8 m or 2.1–3.2 m for overheads. Only use a connected opponent
+  for the receiver and skip seeds with a detected bounce. A supported
+  two-arc neighbor can also supply a fixed contact position.
+* A net stop determines launch X by translation, with a height penalty
+  and rejection outside 0–1.07 m. Other crossings use a one-sided
+  clearance penalty below 0.914 m, interpolated between samples.
+* With a grounded hitter, use shoulder-relative wrist displacement in
+  body heights across contact. Above +0.15 or below −0.15 gives a
+  150 ± 100 or −120 ± 80 rad/s prior. Below 0.06 in magnitude gives
+  0 ± 60. Skip overheads and ambiguous motion. These thresholds are
+  heuristic. Spin reporting excludes the neural, wrist and clearance
+  penalties from the covariance calculation. The existing gates require
+  sigma below 100 rad/s for class and 40 for RPM. No one-arc calibration
+  or independent spin labels are available.
+
+### Frozen CalTennis test
+
+[All 80 rows](results/rk4.csv) use the original IDs, checkpoint and stereo
+scoring intervals. Errors are absolute km/h. Pure RK4 excludes net clearance.
+Enabling clearance changed no accepted speeds here. Both Rust failures
+were views of mar06-962520, one for pixel support and one for height.
+
+| Paired views | Method | Median | P90 |
+| --- | --- | ---: | ---: |
+| 78 Rust successes | Spline | 6.38 | 16.10 |
+| 78 Rust successes | Pure RK4 | 5.40 | 16.64 |
+| 78 Rust successes | RK4 with available ankles | 5.40 | 16.64 |
+| 77 common successes | Spline | 6.41 | 16.12 |
+| 77 common successes | Previous SciPy | 4.52 | 15.11 |
+| 77 common successes | Rust | 5.35 | 16.68 |
+
+The Rust median 3D RMSE was 1.47 m before anchors and 1.45 m with
+anchors. Unanchored Rust abstained on spin 75 times and returned three
+classes and zero RPM readings. The solver comparisons change the priors
+and optimization as well as the integration method.
+
+[YOLO11m-pose detections](results/grounded.json) use the previous stereo
+proxy times, a unique same-side ankle pair per frame, and the same
+median and spread checks as replay. The 200 ms support limit left three
+hitter views of two shots, no receivers. All three improved over free
+RK4 (median 4.95 to 2.23 km/h, spline 3.26), though one still missed by
+11.00 km/h. The other 77 reuse the free fit. The frozen arm assumes
+ordinary contact height and omits neighbors and wrist cues. This small
+proxy sample cannot validate the two-player or wrist hypotheses.
+
+### B2 sensitivity
+
+[Shot-level results](results/surface.csv) use v2 B2 shots 2, 4, 9 and 12.
+All four hit −2,000 RPM in every arm, including forward sigma 2.8 m/s,
+friction 0.8, tangential restitution 0.2, all three together, and an
+extreme 100 m/s forward sigma. Relaxing this residual alone is insufficient.
+Keep the default 1.8 m/s and withhold boundary spin in normal replay.
+On B2-0019 with a neighboring two-arc position and no player stream,
+the net fit gave 65.02 km/h and (11.885, 5.692, 0.815) m at termination.
+This checks geometry only.
+
+### Reproduce the Rust comparisons
+
+Use the fe4a989 reference directory, targeted-calibrated checkpoint,
+v2 replay export and YOLO weights described below. Set PYTHONPATH to the
+checkout. Run in a fresh directory with absolute paths.
+
+```bash
+pkg=benchmarks.trajectory.one_arc
+"$bin" infer-real-physics "$model" "$ref/test-inputs.jsonl" seeds.jsonl --one-arc-seed
+python -m "$pkg.grounded" "$ref" "$dataset" "$weights"
+python -m "$pkg.frozen" "$bin" "$ref" seeds.jsonl grounded.json > rk4.csv
+python -m "$pkg.surface" "$bin" "$model" "$replay_data/b2/shots.jsonl" > surface.csv
+python -m "$pkg.replay" "$replay_data" "$bin" "$model" > replay-rust.jsonl
+```
+
+## Original SciPy experiment at f4fbb91
+
+The following results and commands refer to the original commit.
 
 [fit.py](fit.py) uses the force law from [physics.rs](../../../rust/shot-model/src/physics.rs)
 with constant horizontal transverse and vertical spin. The reference implementation

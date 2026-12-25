@@ -7,6 +7,7 @@ mod launch_diagnostic;
 mod model;
 mod motion;
 mod motion_audit;
+mod one_arc_ode;
 mod ray_depth_audit;
 mod ray_features;
 mod ray_inference;
@@ -75,6 +76,10 @@ enum Operation {
     TrainRealPhysics(stage2::TrainArgs),
     /// Run unmarked neural phase detection and the two-arc ODE refiner.
     InferRealPhysics(stage2_inference::InferArgs),
+    RefineOneArcOde {
+        cases: PathBuf,
+        output: PathBuf,
+    },
     /// Fit marked two-arc pixel tracks using CPU RK4 and Cross bounce constraints.
     RefineTwoArcOde {
         cases: PathBuf,
@@ -1334,6 +1339,7 @@ fn main() -> Result<()> {
         Operation::VerifyCoupledSpline => coupled_spline::verify(&device),
         Operation::TrainRealPhysics(args) => stage2::train(args, &device),
         Operation::InferRealPhysics(args) => stage2_inference::infer(args, &device),
+        Operation::RefineOneArcOde { cases, output } => one_arc_ode::run(&cases, &output),
         Operation::RefineTwoArcOde { cases, output } => two_arc_ode::run(&cases, &output),
         Operation::TrainTwoArc(args) => two_arc_train::train(args, &device),
         Operation::EvaluateTwoArc(args) => two_arc_train::evaluate(args, &device),

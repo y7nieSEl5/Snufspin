@@ -57,12 +57,12 @@ def generate(cameras, n=48):
             count += 1
 
 
-def predict(rows, binary, model, stem):
+def predict(rows, binary, model, stem, *, one_arc_seed=False):
     src, dest = Path(stem+"-inputs.jsonl"), Path(stem+"-fits.jsonl")
     with src.open("x") as out:
         for key, inputs in rows:
             print(json.dumps(dict(id=key, input=inputs)), file=out)
-    subprocess.run([binary, "infer-real-physics", model, src, dest], check=True)
+    subprocess.run([binary, "infer-real-physics", model, src, dest, *(["--one-arc-seed"] if one_arc_seed else [])], check=True)
     with dest.open() as stream:
         return {r["id"]: r for r in map(json.loads, stream)}
 

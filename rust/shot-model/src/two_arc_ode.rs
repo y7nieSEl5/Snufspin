@@ -76,7 +76,28 @@ struct Measurement {
     pixel: Pixel,
 }
 
+#[derive(Clone, Copy, clap::Args)]
+pub(crate) struct Surface {
+    #[arg(long, default_value_t = 1.8)]
+    pub(crate) forward_sigma: f64,
+    #[arg(long, default_value_t = 0.70)]
+    pub(crate) friction: f64,
+    #[arg(long, default_value_t = 0.10)]
+    pub(crate) tangential_restitution: f64,
+}
+
+impl Surface {
+    fn bounce(self) -> BounceParams {
+        BounceParams {
+            friction: self.friction,
+            tangential_restitution: self.tangential_restitution,
+            ..BounceParams::default()
+        }
+    }
+}
+
 struct Problem {
+    surface: Surface,
     cameras: Vec<Camera64>,
     incoming: Vec<Measurement>,
     outgoing: Vec<Measurement>,
@@ -170,6 +191,11 @@ impl Problem {
             return Err("insufficient_two_arc_span");
         }
         Ok(Self {
+            surface: Surface {
+                forward_sigma: 1.8,
+                friction: 0.70,
+                tangential_restitution: 0.10,
+            },
             cameras,
             incoming,
             outgoing,
@@ -192,7 +218,7 @@ impl Problem {
         let h = vx.hypot(vy).max(1e-5);
         let [ox, oy, oz] = seed
             .outgoing_velocity_m_s
-            .unwrap_or_else(|| impact.cross_state().velocity_m_s);
+            .unwrap_or_else(|| impact.cross_state(self.surface).velocity_m_s);
         let ratio = [
             (fx * ox + fy * oy) / h,
             (fx * oy - fy * ox) / (0.35 * h + 1.5),
@@ -236,7 +262,7 @@ impl Problem {
         }
         Some((
             propagate(impact.time_s, impact.incoming(), &self.incoming)?,
-            propagate(impact.time_s, impact.outgoing(), &self.outgoing)?,
+            propagate(impact.time_s, impact.outgoing(self.surface), &self.outgoing)?,
         ))
     }
 
@@ -267,10 +293,10 @@ impl Problem {
         }
         let [vf, vl, vz] = impact.outgoing_local_m_s;
         let [fx, fy] = impact.heading();
-        let prediction = impact.cross_state().velocity_m_s;
+        let prediction = impact.cross_state(self.surface).velocity_m_s;
         out.extend([
             vl.atan2(vf) / 7.0_f64.to_radians(),
-            (vf - (fx * prediction[0] + fy * prediction[1])) / 1.8,
+            (vf - (fx * prediction[0] + fy * prediction[1])) / self.surface.forward_sigma,
             (-vz / impact.incoming_m_s[2] - 0.74) / 0.08,
             spin_prior_residual(impact.spin_rad_s[0], TOP_SPIN_PRIOR_RAD_S),
             spin_prior_residual(impact.spin_rad_s[1], SIDE_SPIN_PRIOR_RAD_S),
@@ -335,19 +361,19 @@ impl Impact {
         }
     }
 
-    fn cross_state(self) -> FlightState {
-        BounceParams::default().bounce(self.incoming())
+    fn cross_state(self, surface: Surface) -> FlightState {
+        surface.bounce().bounce(self.incoming())
     }
 
-    fn outgoing(self) -> FlightState {
+    fn outgoing(self, surface: Surface) -> FlightState {
         FlightState {
             velocity_m_s: rebound_velocity(self.incoming_m_s, self.outgoing_local_m_s),
-            ..self.cross_state()
+            ..self.cross_state(surface)
         }
     }
 }
 
-fn aero() -> AeroParams {
+pub(crate) fn aero() -> AeroParams {
     AeroParams {
         spin_decay_per_s: 0.05,
         ..AeroParams::default()
@@ -376,8 +402,11 @@ fn propagate(
     Some(states)
 }
 
-fn inverse_normal(columns: &[Vec<f64>], weights: &[f64]) -> Option<Matrix> {
-    let normal: Matrix = std::array::from_fn(|i| {
+pub(crate) fn inverse_normal<const N: usize>(
+    columns: &[Vec<f64>],
+    weights: &[f64],
+) -> Option<[[f64; N]; N]> {
+    let normal: [[f64; N]; N] = std::array::from_fn(|i| {
         std::array::from_fn(|j| {
             columns[i]
                 .iter()
@@ -387,26 +416,26 @@ fn inverse_normal(columns: &[Vec<f64>], weights: &[f64]) -> Option<Matrix> {
                 .sum()
         })
     });
-    let scale: Params = std::array::from_fn(|i| normal[i][i].sqrt());
+    let scale: [f64; N] = std::array::from_fn(|i| normal[i][i].sqrt());
     if scale.iter().any(|v| !v.is_finite() || *v <= 0.0) {
         return None;
     }
-    let normalized: Vec<Vec<_>> = (0..DIM)
+    let normalized: Vec<Vec<_>> = (0..N)
         .map(|i| {
-            (0..DIM)
+            (0..N)
                 .map(|j| normal[i][j] / (scale[i] * scale[j]))
                 .collect()
         })
         .collect();
-    let mut covariance = [[0.0; DIM]; DIM];
-    for j in 0..DIM {
-        let mut rhs = vec![0.0; DIM];
+    let mut covariance = [[0.0; N]; N];
+    for j in 0..N {
+        let mut rhs = vec![0.0; N];
         rhs[j] = 1.0;
         let column = cholesky(normalized.clone(), rhs)?;
         if column[j] > 1e9 || column.iter().any(|v| !v.is_finite()) {
             return None;
         }
-        for i in 0..DIM {
+        for i in 0..N {
             covariance[i][j] = column[i] / (scale[i] * scale[j]);
         }
     }
@@ -453,12 +482,12 @@ fn covariance(problem: &Problem, impact: Impact) -> (Option<Matrix>, Option<f64>
         .sum::<f64>()
         / (pixel_count.saturating_sub(DIM).max(1) as f64))
         .max(1.0);
-    let posterior = inverse_normal(&columns, &weights)
+    let posterior = inverse_normal::<DIM>(&columns, &weights)
         .map(|matrix| matrix.map(|row| row.map(|v| v * variance)));
     // Reporting must not rely on the neural range or zero-centered spin priors.
     weights[pixel_count + 3..].fill(0.0);
     let sigma_top =
-        inverse_normal(&columns, &weights).map(|matrix| (matrix[9][9] * variance).sqrt());
+        inverse_normal::<DIM>(&columns, &weights).map(|matrix| (matrix[9][9] * variance).sqrt());
     (posterior, sigma_top.filter(|s| s.is_finite()))
 }
 
@@ -530,6 +559,8 @@ pub(crate) struct Fit {
     outgoing: Vec<Sample>,
     #[serde(skip)]
     impact: Impact,
+    #[serde(skip)]
+    surface: Surface,
 }
 
 impl Fit {
@@ -554,14 +585,23 @@ impl Fit {
         let state = if dt <= 0.0 {
             self.impact.incoming()
         } else {
-            self.impact.outgoing()
+            self.impact.outgoing(self.surface)
         };
         aero().integrate(state, dt).position_m
     }
 }
 
 pub(crate) fn fit(case: &Case) -> Result<Fit, &'static str> {
-    let problem = Problem::new(case)?;
+    solve(Problem::new(case)?, case)
+}
+
+pub(crate) fn fit_surface(case: &Case, surface: Surface) -> Result<Fit, &'static str> {
+    let mut problem = Problem::new(case)?;
+    problem.surface = surface;
+    solve(problem, case)
+}
+
+fn solve(problem: Problem, case: &Case) -> Result<Fit, &'static str> {
     let (seed, bounds) = problem.seed_and_bounds(&case.seed);
     let mut attempts = vec![seed];
     if problem.states(Impact::from_ratios(&seed)).is_none() {
@@ -611,7 +651,8 @@ pub(crate) fn fit(case: &Case) -> Result<Fit, &'static str> {
         time_s: impact.time_s,
         contact_m: impact.position_m,
         incoming_velocity_m_s: impact.incoming_m_s,
-        outgoing_velocity_m_s: impact.outgoing().velocity_m_s,
+        surface: problem.surface,
+        outgoing_velocity_m_s: impact.outgoing(problem.surface).velocity_m_s,
         outgoing_local_m_s: impact.outgoing_local_m_s,
         timing_interval_s: [problem.earliest_bounce, problem.latest_bounce],
         spin: spin_report(impact.spin_rad_s[0], sigma_top),
@@ -649,6 +690,11 @@ mod tests {
     }
 
     fn case() -> (Impact, Case) {
+        let surface = Surface {
+            forward_sigma: 1.8,
+            friction: 0.70,
+            tangential_restitution: 0.10,
+        };
         let mut truth = Impact {
             time_s: 0.506,
             position_m: [13.0, 5.2, BALL_RADIUS_M],
@@ -657,7 +703,7 @@ mod tests {
             spin_rad_s: [130.0, 40.0],
         };
         let [fx, fy] = truth.heading();
-        let [vx, vy, vz] = truth.cross_state().velocity_m_s;
+        let [vx, vy, vz] = truth.cross_state(surface).velocity_m_s;
         truth.outgoing_local_m_s = [fx * vx + fy * vy, fx * vy - fy * vx, vz];
         let camera = look_at([30.0, 7.0, 2.6], [11.0, 5.4, 1.1], 1200.0);
         let project = |i| {
@@ -666,7 +712,7 @@ mod tests {
             let state = if dt < 0.0 {
                 truth.incoming()
             } else {
-                truth.outgoing()
+                truth.outgoing(surface)
             };
             let xyz = aero().integrate(state, dt).position_m;
             Pixel {
