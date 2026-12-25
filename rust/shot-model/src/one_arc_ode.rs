@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use snufspin_shot::physics::{FlightState, Vector3};
 use std::path::Path;
 
+const TIME_SD: f64 = 0.025;
+const TIME_LIMIT: f64 = 3. * TIME_SD;
 const NET: f64 = 11.885;
 #[derive(Deserialize)]
 struct Pixel {
@@ -23,6 +25,7 @@ struct Contact {
     player: Option<[f64; 2]>,
     overhead: bool,
     neighbor: Option<Vector3>,
+    neighbor_velocity: Option<Vector3>,
 }
 #[derive(Deserialize)]
 struct Case {
@@ -38,6 +41,8 @@ struct Case {
     times: Vec<f64>,
     #[serde(default)]
     disable_clearance: bool,
+    #[serde(default)]
+    fixed_times: bool,
 }
 
 fn huber(pair: [f64; 2], delta: f64) -> [f64; 2] {
@@ -49,7 +54,25 @@ fn huber(pair: [f64; 2], delta: f64) -> [f64; 2] {
     }
 }
 
+// Squared residual gives SciPy's soft-L1 loss without cancellation near zero.
+fn soft_l1(r: f64) -> f64 {
+    r * (2. / (1. + r.hypot(1.))).sqrt()
+}
+
+impl Contact {
+    fn target(&self, dt: f64) -> Option<Vector3> {
+        let q = self.neighbor?;
+        let v = self.neighbor_velocity.unwrap_or_default();
+        Some(std::array::from_fn(|i| q[i] + dt * v[i]))
+    }
+}
+
 impl Case {
+    // State, one clock correction per racket contact, then the net correction.
+    fn net_time(&self, x: &[f64]) -> Option<f64> {
+        self.net.map(|t| t + x[8 + self.contacts.len()])
+    }
+
     fn launch(&self, x: &[f64]) -> FlightState {
         let h = x[3].hypot(x[4]).max(1e-6);
         let mut s = FlightState {
@@ -58,8 +81,9 @@ impl Case {
             spin_rad_s: [-x[4] * x[6] / h, x[3] * x[6] / h, x[7]],
         };
         // Translation leaves acceleration unchanged. Eliminate launch X exactly.
-        if let Some(t) = self.net {
-            s.position_m[0] += NET - aero().integrate(s, t - self.epoch).position_m[0];
+        if let Some(t) = self.net_time(x) {
+            s.position_m[0] = 0.;
+            s.position_m[0] = NET - aero().integrate(s, t - self.epoch).position_m[0];
         }
         s
     }
@@ -92,9 +116,11 @@ impl Case {
                 huber(std::array::from_fn(|i| (uv[i] - d.pixel[i]) / 2.), 2.5)
             });
         }
-        for c in &self.contacts {
-            let p = at(c.time);
-            if c.time > time {
+        // Timing is measured evidence. Retain its uncertainty when marginalizing spin.
+        out.extend(x[8..].iter().map(|dt| dt / TIME_SD));
+        for (c, &dt) in self.contacts.iter().zip(&x[8..]) {
+            let p = at(c.time + dt);
+            if c.time + dt > time {
                 clearance = clearance.max(crossing(state.position_m, p));
             }
             if let Some(xy) = c.player {
@@ -102,19 +128,26 @@ impl Case {
                 let (lo, hi) = if c.overhead { (2.1, 3.2) } else { (0.3, 1.8) };
                 out.push(huber([(p[2] - p[2].clamp(lo, hi)) / 0.25, 0.], 1.5)[0]);
             }
-            if let Some(q) = c.neighbor {
+            if let Some(q) = c.target(dt) {
                 for i in 0..3 {
                     out.push(huber([(p[i] - q[i]) / 0.30, 0.], 2.)[0]);
                 }
             }
         }
-        if let Some(t) = self.net {
+        if let Some(t) = self.net_time(x) {
             let z = at(t)[2];
             out.push((z - z.clamp(0., 1.07)) / 0.01);
         }
         if priors {
             if self.net.is_none() && !self.disable_clearance {
                 out.push(clearance);
+            }
+            // Keep the weak spline constraints out of the spin information matrix.
+            for i in 0..3 {
+                out.push(soft_l1((initial.position_m[i] - self.initial[i]) / 4.));
+                out.push(soft_l1(
+                    (initial.velocity_m_s[i] - self.initial[i + 3]) / 15.,
+                ));
             }
             if let Some([t, depth]) = self.midpoint {
                 out.push((camera.distance(at(t)) - depth) / 4.);
@@ -137,9 +170,12 @@ impl Case {
         let mut raw = vec![];
         self.residual(x, &mut raw, false);
         let n = self.detections.len() * 2;
-        let variance = (raw[..n].iter().map(|v| v * v).sum::<f64>() / (n - 8) as f64).max(1.);
+        let skip = usize::from(self.net.is_some());
+        let end = if self.fixed_times { 8 } else { x.len() };
+        let dof = n.saturating_sub(end - skip).max(1);
+        let variance = (raw[..n].iter().map(|v| v * v).sum::<f64>() / dof as f64).max(1.);
         let mut columns = vec![];
-        for i in usize::from(self.net.is_some())..8 {
+        for i in skip..end {
             let step = 1e-5 * (1. + x[i].abs());
             let eval = |delta: f64| {
                 let mut y = x.to_vec();
@@ -157,25 +193,31 @@ impl Case {
             );
         }
         let w = vec![1.; raw.len()];
-        let v = if self.net.is_some() {
-            inverse_normal::<7>(&columns, &w)?[5][5]
-        } else {
-            inverse_normal::<8>(&columns, &w)?[6][6]
+        let top = 6 - skip;
+        let v = match columns.len() {
+            8 => inverse_normal::<8>(&columns, &w)?[top][top],
+            9 => inverse_normal::<9>(&columns, &w)?[top][top],
+            10 => inverse_normal::<10>(&columns, &w)?[top][top],
+            _ => return None,
         };
         Some((v * variance).sqrt()).filter(|s| s.is_finite())
     }
 
     fn fit(&self) -> Result<Value, &'static str> {
         let obs = &self.detections;
+        let limit = if self.fixed_times { 0. } else { TIME_LIMIT };
         if obs.len() < 6
             || obs.windows(2).any(|p| p[1].time_s <= p[0].time_s)
             || obs.last().unwrap().time_s - obs[0].time_s < 0.12
-            || self.net.is_some_and(|t| t < obs.last().unwrap().time_s)
+            || self.contacts.len() + usize::from(self.net.is_some()) > 2
+            || self
+                .net
+                .is_some_and(|t| t < obs.last().unwrap().time_s - limit.min(0.02))
             || self.sweep.is_some_and(|p| p[1] <= 0.)
         {
             return Err("invalid_support");
         }
-        let limits = [
+        let mut limits = vec![
             (-15., 40.),
             (-15., 26.),
             (0., 10.),
@@ -185,12 +227,21 @@ impl Case {
             (-350., 350.),
             (-350., 350.),
         ];
-        let start = self
+        let mut start: Vec<_> = self
             .initial
             .iter()
-            .zip(limits)
+            .zip(limits.iter().copied())
             .map(|(v, (l, h))| v.clamp(l, h))
             .collect();
+        for _ in &self.contacts {
+            limits.push((-limit, limit));
+            start.push(0.);
+        }
+        if let Some(t) = self.net {
+            let earliest = (obs.last().unwrap().time_s - t).max(-limit);
+            limits.push((earliest, limit));
+            start.push(earliest.max(0.));
+        }
         let optimum =
             minimize(start, &limits, |x, out| self.residual(x, out, true)).ok_or("no_fit")?;
         let x = &optimum.x;
@@ -211,18 +262,33 @@ impl Case {
         if count * 10 < 7 * obs.len() {
             return Err("reprojection_support");
         }
-        if self.net.is_some_and(|t| !(0.0..=1.07).contains(&at(t)[2])) {
-            return Err("net_height");
+        for (c, &dt) in self.contacts.iter().zip(&x[8..]) {
+            let p = at(c.time + dt);
+            if !(0.0..=4.0).contains(&p[2])
+                || c.player
+                    .is_some_and(|xy| (p[0] - xy[0]).hypot(p[1] - xy[1]) > 3.)
+                || c.target(dt)
+                    .is_some_and(|q| (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>() > 1.)
+            {
+                return Err("inconsistent_contact");
+            }
+        }
+        let net = self.net_time(x).map(at);
+        if net.is_some_and(|p| !(0.0..=1.07).contains(&p[2]) || !(-0.91..=11.88).contains(&p[1])) {
+            return Err("inconsistent_net");
         }
         let samples: Vec<_> = self
             .times
             .iter()
             .map(|&t| json!({"time_s":t,"position_m":at(t)}))
             .collect();
-        Ok(
-            json!({"id":self.id,"samples":samples,"spin":spin_report(x[6],self.sigma(x)),
-            "net_m":self.net.map(at)}),
-        )
+        Ok(json!({
+            "id": self.id,
+            "samples": samples,
+            "spin": spin_report(x[6], self.sigma(x)),
+            "net_m": net,
+            "time_offsets_s": &x[8..],
+        }))
     }
 }
 

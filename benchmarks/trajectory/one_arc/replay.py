@@ -113,7 +113,8 @@ def diagnostics(events, shots, fits, poses, seeds, binary=None):
                 label = fits[endpoint["id"]].get("classification") or {}
                 overhead = (label.get("pose") or {}).get("overhead") or label.get("family") in ("serve", "overhead")
                 points.append(dict(time=c.time, player=c.player, overhead=bool(overhead),
-                                   neighbor=c.neighbor[0].tolist() if c.neighbor else None))
+                                   neighbor=c.neighbor[0].tolist() if c.neighbor else None,
+                                   neighbor_velocity=c.neighbor[1].tolist() if c.neighbor else None))
             t = np.array([d["time_s"] for d in obs])
             prior = swing(event, poses, fit) if any(c.time == 0 and c.player for c in contacts) else None
             job = case(uid, src, seed, points, t, event["duration_s"] if row["net"] else None, prior)

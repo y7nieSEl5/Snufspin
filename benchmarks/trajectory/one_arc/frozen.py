@@ -9,12 +9,14 @@ import numpy as np
 from .rk4 import case, refine
 
 
-def run(binary, root, seeds, grounded):
-    ref = json.loads((Path(root)/"test-reference.json").read_text())
-    inputs = {r["id"]: r["input"] for r in map(json.loads, open(Path(root)/"test-inputs.jsonl"))}
+def run(binary, root, seeds, grounded, split="test"):
+    ref = json.loads((Path(root)/f"{split}-reference.json").read_text())
+    inputs = {r["id"]: r["input"] for r in map(json.loads, open(Path(root)/f"{split}-inputs.jsonl"))}
     fits = {r["id"]: r for r in map(json.loads, open(seeds))}
     links = {}
     for uid, pair in json.loads(Path(grounded).read_text()).items():
+        if uid not in fits:
+            continue
         for key, edge, time in [(uid, -1, pair["end"]), (pair["next"], 0, pair["start"])]:
             samples = fits[key]["samples"]
             if not samples or abs(time-samples[edge]["time_s"]) > .2:
@@ -25,7 +27,7 @@ def run(binary, root, seeds, grounded):
                 links.setdefault(key, []).append(dict(time=time, player=players[0], overhead=False))
     jobs, rows, truth = [], {}, {}
     for old in csv.DictReader(open(Path(__file__).parent/"results/real.csv")):
-        if old["group"] != "test":
+        if old["group"] != split:
             continue
         uid = old["id"]
         seed, src, r = fits[uid], inputs[uid], ref[uid[:-2]]
@@ -53,7 +55,7 @@ def run(binary, root, seeds, grounded):
         jobs.append(dict(jobs[-1], id=uid+"-pure", disable_clearance=True))
         if contacts:
             jobs.append(case(uid+"-pose", src, seed, contacts, t))
-    assert len(rows) == 80
+    assert len(rows) == {"test": 80, "validation": 40}[split]
     results = refine(binary, jobs)
     for uid, row in rows.items():
         xyz, scale = truth[uid]

@@ -5,21 +5,31 @@ Add `--one-arc` to `python -m snufspin.rally_pipeline` to run the
 `one-arc.jsonl`. The ordinary physics output and overlay retain the selected
 Stage 2 result. Rebuild the release binary before replay.
 
-## Rust experiment
+## Combined Rust and SciPy fit
 
-The eight variables are launch position, velocity, topspin and sidespin.
+The eight flight variables are initial position, velocity, topspin and sidespin.
 A quadratic through the spline samples initializes position and velocity.
 The same RK4 and 0.05/s spin decay as the two-arc solver predict pixels.
 The objective uses vector Huber loss (2 px scale, transition at 5 px),
 neural range nearest midflight (4 m) and neural spin (100 rad/s per axis).
-Require at least 70% of observations within 8 px. Keep the event clock fixed.
+Restore SciPy's weak position (4 m) and velocity (15 m/s) penalties
+around the quadratic seed with soft-L1 tails. These correlated spline and
+neural priors stabilize the fit without supplying independent depth evidence.
+Require at least 70% of observations within 8 px.
+
+Each contact has a time correction with a 25 ms standard deviation and
+a ±75 ms bound. In `time_offsets_s`, racket corrections follow input order
+and the net correction comes last. The net cannot precede the last pixel.
+The spin covariance includes timing uncertainty and excludes spline,
+neural, clearance and wrist priors.
 
 * Replay requires at least two visible, unclipped ankle locations on the
   assigned track within ±80 ms, with under 1.5 m spread per axis. Use
   their median with a 0.9 m Huber scale. Soft contact heights span
   0.3–1.8 m or 2.1–3.2 m for overheads. Only use a connected opponent
   for the receiver and skip seeds with a detected bounce. A supported
-  two-arc neighbor can also supply a fixed contact position.
+  two-arc neighbor supplies position plus velocity times the clock correction.
+  Reject endpoints over 3 m from the player or 1 m from the neighbor.
 * A net stop determines launch X by translation, with a height penalty
   and rejection outside 0–1.07 m. Other crossings use a one-sided
   clearance penalty below 0.914 m, interpolated between samples.
@@ -32,7 +42,47 @@ Require at least 70% of observations within 8 px. Keep the event clock fixed.
   sigma below 100 rad/s for class and 40 for RPM. No one-arc calibration
   or independent spin labels are available.
 
-### Frozen CalTennis test
+### Comparison on the same views
+
+[Full test results](results/merged.csv) use the same 80 frozen views.
+Speed errors below are absolute km/h. Restricting to the 77 successes
+shared by all three refiners avoids comparing different rejection sets.
+
+| Method | Median | P90 | Mean |
+| --- | ---: | ---: | ---: |
+| Spline | 6.41 | 16.12 | 7.88 |
+| SciPy | 4.52 | 15.11 | 6.60 |
+| Original Rust | 5.35 | 16.68 | 7.83 |
+| Combined Rust | 4.76 | 14.38 | 6.65 |
+
+On its own 78 accepted views the combined fit returned 4.78 median,
+14.34 P90 and 1.46 m median path RMSE. It abstained on spin 76 times,
+gave two coarse classes and no RPM. Three views had grounded players.
+One failed the contact check and the other two are the same physical
+shot. The test recordings have already been used for earlier comparisons.
+
+For objective selection, [40 cached validation views](results/merged-validation.csv)
+used the targeted checkpoint predictions without the optional neural midpoint.
+Keeping pixel Huber and adding both spline priors reduced median error from
+7.23 to 4.94 and P90 from 26.55 to 12.68. Velocity alone reached 5.73
+median. Switching to componentwise soft-L1 pixels with both priors gave
+5.92. SciPy reached 4.89. These are unanchored flights, so timing cannot
+explain these differences.
+
+[Timing comparison](results/timing.csv) uses seed 731 and the original
+combined simulated contacts. The fixed column is the original Rust fit.
+The locked column uses the new fit with timing corrections disabled.
+On 45 paired volleys, allowing clock movement reduced median error from
+3.08 to 2.15 and increased coverage from 45 to 48 of 48. On 45 paired
+net stops it raised median error from 2.14 to 2.92 while lowering P90
+from 10.55 to 9.92 and increasing coverage from 45 to 47 of 48.
+These simulations assume correct contact types and a shared force law.
+
+Replaying B2-0019 without poses gave 62.78 km/h at (11.885, 5.670, 0.777) m
+with an 8 ms net adjustment. Topspin sigma rose from 34.5 to 45.7 rad/s
+and the report withheld RPM. No independent speed or spin label exists here.
+
+### Original fixed-time Rust benchmark at 83af7b8
 
 [All 80 rows](results/rk4.csv) use the original IDs, checkpoint and stereo
 scoring intervals. Errors are absolute km/h. Pure RK4 excludes net clearance.
@@ -83,7 +133,9 @@ checkout. Run in a fresh directory with absolute paths.
 pkg=benchmarks.trajectory.one_arc
 "$bin" infer-real-physics "$model" "$ref/test-inputs.jsonl" seeds.jsonl --one-arc-seed
 python -m "$pkg.grounded" "$ref" "$dataset" "$weights"
-python -m "$pkg.frozen" "$bin" "$ref" seeds.jsonl grounded.json > rk4.csv
+python -m "$pkg.frozen" "$bin" "$ref" seeds.jsonl grounded.json > merged.csv
+python -m "$pkg.frozen" "$bin" "$ref" "$cached_validation_predictions" grounded.json validation > merged-validation.csv
+python -m "$pkg.timing" "$bin" "$ref" "$model" "$binary_at_83af7b8" > timing.csv
 python -m "$pkg.surface" "$bin" "$model" "$replay_data/b2/shots.jsonl" > surface.csv
 python -m "$pkg.replay" "$replay_data" "$bin" "$model" > replay-rust.jsonl
 ```
