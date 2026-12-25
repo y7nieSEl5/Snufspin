@@ -97,7 +97,7 @@ class RefinementTests(unittest.TestCase):
                                        camera_fixture().intrinsics, background=(blank, lines))
         self.assertIsNone(cal)
         self.assertEqual(info["status"], "no_segment_pose")
-        self.assertEqual(set(info["frames"]), {"0", "1", "median", "median_paint"})
+        self.assertEqual(set(info["frames"]), {"0", "1", "median"})
 
     def test_radial_straightness(self):
         from snufspin.court_polish import refine_k1
@@ -142,7 +142,40 @@ class RefinementTests(unittest.TestCase):
         np.testing.assert_allclose(result.mapping.project(TEMPLATE_XYZ[..., :2]),
                                    camera.project(TEMPLATE_XYZ), atol=2)
 
-    def test_median_fallback_can_recover_without_learned_segments(self):
+    def test_one_fragment_proposes_both_orthogonal_horizontal_directions(self):
+        from snufspin.court_segments import horizontal_vps
+
+        K = np.array([[720., 0, 319], [0, 710., 239], [0, 0, 1]])
+        up = np.array([0., -1., 0.])
+        horizon = np.linalg.solve(K.T, up)
+        lines = np.array([[0, 1, -300], [1, 2, -120], horizon])
+        pairs = horizontal_vps(lines, K, up)
+        self.assertEqual(pairs.shape, (2, 2, 3))
+        self.assertAlmostEqual(pairs[0, 0, 2], 0)
+        np.testing.assert_allclose(pairs @ horizon, 0, atol=1e-10)
+        rays = pairs @ np.linalg.inv(K).T
+        np.testing.assert_allclose((rays[:, 0] * rays[:, 1]).sum(1), 0, atol=1e-10)
+        np.testing.assert_allclose((pairs[:, 0] * lines[:2]).sum(1), 0, atol=1e-10)
+
+    def test_median_combines_complementary_detections(self):
+        from snufspin.court_segments import TEMPLATE_XYZ, fit_court_segments
+
+        camera = camera_fixture()
+        image, _ = frame_fixture(camera)
+        lines = camera.project(TEMPLATE_XYZ)
+        learned = lines[[0, 2, 3, 4, 5]]
+        # One missing baseline and one reversed duplicate.
+        paint = lines[[1, 2], ::-1]
+        with patch("snufspin.court_polish.median_paint_segments", return_value=paint):
+            result, info = fit_court_segments(
+                {0: image, 1: image}, {0: learned, 1: learned},
+                {"camera_up": camera.R[:, 2]}, camera.intrinsics, background=(image, learned))
+        self.assertIsNotNone(result)
+        self.assertEqual(info["median_segments"]["pooled"], 6)
+        self.assertFalse(info["frames"]["median"]["paint_only"])
+        self.assertEqual(info["winning_frame"], "median")
+
+    def test_median_can_recover_without_learned_segments(self):
         from snufspin.court_segments import fit_court_segments
 
         true = camera_fixture()
@@ -152,8 +185,8 @@ class RefinementTests(unittest.TestCase):
         cal, info = fit_court_segments(frames, dict.fromkeys(frames, empty),
                                        {"camera_up": true.R[:, 2].tolist()}, true.intrinsics,
                                        background=(frame, empty))
-        self.assertEqual(info["winning_frame"], "median_paint")
-        entry = info["frames"]["median_paint"]
+        self.assertEqual(info["winning_frame"], "median")
+        entry = info["frames"]["median"]
         self.assertEqual(entry["joint_support_frames"], 0)
         self.assertEqual(entry["bidirectional_frames"], 2)
         self.assertLess(np.linalg.norm(cal.camera.center - true.center), .15)

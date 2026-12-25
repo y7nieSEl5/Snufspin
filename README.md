@@ -160,12 +160,12 @@ python -m snufspin calibrate-court input.mp4 --review-dir outputs/court-review >
 ```
 
 The automatic solver estimates one fixed pinhole camera. It starts with median
-GeoCalib intrinsics across seven samples, groups TEXflip segments by vanishing
-direction and refines pose and focal length against visible paint. It checks
-gravity and camera geometry. At least two painted lines in each direction
+GeoCalib estimates across seven samples. Gravity and focal length let each
+fragment propose both court directions. On the median image the solver
+combines TEXflip detections and bright lines from OpenCV before fitting.
+It refines pose and focal length against paint. At least two painted lines in each direction
 must be supported on the temporal median and at least four of seven frames.
-If no TEXflip candidate qualifies, the solver detects bright lines on the
-median background and tries those once. A failed fit rejects calibration.
+The paint-only candidates also compete independently.
 
 - Use `--radial` to estimate mild radial distortion with GeoCalib's distorted checkpoint.
 - Use `--intrinsics` for known `width`, `height`, `K` and optional OpenCV

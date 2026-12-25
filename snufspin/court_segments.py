@@ -21,22 +21,39 @@ TEMPLATE_XYZ = np.concatenate((_PAINT, np.zeros((*_PAINT.shape[:2], 1))), axis=-
 COURT_CORNERS = np.column_stack((CORNERS, np.zeros(len(CORNERS))))
 
 
-def vp_partitions(segments, lengths, equations, cap=12):
-    """Propose two pencils of lines by angular agreement with homogeneous VPs."""
+def horizontal_vps(equations, K, up):
+    """Back-project each image line to a plane, then intersect it with the ground direction plane."""
+    normals = equations @ K
+    directions = np.cross(normals, up)
+    norms = np.linalg.norm(directions, axis=1)
+    valid = norms > 1e-8 * np.linalg.norm(normals, axis=1)
+    directions = directions[valid] / norms[valid, None]
+    # Keep homogeneous coordinates so directions at infinity remain valid.
+    return np.stack((directions, np.cross(up, directions)), axis=1) @ K.T
+
+
+def vp_partitions(segments, lengths, equations, K, up):
+    """Vote for paired court directions using gravity when available."""
     if len(segments) < 4:
         return
-    # VP pairs grow quartically. Bound seed generation in the wider search,
-    # then let every fragment vote for and join the resulting pencils.
-    n = min(len(segments), 18) if cap > 12 else len(segments)
-    pairs = np.array(list(combinations(range(n), 2)))
-    points = np.cross(equations[pairs[:, 0]], equations[pairs[:, 1]])
+    if up is not None:
+        # Allow some error in the estimated horizon at proposal time.
+        tolerance = np.sin(np.deg2rad(6))
+        points = horizontal_vps(equations, K, up).reshape(-1, 3)
+        hypotheses = zip(range(0, len(points), 2), range(1, len(points), 2))
+    else:
+        # Supplied intrinsics alone do not determine the horizon.
+        tolerance = VP_TOLERANCE
+        pairs = np.array(list(combinations(range(min(len(segments), 18)), 2)))
+        points = np.cross(equations[pairs[:, 0]], equations[pairs[:, 1]])
+        points = points[np.linalg.norm(points, axis=1) > 1e-9]
+        hypotheses = combinations(range(len(points)), 2)
     # Center and scale the projective coordinates before measuring angular errors.
     center = segments.mean(axis=(0, 1))
     scale = np.ptp(segments.reshape(-1, 2), axis=0).max()
     if scale <= 0:
         return
     points[:, :2] = (points[:, :2] - points[:, 2:] * center) / scale
-    points = points[np.linalg.norm(points, axis=1) > 1e-9]
     points /= np.linalg.norm(points, axis=1, keepdims=True)
     midpoints = (segments.mean(axis=1) - center) / scale
     vectors = points[:, None, :2] - points[:, None, 2:] * midpoints
@@ -46,18 +63,18 @@ def vp_partitions(segments, lengths, equations, cap=12):
 
     partitions = {}
     indexes = np.arange(len(segments))
-    for a, b in combinations(range(len(points)), 2):
+    for a, b in hypotheses:
         first = sine_error[a] <= sine_error[b]
         best_error = np.minimum(sine_error[a], sine_error[b])
-        included = best_error <= VP_TOLERANCE
-        groups = (tuple(indexes[first & included][:cap]), tuple(indexes[~first & included][:cap]))
+        included = best_error <= tolerance
+        groups = (tuple(indexes[first & included][:24]), tuple(indexes[~first & included][:24]))
         if min(map(len, groups)) < 2:
             continue
         # Require that each assigned pencil has support distinct from the other pencil.
         difference = np.abs(sine_error[a] - sine_error[b])
-        if min(np.count_nonzero(difference[list(group)] >= VP_TOLERANCE / 2) for group in groups) < 2:
+        if min(np.count_nonzero(difference[list(group)] >= tolerance / 2) for group in groups) < 2:
             continue
-        score = float(np.sum(np.sqrt(lengths) * np.maximum(0, 1 - best_error / VP_TOLERANCE)))
+        score = float(np.sum(np.sqrt(lengths) * np.maximum(0, 1 - best_error / tolerance)))
         key = tuple(sorted(groups))
         previous = partitions.get(key)
         if previous is None or score > previous[0]:
@@ -216,12 +233,12 @@ def pose_rank(candidate):
     return not candidate["eligible"], -candidate["combined_paint_score"], -candidate["median_segment_score"]
 
 
-def wide_hypotheses(prepared, width, height):
+def wide_hypotheses(prepared, width, height, K, up):
     segments, lengths, equations, _, _ = prepared
     seen = set()
 
     def rectangles():
-        for along, across, _ in vp_partitions(segments, lengths, equations, cap=24):
+        for along, across, _ in vp_partitions(segments, lengths, equations, K, up):
             # Bound the work per partition, including both assignments of the axes.
             yield from islice(_rectangles(along, across, equations, segments, width, height, seen), 256)
 
@@ -245,7 +262,17 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *, backgrou
     proposals = dict(prepared)
     image, fragments = background
     median = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    proposals["median"] = _prepare_segments(fragments, width, height, .03)
+    paint = court_polish.median_paint_segments(image)
+    pooled = court_polish.pool_segments(fragments, paint)
+    proposals["median"] = _prepare_segments(pooled, width, height, .03)
+    # Reserve a separate shortlist so clutter cannot crowd paint-only
+    # rectangles out of the pooled top twelve. Both compete on every clip.
+    if len(paint) >= 4 and len(fragments):
+        proposals["median_paint"] = _prepare_segments(paint, width, height, .03)
+    # Prepared segments retain their endpoints through length sorting and filtering.
+    median_lines = proposals["median"][0]
+    learned = np.all(median_lines[:, None] == fragments[None], axis=(2, 3)).any(axis=1)
+    diagnostics["median_segments"] = dict(letr=len(fragments), paint=len(paint), pooled=len(pooled))
 
     def evaluate(index, camera, entry, seed_score=None):
         mapping = CourtMapping.from_camera(camera)
@@ -253,7 +280,7 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *, backgrou
         entry["camera_center_m"] = camera.center.tolist()
         entry["focal_px"] = float(camera.intrinsics.K[0, 0])
         score_refinement(camera, intrinsics, source.get("camera_up"), median, entry,
-                         independent=index == "median_paint")
+                         independent=entry.get("paint_only", False))
         if seed_score is not None:
             entry["seed_paint_score"] = seed_score
             if entry["combined_paint_score"] <= seed_score:
@@ -270,7 +297,7 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *, backgrou
 
     def search(index, lines):
         entry = diagnostics["frames"][str(index)] = {}
-        candidates = wide_hypotheses(lines, width, height)
+        candidates = wide_hypotheses(lines, width, height, intrinsics.K, source.get("camera_up"))
         if not candidates:
             entry["status"] = "no_vanishing_direction_hypothesis"
             return
@@ -290,6 +317,8 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *, backgrou
             if camera is None:
                 entry.update(fit)
                 continue
+            if index in ("median", "median_paint"):
+                fit["paint_only"] = index == "median_paint" or not any(learned[i] for i in matches.values())
             fit.update(rank=rank, matched_segments={name: segment.tolist() for name, segment in matched.items()})
             consider(index, camera, fit)
         if len(ranked) > first:
@@ -298,10 +327,6 @@ def fit_court_segments(frames, refined_segments, source, intrinsics, *, backgrou
 
     for index, lines in proposals.items():
         search(index, lines)
-
-    if not any(row[3]["eligible"] for row in ranked):
-        fragments = court_polish.median_paint_segments(image)
-        search("median_paint", _prepare_segments(fragments, width, height, .03))
 
     if not ranked:
         diagnostics["status"] = "no_segment_pose"

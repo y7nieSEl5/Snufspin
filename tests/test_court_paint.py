@@ -34,3 +34,16 @@ class CourtPaintTests(unittest.TestCase):
         points, _, visible = _sample_segment(np.array([[-10., 7.], [-3., 19.]]), 1280, 720)
         self.assertEqual(visible, 0)
         self.assertEqual(len(points), 0)
+
+    def test_subpixel_offset_breaks_equal_support_tie(self):
+        from snufspin.court_paint import score_mapping
+
+        mapping = CourtMapping([[30, 0, 100], [0, 40, 100], [0, 0, 1]])
+        image = np.full((720, 1280), 50, np.uint8)
+        cv2.line(image, (100, 80), (100, 570), 255, 1)
+        shifted = CourtMapping([[1, 0, .75], [0, 1, 0], [0, 0, 1]] @ mapping.H)
+        aligned = score_mapping(mapping, {0: image})
+        other = score_mapping(shifted, {0: image})
+        for candidate in (aligned, other):
+            self.assertEqual(candidate.frames[0]["markings"]["baseline_a"]["support"], 1)
+        self.assertGreater(aligned.score, other.score)

@@ -56,20 +56,38 @@ def _ridge_strength(gray, samples, normal, radius):
     return strength
 
 
+def ridge_offsets(gray, points, normal, radius, *, center_bias=0.):
+    """Interpolate the peak within the search band, sampling one extra pixel on each side."""
+    values = _ridge_strength(gray, points, normal, radius + 1)
+    scores = values[:, 1:-1]
+    if center_bias:
+        scores = scores - abs(np.arange(-radius, radius + 1)) * center_bias
+    peaks = 1 + scores.argmax(axis=1)
+    left, center, right = values[np.arange(len(points))[:, None], peaks[:, None] + [-1, 0, 1]].T
+    delta = .5 * (right - left) / np.maximum(2 * center - left - right, 1e-6)
+    offset = peaks - radius - 1 + delta.clip(-.5, .5)
+    return offset, center >= 12, (center >= left) & (center >= right)
+
+
 def score_mapping(mapping, gray_frames):
-    """Sum Farin's +1/-0.5/0 rule using direction-aware local paint support."""
+    """Rank by visible support and subpixel centering, keeping binary votes for eligibility."""
     height, width = next(iter(gray_frames.values())).shape
     radius = max(1, round(width / 960))
     lines = {}
     for name, xy in _SEGMENTS.items():
         lines[name] = _sample_segment(mapping.project(xy), width, height)
+    samples = max(1, sum(len(points) for points, _, _ in lines.values()))
     scores = {}
     for index, gray in gray_frames.items():
         measurements = {}
         for name, (points, normal, visible) in lines.items():
-            hits = int((_ridge_strength(gray, points, normal, radius).max(axis=1) >= 12).sum()) if len(points) else 0
+            hits, quality = 0, 0.
+            if len(points):
+                offset, hit, _ = ridge_offsets(gray, points, normal, radius)
+                hits = int(hit.sum())
+                quality = float(np.sum(1 / (1 + (offset[hit] / radius) ** 2)))
             measurements[name] = {
-                "visible_px": float(visible), "samples": len(points), "paint_hits": hits,
+                "visible_px": float(visible), "samples": len(points), "paint_hits": hits, "aligned_hits": quality,
                 "support": hits / len(points) if len(points) else None,
             }
         supported = {name: line["support"] for name, line in measurements.items() if line["samples"] >= 12}
@@ -79,7 +97,8 @@ def score_mapping(mapping, gray_frames):
                      if supported[name] >= 0.5)
         scores[index] = {
             "markings": measurements,
-            "score": sum(1.5 * line["paint_hits"] - 0.5 * line["samples"] for line in measurements.values()),
+            "score": (sum(line["aligned_hits"] - .5 * (line["samples"] - line["paint_hits"])
+                          for line in measurements.values()) / samples),
             "supported": markings_agree(supported) and min(along, across) >= width * 0.18,
         }
     return PaintCandidate(mapping, sum(frame["score"] for frame in scores.values()), scores)

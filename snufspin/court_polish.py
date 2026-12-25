@@ -5,7 +5,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from .calibration import Camera, Intrinsics
-from .court_paint import _ridge_strength, _sample_segment
+from .court_paint import _sample_segment, ridge_offsets
 from .line_court import _PAINT
 
 GROUND = np.dstack((_PAINT, np.zeros(_PAINT.shape[:2])))
@@ -16,15 +16,10 @@ def ridge_points(gray, endpoints, radius):
     points, normal, _ = _sample_segment(endpoints, *gray.shape[::-1], step=5)
     if len(points) < 12:
         return None
-    values = _ridge_strength(gray, points, normal, radius + 1)
-    offsets = np.arange(-radius, radius + 1)
-    peaks = 1 + np.argmax(values[:, 1:-1] - abs(offsets) * .5, axis=1)
-    left, center, right = values[np.arange(len(points))[:, None], peaks[:, None] + [-1, 0, 1]].T
-    good = (center >= 12) & (center >= left) & (center >= right)
+    shift, hit, peak = ridge_offsets(gray, points, normal, radius, center_bias=.5)
+    good = hit & peak
     if good.mean() < .35 or np.ptp(np.flatnonzero(good)) < .5 * len(points):
         return None
-    delta = .5 * (right - left) / np.maximum(2 * center - left - right, 1e-6)
-    shift = peaks - radius - 1 + delta.clip(-.5, .5)
     observed = points[good] + shift[good, None] * normal
     return observed[np.linspace(0, len(observed) - 1, min(40, len(observed)), dtype=int)]
 
@@ -111,7 +106,7 @@ def refine_k1(background, segments, intrinsics):
 
 
 def median_paint_segments(image):
-    """Propose distinct bright lines when the learned segments miss a direction."""
+    """Propose distinct bright lines on the temporal median."""
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     bright = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, np.ones((15, 15), np.uint8))
     lines = cv2.createLineSegmentDetector().detect(cv2.convertScaleAbs(bright, alpha=3))[0]
@@ -150,3 +145,22 @@ def median_paint_segments(image):
         if len(distinct) == 12:
             break
     return np.array(distinct).reshape(-1, 2, 2)
+
+
+def pool_segments(learned, paint):
+    """Keep the longest observation of each overlapping line in either detector."""
+    segments = np.concatenate((learned, paint))
+    lengths = np.linalg.norm(segments[:, 1] - segments[:, 0], axis=1)
+    distinct = []
+    for i in np.argsort(-lengths, kind="stable"):
+        if lengths[i] < 1:
+            continue
+        for previous, axis, length in distinct:
+            delta = segments[i] - previous[0]
+            offsets = delta @ axis
+            overlap = min(length, max(offsets)) - max(0, min(offsets))
+            if overlap >= .5 * lengths[i] and np.max(abs(delta @ [-axis[1], axis[0]])) < 4:
+                break
+        else:
+            distinct.append((segments[i], (segments[i, 1] - segments[i, 0]) / lengths[i], lengths[i]))
+    return np.array([line for line, _, _ in distinct]).reshape(-1, 2, 2)
