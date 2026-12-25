@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from snufspin.rally.runner import verify
 from snufspin.wasb import source_digest
@@ -27,6 +29,34 @@ class RallyRuntimeTests(unittest.TestCase):
                 cwd=tmp, env=env, capture_output=True, text=True)
             self.assertIn("Run directory already exists", result.stderr)
             self.assertEqual(result.returncode, 1)
+
+    def test_replay_calibration_and_hand_flags(self):
+        from snufspin.rally import runner
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            root = Path(tmp).resolve()
+            parser = argparse.ArgumentParser()
+            runner.add_command(parser.add_subparsers())
+            for radial in (False, True):
+                work = root / ("radial" if radial else "pinhole")
+                args = parser.parse_args(["analyze-rally", __file__, "--output", str(work),
+                                          "--near-hand", "left", *(["--radial"] if radial else [])])
+                with (patch.object(runner, "ROOT", root), patch.object(runner, "verify"),
+                      patch.object(Path, "resolve", lambda p, **kw: p),
+                      patch.object(subprocess, "run") as invoke):
+                    runner.run(args)
+                calls = [call.args[0][2:] for call in invoke.call_args_list]
+                calibration = calls[1]
+                self.assertEqual(calibration[:2], ["snufspin", "calibrate-court"])
+                self.assertEqual(calibration[2], calls[0][-1])
+                self.assertNotIn("--solver", calibration)
+                self.assertEqual("--radial" in calibration, radial)
+                geo = calibration[calibration.index("--geocalib-weights") + 1]
+                self.assertEqual(geo.name, "distorted.tar" if radial else "pinhole.tar")
+                if radial:
+                    self.assertEqual(calls[2], ["snufspin.rally.rectify_rally", work / "raw/match"])
+                self.assertEqual(calls[-3][1], "capture")
+                self.assertEqual(calls[-1][-2:], ["--near-hand", "left"])
 
     def test_manifest_rejects_changed_weights(self):
         with tempfile.TemporaryDirectory() as tmp:

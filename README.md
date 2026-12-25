@@ -159,23 +159,27 @@ on first use. Use `--geocalib-weights PATH` to load a local checkpoint.
 python -m snufspin calibrate-court input.mp4 --review-dir outputs/court-review > input.camera.json
 ```
 
-This command estimates one fixed pinhole camera from the video. It takes the median
-GeoCalib intrinsics across seven sampled frames, groups TEXflip segments by vanishing
-direction, and fits the pose directly from matched line fragments. With seven samples,
-at least four must support the selected pose through matched segments and visible paint
-in both court directions. The selected camera uses the matcher's court labeling, which
-can differ by 180° from an external reference. Run the same command for blind CalTennis
-calibration and use the published calibration separately for benchmark scoring.
+The automatic solver estimates one fixed pinhole camera. It starts with median
+GeoCalib estimates across seven samples. Gravity and focal length let each
+fragment propose both court directions. On the median image the solver
+combines TEXflip detections and bright lines from OpenCV before fitting.
+It refines pose and focal length against paint. At least two painted lines in each direction
+must be supported on the temporal median and at least four of seven frames.
+The paint-only candidates also compete independently.
 
-Explicit `--intrinsics` accepts a camera matrix in decoded pixels, with `width`, `height`,
-`K` and optional OpenCV `distortion`. The segment solver requires zero distortion.
-Select `--solver crossings` for the crossing-based fit. `--detector heatmap`,
-`--landmarks`, and `--paint-fallback` also select that solver when `--solver` is omitted.
-`--detector heatmap` uses the older TennisCourtDetector with its
-[published source and checkpoint](https://github.com/yastrebksv/TennisCourtDetector#pretrained-model).
-`--landmarks` supplies manual source-pixel points as a JSON object keyed by zero-based frame
-index and [court landmark name](snufspin/court.py). The TEXflip crossings solver's
-`--paint-fallback` tries a shared plane fit when individually supported frame fits disagree.
+- Use `--radial` to estimate mild radial distortion with GeoCalib's distorted checkpoint.
+- Use `--intrinsics` for known `width`, `height`, `K` and optional OpenCV
+  `distortion` in decoded pixels. The solver rectifies the images and keeps
+  the supplied intrinsics fixed during pose refinement.
+- Use `--landmarks` for manual source-pixel points keyed by zero-based frame
+  index and [court landmark name](snufspin/court.py) in JSON. This bypasses
+  the detectors and accepts optional `--intrinsics`.
+
+Only automatic intrinsics support `--radial`. Review overlays before using
+a new camera for 3D measurements. Court labels can differ by 180° from an
+external reference. For blind CalTennis runs, reserve the published calibration
+for scoring. See the [refinement details](docs/architecture.md#automatic-court-refinement)
+and [seven-clip replay](benchmarks/trajectory/caltennis/court-refinement.md).
 
 For an explicit CalTennis benchmark reference, use `import-caltennis VIDEO CALIBRATION`
 with a `--pixel-transform` when the published and decoded dimensions differ.

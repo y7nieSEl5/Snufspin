@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Run one uncut 16:9 fixed-camera recording on the prepared sc4 host.
 set -euo pipefail
+radial=()
+if [[ ${1:-} == --radial ]]; then
+    radial=(--radial)
+    shift
+fi
 if [[ $# -lt 2 ]]; then
-    echo "usage: bash analyze_rally.sh SOURCE.mp4 NEW_RUN_DIRECTORY [--pick-hands] [--near-hand left|right] [--far-hand left|right] [--player-hand ID=HAND]" >&2
+    echo "usage: bash analyze_rally.sh [--radial] SOURCE.mp4 NEW_RUN_DIRECTORY [--pick-hands] [--near-hand left|right] [--far-hand left|right] [--player-hand ID=HAND]" >&2
     exit 2
 fi
 source_video=$(realpath "$1")
@@ -19,4 +24,4 @@ export RALLY_POSE=${RALLY_POSE:-$HOME/Projects/snufspin-players.DrYe14/yolo11m-p
 export RALLY_IMPACT=${RALLY_IMPACT:-$HOME/Projects/snufspin-frame-tagger.CFaAGH/activity-v6/impact}
 export STAGE2_MODEL=${STAGE2_MODEL:-/mnt/zhitai/lyf/stage2-target.06IRI1/targeted-calibrated}
 export PYTHONPATH="$PWD:$HOME/Projects/snufspin-tracker-benchmark/deps:${PYTHONPATH:-}"
-exec "$py" -m snufspin analyze-rally "$source_video" --output "$work" "$@"
+exec "$py" -m snufspin analyze-rally "$source_video" --output "$work" "${radial[@]}" "$@"

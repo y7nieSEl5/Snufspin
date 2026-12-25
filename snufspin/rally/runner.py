@@ -16,6 +16,9 @@ def add_command(commands):
     p = commands.add_parser("analyze-rally", help="analyze and render one fixed-camera recording")
     p.add_argument("video", type=Path)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--radial", action="store_true", help="estimate mild radial distortion and rectify before tracking")
+    p.add_argument("--geocalib", type=Path, default=os.getenv("RALLY_GEOCALIB") or None,
+                   help="override RALLY_GEOCALIB (defaults to pinhole.tar or distorted.tar with --radial)")
     add_hand_arguments(p)
     p.add_argument("--pick-hands", action="store_true",
                    help="show player photos and prompt for racket hands after tracking")
@@ -26,7 +29,6 @@ def add_command(commands):
         ("binary", "RALLY_BINARY", "rust/shot-model/target/release/snufspin-shot"),
         ("events", "HAND_TOSS_MODEL", "outputs/hand-toss-net-01/frozen-model"),
         ("stage2", "STAGE2_MODEL", "data/stage2"),
-        ("geocalib", "RALLY_GEOCALIB", "data/calibration-models/hub/geocalib/pinhole.tar"),
     ]:
         p.add_argument(
             "--" + option,
@@ -48,6 +50,7 @@ def run(args):
     work = args.output.resolve()
     if work.exists():
         raise FileExistsError(f"Run directory already exists: {work}")
+    checkpoint = "distorted.tar" if args.radial else "pinhole.tar"
     upstream, pose, impact, binary, events, stage2, geo = [
         path.resolve(strict=True)
         for path in (
@@ -57,7 +60,7 @@ def run(args):
             args.binary,
             args.events,
             args.stage2,
-            args.geocalib,
+            args.geocalib or ROOT / "data/calibration-models/hub/geocalib" / checkpoint,
         )
     ]
     for path in (
@@ -86,22 +89,25 @@ def run(args):
     work.mkdir()
     raw = work / "raw/match"
     raw.mkdir(parents=True)
-    invoke("snufspin.rally.runner", "encode", video, raw)
-    with (raw / "camera.json").open("x") as camera:
+    clip = raw / ("distorted.mp4" if args.radial else "clip.mp4")
+    report = raw / ("distorted.json" if args.radial else "camera.json")
+    invoke("snufspin.rally.runner", "encode", video, clip)
+    with report.open("x") as camera:
         invoke(
             "snufspin",
             "calibrate-court",
-            raw / "clip.mp4",
+            clip,
             "--device",
             "cuda",
-            "--solver",
-            "vp-segments",
+            *(["--radial"] if args.radial else []),
             "--geocalib-weights",
             geo,
             "--review-dir",
             work / "review",
             stdout=camera,
         )
+    if args.radial:
+        invoke("snufspin.rally.rectify_rally", raw)
     invoke("snufspin.rally.runner", "capture", raw, upstream, pose, impact)
     if args.pick_hands:
         import json
@@ -132,7 +138,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "encode":
         from .encode import convert
 
-        convert(["-xerror", "-i", str(paths[0])], paths[1] / "clip.mp4", 1920, 1088, 17)
+        convert(["-xerror", "-i", str(paths[0])], paths[1], 1920, 1088, 17)
     elif sys.argv[1] == "capture":
         from .capture_rally import capture
 

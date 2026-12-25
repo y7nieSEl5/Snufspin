@@ -40,14 +40,33 @@ def _intersect(a, b):
     return point[:2] / point[2] if abs(point[2]) > 1e-7 else np.full(2, np.nan)
 
 
-def _rectangles(longitudinal, transverse, equations, segments, width, height):
+def _rectangles(longitudinal, transverse, equations, segments, width, height, seen=None):
     for near, far in combinations(transverse, 2):
         if segments[near, :, 1].mean() < segments[far, :, 1].mean():
             near, far = far, near
         for left, right in combinations(longitudinal, 2):
+            if seen is not None:
+                key = (near, far, left, right)
+                if key in seen:
+                    continue
+                seen.add(key)
             uv = np.array([_intersect(equations[i], equations[j])
                            for i, j in ((near, left), (near, right), (far, left), (far, right))])
             if not np.isfinite(uv).all() or np.any(uv < [-width, -height]) or np.any(uv > [2*width, 2*height]):
+                continue
+            if seen is not None:
+                # The two 180-degree labelings are equivalent. Preserve winding
+                # even when a sideline view turns the court through 90 degrees.
+                polygon = uv[[0, 1, 3, 2]].astype(np.float32)
+                if not cv2.isContourConvex(polygon):
+                    continue
+                edges = np.roll(polygon, -1, axis=0) - polygon
+                area = cv2.contourArea(polygon, oriented=True)
+                if abs(area) < min(width, height) * np.linalg.norm(edges, axis=1).max() / 60:
+                    continue
+                if area > 0:
+                    uv = uv[[1, 0, 3, 2]]
+                yield cv2.getPerspectiveTransform(_SQUARE, uv.astype(np.float32))
                 continue
             if uv[0, 0] > uv[1, 0]:
                 uv = uv[[1, 0, 3, 2]]
@@ -79,7 +98,7 @@ def _segment_scores(predicted, segments, tolerance):
     return alignment * fraction * (0.5 + 0.5 * coverage)
 
 
-def refine_segments(image, segments):
+def refine_segments(image, segments, min_fraction=0.06):
     """Center near-court segment proposals on bright paint in source pixels."""
     if not len(segments):
         return segments
@@ -91,7 +110,7 @@ def refine_segments(image, segments):
     for index, (a, b) in enumerate(segments):
         delta = b - a
         length = np.linalg.norm(delta)
-        if length < min(width, height) * 0.06:
+        if length < min(width, height) * min_fraction:
             continue
         tangent = delta / length
         normal = tangent[::-1] * [-1, 1]
@@ -122,10 +141,10 @@ def refine_segments(image, segments):
     return refined
 
 
-def _prepare_segments(segments, width, height):
+def _prepare_segments(segments, width, height, min_fraction=0.06):
     lengths = np.linalg.norm(segments[:, 1] - segments[:, 0], axis=1)
     order = np.argsort(-lengths, kind="stable")
-    order = order[lengths[order] >= min(width, height) * 0.06]
+    order = order[lengths[order] >= min(width, height) * min_fraction]
     segments = segments[order]
     length = lengths[order]
     angles = np.abs(segments[:, 1, 1] - segments[:, 0, 1]) / length
@@ -136,8 +155,9 @@ def _prepare_segments(segments, width, height):
     return segments, length, equations, longitudinal, transverse
 
 
-def _line_hypotheses(segments, equations, longitudinal, transverse, width, height, limit):
-    rects = _rectangles(longitudinal, transverse, equations, segments, width, height)
+def _line_hypotheses(segments, equations, longitudinal, transverse, width, height, limit, *, rects=None):
+    if rects is None:
+        rects = _rectangles(longitudinal, transverse, equations, segments, width, height)
 
     tolerance = max(4.0, width / 120)
     paint = np.concatenate((_PAINT, np.ones((*_PAINT.shape[:2], 1))), axis=-1)

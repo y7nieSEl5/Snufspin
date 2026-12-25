@@ -12,6 +12,8 @@ import activity_pose
 import far_wasb
 import fresh_batch
 import impact_apply
+from lens import Lens
+from track_paths import associate
 from snufspin.calibration import read_calibration
 from snufspin.video import probe_video
 from snufspin.wasb import run_wasb
@@ -29,6 +31,17 @@ def camera_for_capture(video, report):
     return dict(image_shape=dict(width=video.width, height=video.height),
                 camera_model="pinhole", dist_coeffs=[], K=camera.intrinsics.K.tolist(),
                 R_w2c=camera.R.tolist(), t_c2w=camera.center.tolist())
+
+
+def save_track(row, key, cal, digest, times, size, blobs, selected):
+    """Associate detections without re-fitting the accepted pinhole camera."""
+    lens = Lens.from_calibration(cal, size)
+    camera = dict(position_m=cal["t_c2w"], world_to_camera=cal["R_w2c"], **lens.intrinsics())
+    path = associate(times, blobs, selected, size)
+    if lens.d.size:
+        path = lens.path(path)
+    samples = [dict(time_s=times[i], pixel=path[i]) for i in sorted(path)]
+    dump(row, dict(id=key, camera=camera, frame_times_s=times, video_sha256=digest, samples=samples))
 
 
 def capture(folder, upstream, weights, impact):
@@ -62,9 +75,8 @@ def capture(folder, upstream, weights, impact):
         raise ValueError("Incomplete WASB capture")
     dump(folder / "candidates.json", dict(video_sha256=digest, selected=selected, blobs=blobs))
     dump(folder / "peaks.json", dict(video_sha256=digest, weak=weak))
-    fresh_batch.save_track(folder, source, key, cal, digest, track["timestamps_s"],
-                           [video.width, video.height], blobs, selected)
     row = folder / "input.jsonl"
+    save_track(row, key, cal, digest, track["timestamps_s"], [video.width, video.height], blobs, selected)
     impact_apply.track(Namespace(track=row, video=source, candidates=folder / "candidates.json",
                                  peaks=folder / "peaks.json", calibration=cal_path, device="cuda",
                                  motion=folder / "motion.npz", ranker=impact / "rank",

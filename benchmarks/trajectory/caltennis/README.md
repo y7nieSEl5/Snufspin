@@ -2,6 +2,8 @@
 
 This benchmark evaluates a single camera on the same portion of a shot seen by a calibrated pair. It contains **144 physical shots, 288 single-view crops and 6,507 stereo samples**. The 84 visible bounces have landing references. The other 60 flights have only airborne references. [The cohort](cohort.csv) records shot IDs on the west clock, window starts in seconds and stereo sample counts.
 
+See the [seven-clip court refinement replay](court-refinement.md) for the automatic calibration comparison.
+
 ## Court and clock checks
 
 The input is 38 paired 90-second excerpts from CalTennis revision `f87fd59e6eef5ee1d0201c54ebd8f3707da9a476`. Each complete session belongs to one split. March 9 stays in validation because of the earlier [pilot](../mar9-stereo.md). March 18 changed orientation during the recording and was excluded.

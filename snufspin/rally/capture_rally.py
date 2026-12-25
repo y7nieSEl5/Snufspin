@@ -77,7 +77,6 @@ def capture(folder, upstream, weights, impact):
     dump(folder / "peaks.json", dict(video_sha256=digest, weak=weak))
     fresh_batch.save_track(
         folder,
-        source,
         key,
         cal,
         digest,

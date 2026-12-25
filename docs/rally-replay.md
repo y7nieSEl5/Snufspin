@@ -10,6 +10,16 @@ CUDA_VISIBLE_DEVICES=0 python -m snufspin analyze-rally \
   /path/to/video.mp4 --output /path/to/new-run
 ```
 
+For mild radial distortion, add `--radial` to the command above. This uses
+[GeoCalib’s distorted checkpoint](https://github.com/cvg/GeoCalib/releases/download/v1.0/geocalib-distorted.tar)
+at `data/calibration-models/hub/geocalib/distorted.tar` in place of the pinhole
+checkpoint. The launcher keeps the normalized source and its calibration as
+`raw/match/distorted.mp4` and `distorted.json`. It then [rectifies the clip](../snufspin/rally/rectify_rally.py)
+with FFmpeg, preserves audio and checks the frame clock. All detectors and
+rendering use the rectified `clip.mp4` and its matching `camera.json`. This
+requires an extra encode and supports one radial coefficient with square pixels.
+Strong fisheye distortion is outside this model.
+
 ### Choose racket hands
 
 Everyone defaults to right-handed. Add `--pick-hands` to the command above to pause
@@ -54,7 +64,7 @@ paths take precedence over environment variables.
 | `--events` | `HAND_TOSS_MODEL` | [Frozen event package](../snufspin/rally/hand_toss.sha256) |
 | `--stage2` | `STAGE2_MODEL` | [Stage 2 checkpoint](../snufspin/rally/stage2.sha256) |
 | `--binary` | `RALLY_BINARY` | Release build of `snufspin-shot` |
-| `--geocalib` | `RALLY_GEOCALIB` | GeoCalib pinhole weights |
+| `--geocalib` | `RALLY_GEOCALIB` | GeoCalib weights matching the selected pinhole or radial model |
 
 - Use the dependencies for WASB and pose inference in one environment.
   Include GeoCalib, Kornia, NumPy, SciPy, OpenCV, Pillow, PyTorch,
@@ -68,10 +78,11 @@ paths take precedence over environment variables.
 ## Data flow
 
 1. Encode the source at 1920×1088, preserving frame timing and optional audio.
-   Fit TEXflip segments and GeoCalib intrinsics with the vp-segments solver.
+   Fit TEXflip segments and GeoCalib intrinsics with the vp-segments solver
+   and [automatic paint refinement](architecture.md#automatic-court-refinement).
    Calibration rejection stops the run. The capture step validates the video
-   hash, converts world-to-camera translation to camera center, and checks
-   court paint. This path assumes pinhole footage without lens distortion.
+   hash and converts world-to-camera translation to camera center.
+   It preserves the accepted pose and intrinsics through track association.
 2. Capture full-frame WASB candidates, native motion, 30 Hz player poses,
    a distant-court crop when geometry permits, and four step-2 tiles.
    The frozen hand_toss ensemble uses the anchor, competing tracklets and
@@ -144,7 +155,7 @@ contact times. A confirmed opener records `opening_check` with the peak
 and either live probability or the original `toss_s` and replaced ID.
 Re-anchoring keeps that ID. The `keep_s` field records source edit
 intervals. Join `shots.jsonl` to `physics.jsonl` by ID. The input camera is
-the paint-checked camera. Candidate-level inputs and solver results remain in
+the camera from calibration. Candidate-level inputs and solver results remain in
 `candidates.jsonl` and `fits.jsonl`. Keep the normalized video and capture
 files for reruns of the analysis step. The run directory also holds temporary
 model inputs and intermediate tracks.
