@@ -9,6 +9,7 @@ from scipy.optimize import linear_sum_assignment
 from .calibration import Calibration
 from .court import COURT_MODEL, DOUBLES_WIDTH, LENGTH
 from .pose import Pose
+from .identity import identity_frames
 from .tracking import file_sha256
 from .video import Video
 
@@ -168,6 +169,7 @@ class _Slot:
                 # Slow adaptation keeps one crossed frame from changing the template.
                 self.shirt += .04 * (np.asarray(obs.pose.shirt) - self.shirt)
         self.last, self.time = obs, time
+        row['_appearance'] = dict(zip(('shorts', 'shoes', 'grip'), obs.pose.kit), shirt=obs.pose.shirt)
         row.update(edge_clipped=obs.edge_clipped, x_m=obs.xy[0], y_m=obs.xy[1],
                    position_source=obs.position_source, box_xyxy_px=obs.pose.box,
                    confidence=obs.pose.confidence, keypoints=obs.pose.keypoints)
@@ -188,26 +190,6 @@ def _tracked_frames(candidates, times, counts):
         dict(frame=i, **{s: _assign(slots[s], people[s], time) for s in SIDES})
         for i, (time, people) in enumerate(zip(times, candidates, strict=True))
     ]
-
-
-def with_continuity(times, frames):
-    """Mark tracker continuity before slicing contacts, including for old caches."""
-    last_seen = {}
-    epochs = dict.fromkeys(SIDES, 0)
-    result = []
-    for time, frame in zip(times, frames, strict=True):
-        for side in SIDES:
-            slots = frame.get(side, ())
-            if not any(p['visible'] for p in slots):
-                continue
-            # A visible doubles partner anchors the remaining slot. Singles
-            # can leave the frame for a full exchange without a partner swap.
-            limit = REACQUIRE_S if len(slots) > 1 else 3.5
-            if side in last_seen and time - last_seen[side] > limit:
-                epochs[side] += 1
-            last_seen[side] = time
-        result.append(dict(frame, hand_epochs=epochs.copy()))
-    return result
 
 
 def player_report(video, calibration, calibration_sha256, mode, poses, source, *, slot_counts=None):
@@ -234,6 +216,11 @@ def player_report(video, calibration, calibration_sha256, mode, poses, source, *
                   for s in SIDES}
         if 1 in counts.values():
             frames = _tracked_frames(observations, video.timestamps_s, counts)
+    frames = identity_frames(video.timestamps_s, frames)
+    for frame in frames:
+        for s in SIDES:
+            for p in frame[s]:
+                p.pop('_appearance', None)
     camera = calibration.camera
     return dict(schema_version=SCHEMA_VERSION, court_model=COURT_MODEL,
                 video_sha256=file_sha256(video.path),
@@ -283,4 +270,4 @@ def read_players(video: Video, report: dict, calibration_sha256: str):
                         or not 0 <= p["confidence"] <= 1 or joints.shape != (17, 3)
                         or not np.isfinite(joints).all() or np.any((joints[:, 2] < 0) | (joints[:, 2] > 1))):
                     raise ValueError(f"invalid player observation at frame {i}")
-    return frames
+    return identity_frames(video.timestamps_s, frames)

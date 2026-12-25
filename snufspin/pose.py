@@ -22,10 +22,32 @@ class Pose:
     confidence: float
     keypoints: list[list[float]]  # COCO order, (x, y, confidence)
     shirt: tuple[float, float, float] | None = None  # association only, never serialized
+    kit: tuple = ()  # shorts, shoes and handle vicinity, transient
+
+
+def _kit(image, p):
+    """Sample reliable upper legs, ankles and the wrist end of each forearm."""
+    height = p.box[3]-p.box[1]
+
+    def region(first, last, fraction, radius):
+        colors = []
+        r = max(1, round(radius*height))
+        for side in (0, 1):
+            a, b = p.keypoints[first+side], p.keypoints[last+side]
+            if min(a[2], b[2]) < .55:
+                continue
+            x, y = (round(a[i]+fraction*(b[i]-a[i])) for i in (0, 1))
+            if r <= x < image.shape[1]-r and r <= y < image.shape[0]-r:
+                patch = image[y-r:y+r+1, x-r:x+r+1]
+                colors.append(patch.mean(axis=(0, 1))/255)
+        return tuple(np.mean(colors, axis=0)) if colors else None
+
+    return region(11, 13, .3, .025), region(13, 15, 1.08, .018), region(7, 9, 1.16, .018)
 
 
 def with_shirt(image, p):
     """Sample the interior of the torso, away from the face and arms."""
+    p = replace(p, kit=_kit(image, p))
     joints = [p.keypoints[i] for i in (5, 6, 11, 12)]
     if min(k[2] for k in joints) < .5:
         return p

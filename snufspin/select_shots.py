@@ -12,8 +12,8 @@ import numpy as np
 from .court import LENGTH, DOUBLES_WIDTH
 from .contact_windows import ContactScores, _slice, hitter, raw_window, refine
 from .swing_recovery import recover
-from .players import with_continuity
-from .stroke_pose import add_hand_arguments
+from .identity import identity_frames
+from .handedness import add_hand_arguments, preferences
 from .shot_classification import annotate, classify, service_landing
 from .trajectory_selector import Peak, trajectories
 from .flight_evidence import contact_activity, evidence, explanation, player_window, rejection_reason
@@ -41,7 +41,7 @@ def read_cache(data, players=None):
                                 or players['timestamps_s'] != ts or len(players['frames']) != len(ts)):
         raise ValueError('player video or frame clock mismatch')
     size = (data['width'], data['height']) if 'width' in data else None
-    frames = with_continuity(ts, players['frames']) if players else None
+    frames = identity_frames(ts, players['frames']) if players else None
     return ts, blobs, weak, frames, size
 
 
@@ -680,7 +680,7 @@ def main():
                                            args.swing_video, data['video_sha256'], gap_returns=args.gap_returns)
     trials = [prepare(r, e, cache, crops) for r, e in zip(shots, events['hits'], strict=True)]
     infer(trials, args.output, args.binary, args.checkpoint)
-    hands = dict(near=args.near_hand, far=args.far_hand)
+    hands = preferences(args)
     rows = _resolve(trials, args.output, events, serve_clock=cache[0] if args.retime_serves else None)
     if args.swing_video:
         audit.extend(retry_rejected(events, shots, rows, scores, signals['swings'], cache,

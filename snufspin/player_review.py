@@ -63,13 +63,18 @@ def player_overlay(image, frame, time, camera_end):
         for i, p in enumerate(frame[s]):
             color = _COLORS[p["track_id"]]
             tag = s[0].upper() + str(i + 1)
+            if p.get("identity_uncertain"):
+                tag = "?"
+                color = (100, 195, 255)
             status = "Missing"
             if p["visible"]:
                 _skeleton(overlay, p, color, tag, labels)
                 x, y = court(p["x_m"], p["y_m"])
-                estimated = p["position_source"] != "ankles"
+                estimated = p["position_source"] != "ankles" or p.get("identity_uncertain")
                 status = f"{p['x_m']:.1f}, {p['y_m']:.1f} m"
-                if p["edge_clipped"]:
+                if p.get("identity_uncertain"):
+                    status = "Identity uncertain"
+                elif p["edge_clipped"]:
                     status += "  /  " + ("hips" if p["position_source"] == "hips" else "clipped")
                 elif estimated:
                     status += "  /  box"

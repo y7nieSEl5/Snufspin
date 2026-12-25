@@ -130,3 +130,14 @@ class PlayerContextTests(unittest.TestCase):
         self.assertIsNone(player_context(self.report, None)["camera"])
         distorted = camera_fixture(distortion=[.01, 0., 0., 0.])
         self.assertIsNone(player_context(self.report, distorted)["camera"])
+
+    def test_uncertain_frames_do_not_contribute_to_individual_stats(self):
+        for p in self.near[20:]:
+            p['identity_uncertain'] = True
+        result = player_context(self.report, None, [BallPoint(25, 150, 130, 'measured')])
+        self.assertEqual(result['tracks'][0]['usable_position_frames'], 20)
+        self.assertAlmostEqual(result['tracks'][0]['observed_s'], .38)
+        slot = result['samples'][0]['near'][0]
+        self.assertTrue(slot['identity_uncertain'])
+        self.assertIsNone(slot['track_id'])
+        self.assertIsNone(slot['foot_speed_m_s'])

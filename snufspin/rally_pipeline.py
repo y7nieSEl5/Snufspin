@@ -14,8 +14,8 @@ from .court import LENGTH
 from .flight_evidence import player_window
 from .select_shots import launch_penalty, write_rows
 from .serve_opening import confirmed, proposals, toss
-from .players import with_continuity
-from .stroke_pose import add_hand_arguments
+from .identity import identity_frames
+from .handedness import add_hand_arguments, preferences
 from .shot_classification import annotate, contact_player
 from .tracking import file_sha256
 from .trajectory_selector import Peak, trajectories
@@ -64,7 +64,7 @@ def assemble(key, track, scores, pose, streams):
         ids[t] = f"{key}-recovered-{i+1:04}"
     hits = sorted(ids)
     events, options, poses = [], {}, {}
-    player_frames = with_continuity(pose["timestamps_s"], pose["frames"])
+    player_frames = identity_frames(pose["timestamps_s"], pose["frames"])
 
     def window(uid, start, following):
         # Never absorb the next contact or a second rally into the outgoing flight.
@@ -230,7 +230,7 @@ def _resolve_windows(events, options, poses, predictions, hands=None):
         if player:
             event["pose_side"], event["contact_track_id"] = player
         side = event.get("pose_side")
-        if side:
+        if side and event.get("contact_track_id"):
             inputs["contact_track_id"] = event["contact_track_id"]
         if fit["samples"]:
             incoming = [p["position_m"][0] for p in fit["samples"]
@@ -300,4 +300,4 @@ if __name__ == "__main__":
     add_hand_arguments(parser)
     args = parser.parse_args()
     analyze(args.root, args.key, args.output, args.binary, args.checkpoint,
-            dict(near=args.near_hand, far=args.far_hand))
+            preferences(args))

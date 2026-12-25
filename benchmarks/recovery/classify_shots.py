@@ -6,8 +6,8 @@ from pathlib import Path
 
 from snufspin.flight_evidence import player_window
 from snufspin.select_shots import write_rows
-from snufspin.players import with_continuity
-from snufspin.stroke_pose import add_hand_arguments
+from snufspin.identity import identity_frames
+from snufspin.handedness import add_hand_arguments, preferences
 from snufspin.shot_classification import annotate
 
 
@@ -30,14 +30,14 @@ def main():
         parser.error('events and players refer to different videos')
     hits = events['hits']
     times = players['timestamps_s']
-    frames = with_continuity(times, players['frames'])
+    frames = identity_frames(times, players['frames'])
     windows = {}
     for h in hits:
         size = shots[h['id']]['input']['camera']['image_size_px']
         if size != [players['width'], players['height']] or not 0 <= h['time_s'] <= times[-1]:
             parser.error('camera dimensions or hit times do not match player data')
         windows[h['id']] = player_window(times, frames, h['time_s'], 0)
-    annotate(hits, shots, physics, windows, dict(near=args.near_hand, far=args.far_hand))
+    annotate(hits, shots, physics, windows, preferences(args))
     args.output.mkdir(parents=True)
     write_rows(args.output / 'events.jsonl', [events])
     write_rows(args.output / 'shots.jsonl', shots.values())

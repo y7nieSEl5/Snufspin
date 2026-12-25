@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ..stroke_pose import add_hand_arguments
+from ..handedness import add_hand_arguments, pick_hands
 from ..tracking import file_sha256
 
 PACKAGE = Path(__file__).resolve().parent
@@ -17,6 +17,8 @@ def add_command(commands):
     p.add_argument("video", type=Path)
     p.add_argument("--output", type=Path, required=True)
     add_hand_arguments(p)
+    p.add_argument("--pick-hands", action="store_true",
+                   help="show player photos and prompt for racket hands after tracking")
     for option, env, default in [
         ("upstream", "RALLY_UPSTREAM", "data/upstream"),
         ("pose", "RALLY_POSE", "data/yolo11m-pose.pt"),
@@ -101,6 +103,16 @@ def run(args):
             stdout=camera,
         )
     invoke("snufspin.rally.runner", "capture", raw, upstream, pose, impact)
+    if args.pick_hands:
+        import json
+        pick_hands(args, raw / "clip.mp4", json.loads((raw / "match-30.jsonl").read_text()),
+                   work / "players.jpg", json.loads((raw / "cal.json").read_text()))
+    flags = []
+    for side, hand in (("near", args.near_hand), ("far", args.far_hand)):
+        if hand:
+            flags.extend([f"--{side}-hand", hand])
+    for player, hand in args.player_hand:
+        flags.extend(["--player-hand", f"{player}={hand}"])
     cache = work / "hit-cache"
     cache.mkdir()
     invoke("snufspin.rally.runner", "events", work, events, upstream, cwd=cache)
@@ -111,10 +123,7 @@ def run(args):
         work / "analysis",
         binary,
         stage2,
-        "--near-hand",
-        args.near_hand,
-        "--far-hand",
-        args.far_hand,
+        *flags,
     )
 
 

@@ -2,7 +2,7 @@
 from math import hypot, pi
 from statistics import median
 
-from .stroke_pose import RallyHands, WRISTS, hand_vote, swing_features, swing_style
+from .stroke_pose import WRISTS, swing_features, swing_style
 from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE, SINGLES_WIDTH
 
 
@@ -36,6 +36,11 @@ def incoming(previous, hit, pose):
     return 'airborne' if start < 0 < end else 'unknown'
 
 
+def uncertain_contact(window, side):
+    return any(p.get('identity_uncertain') for t, frame in window if -.21 <= t <= .16
+               for p in frame.get(side, ()))
+
+
 def contact_player(window, observations):
     """Match a short 2D track on both sides of contact to visible player boxes."""
     distances = {}
@@ -58,7 +63,8 @@ def contact_player(window, observations):
                 distances.setdefault(key, {})[ball['time_s']] = d
     ranked = sorted((median(d.values()), key) for key, d in distances.items() if len(d) >= 2)
     if ranked and ranked[0][0] <= 1.15 and (len(ranked) == 1 or ranked[1][0] - ranked[0][0] > .2):
-        return ranked[0][1]
+        side, player = ranked[0][1]
+        return side, None if uncertain_contact(window, side) else player
     return None
 
 
@@ -139,6 +145,8 @@ def pose_evidence(window, side, hand, inputs):
 
 
 def _views(window, side, inputs):
+    if uncertain_contact(window, side):
+        return {}
     track = _contact_track(window, side, inputs)
     if not track:
         return {}
@@ -159,41 +167,20 @@ def _combine_paths(result, support):
             result[field] = values
 
 
-def _choose_pose(views, side, hands, lock=None, prior=None):
+def _choose_pose(views, side, hands):
     if not views:
         return {}
     key = side, views['left']['track_id']
-    hand = hands.get(key, hands.get(side, 'auto'))
-    source = 'override'
-    if hand == 'auto':
-        if lock:
-            hand, lock_id = lock
-            source = 'track'
-        else:
-            hand = hand_vote(views)
-            source = 'contact'
-            if not hand and prior:
-                hand, lock_id = prior
-                source = 'prior'
-    if hand is None:
-        # Keep position and activity for review even when handedness is unknown.
-        result = dict(track_id=key[1], hand=None, hand_source='unknown',
-                      x_m=views['left']['x_m'], paired=views['left']['paired'])
-        for field in ('wrist_range', 'overhead', 'above_head'):
-            values = [v[field] for v in views.values() if field in v]
-            if values:
-                result[field] = max(values)
-        for field in ('wrist_gap_torso', 'paired_reach_torso'):
-            if field in views['left']:
-                result[field] = views['left'][field]
-        if result['paired'] and all('vertical_torso' in v for v in views.values()):
-            result['vertical_torso'] = views['left']['vertical_torso']
-            _combine_paths(result, {'vertical_torso': views['right']['vertical_torso']})
-        return result
+    hand = hands.get(key, hands.get(side, 'right'))
+    if hand not in WRISTS:
+        raise ValueError('racket hand must be left or right')
+    source = 'override' if key in hands or side in hands else 'default'
     result = dict(views[hand], hand_source=source)
-    if source in ('track', 'prior'):
-        result['hand_lock_id'] = lock_id
     support = views['left' if hand == 'right' else 'right']
+    # Retain a motion cue for quiet-contact review when the racket wrist
+    # is hidden. The other wrist never changes the selected hand.
+    if 'wrist_range' not in result and 'wrist_range' in support:
+        result['support_wrist_range'] = support['wrist_range']
     if (support.get('overhead') and not result.get('overhead')
             and support.get('vertical_torso', {}).get('contact', 0) > 1.2):
         result['free_arm_raised'] = True
@@ -269,7 +256,10 @@ def service_landing(fit, side):
 
 def classify(hit, inputs, fit, window, previous=None, hands=None):
     side = 'near' if hit['direction'] == 'incoming_to_far' else 'far'
-    pose = _choose_pose(_views(window, side, inputs), side, hands or {})
+    if uncertain_contact(window, side):
+        pose = dict(identity_uncertain=True)
+    else:
+        pose = _choose_pose(_views(window, side, inputs), side, hands or {})
     return _classify(hit, side, fit, pose, previous)
 
 
@@ -317,11 +307,6 @@ def _classify(hit, side, fit, pose, previous):
         family = 'volley'
     elif arrival == 'bounced' or raw in ('groundstroke', 'short', 'lob'):
         family = 'groundstroke'
-        # A moving two-handed grip extended to one side can identify the
-        # stroke without assigning a racket hand to the player.
-        if (pose.get('hand') is None and pose.get('paired')
-                and pose.get('paired_reach_torso', 0) >= .5):
-            wing = 'backhand'
         if spin.get('status') == 'rpm_and_class' and spin.get('rpm') is not None:
             rpm = spin['rpm']
             style = 'topspin' if rpm > 300 else 'slice' if rpm < -300 else 'flat'
@@ -358,6 +343,7 @@ def review_reason(hit, fit, previous):
     """Exclude doubtful launches from the replay only. Preserve raw events."""
     c = fit['classification']
     pose = c['pose']
+    activity = pose.get('wrist_range', pose.get('support_wrist_range', 1))
     if hit.get('net_terminated') and fit.get('samples'):
         # A fit extending well beyond the net conflicts with the detected stop.
         sign = 1 if hit['direction'] == 'incoming_to_far' else -1
@@ -374,7 +360,7 @@ def review_reason(hit, fit, previous):
     samples = fit.get('samples', [])
     same_side = previous is not None and previous[0]['direction'] == hit['direction']
     if not samples:
-        if (fit.get('method') == 'unresolved' and pose.get('wrist_range', 1) < .15
+        if (fit.get('method') == 'unresolved' and activity < .15
                 and (same_side or fit.get('reason') == 'no_player_support')):
             return 'quiet_unresolved_contact'
         return None
@@ -387,7 +373,7 @@ def review_reason(hit, fit, previous):
     reversed_path = sign * (samples[-1]['position_m'][0] - x) < -2
     if reversed_path and sign * (x - LENGTH/2) > 5 and t > .2:
         return 'incoming_fragment'
-    if pose.get('wrist_range', 1) >= .15 or pose.get('x_m') is None:
+    if activity >= .15 or pose.get('x_m') is None:
         return None
     # A short blocking motion can be real. Require incompatible flight
     # evidence too, allowing for travel before the first measurement.
@@ -403,32 +389,22 @@ def replay_hits(hits, physics):
 
 
 def annotate(hits, shots, physics, windows, hands=None):
-    rally = RallyHands()
-    priors = {}
     previous = last = None
     for hit in hits:
         if last and (last.get('net_terminated') or hit.get('confirmed_serve')
                      or hit['time_s'] - last['time_s'] > 3.5
                      or hit.get('rally_id') != last.get('rally_id')):
-            # Across rallies, a continuous track is a fallback only. A
-            # fresh swing takes precedence, even when the slot ID persists.
-            priors.update(rally.locked)
-            rally = RallyHands()
             previous = None
         last = hit
         key = hit['id']
         inputs, fit = shots[key]['input'], physics[key]
         side = {'incoming_to_far': 'near', 'incoming_to_near': 'far'}.get(hit.get('direction'))
         if side:
-            pair = _views(windows[key], side, inputs)
-            pose = {}
-            if pair:
-                _, frame = min(windows[key], key=lambda item: abs(item[0]))
-                epoch = frame.get('hand_epochs', {}).get(side)
-                identity = side, pair['left']['track_id'], epoch
-                prior = priors.get(identity) if epoch is not None else None
-                pose = _choose_pose(pair, side, hands or {}, rally.locked.get(identity), prior)
-            fit['classification'] = _classify(hit, side, fit, pose, previous)
+            fit['classification'] = classify(hit, inputs, fit, windows[key], previous, hands)
+            if fit['classification']['pose'].get('identity_uncertain'):
+                hit['identity_uncertain'] = True
+                hit.pop('contact_track_id', None)
+                inputs.pop('contact_track_id', None)
             reason = review_reason(hit, fit, previous)
             if reason:
                 if hit.get('persistent'):
@@ -436,8 +412,6 @@ def annotate(hits, shots, physics, windows, hands=None):
                     hit['review_reason'] = reason
                 else:
                     fit['classification']['review_only'] = reason
-            if not reason and not hit.get('review_reason') and pair:
-                rally.observe(identity, pair, pose, key)
             if hit.get('net_terminated'):
                 previous = None
             elif not reason and hit.get('reason') not in ('unsupported_launch', 'insufficient_observations'):

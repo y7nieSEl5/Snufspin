@@ -81,8 +81,7 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(event['review_reason'], 'crossed_net_stop')
 
     def test_single_wrist_and_reversed_camera(self):
-        # A stationary visible wrist alone cannot establish racket ownership.
-        self.assertIsNone(classify(HIT, INPUT, {}, poses(-20))['wing'])
+        self.assertEqual(classify(HIT, INPUT, {}, poses(-20))['wing'], 'backhand')
         self.assertEqual(classify(HIT, INPUT, {}, poses(-20), hands=RIGHT)['wing'], 'backhand')
         self.assertEqual(classify(HIT, INPUT, {}, poses(20), hands=RIGHT)['wing'], 'forehand')
         reverse = dict(INPUT, camera=dict(world_to_camera=[[0, 1, 0]]))
@@ -215,9 +214,12 @@ def swing(hand, rise=0, track='one'):
 
 
 class StrokePoseTest(unittest.TestCase):
-    def test_auto_hand_and_track_specific_override(self):
+    def test_default_hand_and_track_specific_override(self):
         for wrist, hand in [(9, 'left'), (10, 'right')]:
-            result = classify(HIT, INPUT, {}, swing(wrist))
+            default = classify(HIT, INPUT, {}, swing(wrist))
+            self.assertEqual(default['pose']['hand'], 'right')
+            self.assertEqual(default['pose']['hand_source'], 'default')
+            result = classify(HIT, INPUT, {}, swing(wrist), hands={'near': hand})
             self.assertEqual(result['pose']['hand'], hand)
             self.assertEqual(result['wing'], 'forehand')
         explicit = classify(HIT, INPUT, {}, swing(9), hands={'near': 'right', ('near', 'one'): 'left'})
@@ -233,10 +235,11 @@ class StrokePoseTest(unittest.TestCase):
             windows.append(quiet)
         hits = [dict(HIT, id=i, time_s=2*i) for i in range(len(windows))]
         fits = {i: {} for i in range(len(hits))}
-        annotate(hits, {i: dict(input=INPUT) for i in fits}, fits, dict(enumerate(windows)))
+        annotate(hits, {i: dict(input=INPUT) for i in fits}, fits, dict(enumerate(windows)),
+                 hands={('near', 'a'): 'left'})
         self.assertEqual([fits[i]['classification']['wing'] for i in (4, 5, 6)],
                          ['backhand', 'forehand', None])
-        self.assertEqual(fits[4]['classification']['pose']['hand_source'], 'track')
+        self.assertEqual(fits[4]['classification']['pose']['hand_source'], 'override')
 
     def test_calibrated_oblique_and_ambiguous_depth(self):
         camera = dict(world_to_camera=[[.6, -.8, 0], [0, 0, -1], [.8, .6, 0]],
@@ -285,10 +288,10 @@ class StrokePoseTest(unittest.TestCase):
                 pose = classify(HIT, inputs, fit, frames, hands=RIGHT)['pose']
                 self.assertAlmostEqual(pose['lateral_m']['ball'], -1.1)
 
-    def test_grip_persistence_and_reach_without_hand_vote(self):
+    def test_grip_persistence(self):
         for gap, motion, offset, paired, wing in [
                 (10, 90, -28, True, 'backhand'), (11, 90, -28, False, None),
-                (10, 0, -28, False, None), (10, 90, -5, True, None)]:
+                (10, 0, -28, False, None), (10, 90, -5, True, 'backhand')]:
             frames = poses(0)
             for t, frame in frames:
                 joints = frame['near'][0]['keypoints']
@@ -298,7 +301,7 @@ class StrokePoseTest(unittest.TestCase):
             result = classify(HIT, INPUT, dict(stroke='groundstroke'), frames)
             self.assertEqual(result['pose']['paired'], paired)
             if paired:
-                self.assertIsNone(result['pose']['hand'])
+                self.assertEqual(result['pose']['hand'], 'right')
                 self.assertEqual(result['wing'], wing)
                 self.assertEqual(result['pose']['wrist_gap_torso'], .25)
 
@@ -327,20 +330,20 @@ class StrokePoseTest(unittest.TestCase):
     def test_vertical_path_is_a_style_estimate_only(self):
         for rise, expected in [(140, 'topspin'), (-140, 'slice'), (0, 'flat')]:
             fit = dict(stroke='groundstroke', spin=dict(status='abstain', rpm=None))
-            result = classify(HIT, INPUT, fit, swing(9, rise))
+            result = classify(HIT, INPUT, fit, swing(9, rise), hands={'near': 'left'})
             self.assertEqual(result['style'], expected)
             self.assertEqual(result['style_source'], 'pose' if expected else None)
             self.assertIsNone(fit['spin']['rpm'])
             fit['spin'] = dict(status='rpm_and_class', rpm=0)
-            result = classify(HIT, INPUT, fit, swing(9, rise))
+            result = classify(HIT, INPUT, fit, swing(9, rise), hands={'near': 'left'})
             self.assertEqual((result['style'], result['style_source']), ('flat', 'flight'))
             fit['spin'] = {'status': 'class_only', 'class': 'slice'}
-            self.assertEqual(classify(HIT, INPUT, fit, swing(9, rise))['style'], 'slice')
+            self.assertEqual(classify(HIT, INPUT, fit, swing(9, rise), hands={'near': 'left'})['style'], 'slice')
         fit = dict(stroke='groundstroke')
-        self.assertIsNone(classify(HIT, INPUT, fit, swing(9, 140), (LAST, 1., flight()))['style'])
-        self.assertIsNone(classify(HIT, INPUT, fit, swing(9, 140)[:7])['style'])
+        self.assertIsNone(classify(HIT, INPUT, fit, swing(9, 140), (LAST, 1., flight()), hands={'near': 'left'})['style'])
+        self.assertIsNone(classify(HIT, INPUT, fit, swing(9, 140)[:7], hands={'near': 'left'})['style'])
 
-    def test_shared_path_without_a_hand_vote_and_motion_guards(self):
+    def test_shared_path_and_motion_guards(self):
         frames = swing(9, 140)
         for _, frame in frames:
             joints = frame['near'][0]['keypoints']
@@ -349,7 +352,7 @@ class StrokePoseTest(unittest.TestCase):
         fit = dict(stroke='groundstroke', spin={'status': 'abstain'})
         estimated = classify(HIT, INPUT, fit, frames)
         self.assertTrue(estimated['pose']['paired'])
-        self.assertIsNone(estimated['pose']['hand'])
+        self.assertEqual(estimated['pose']['hand'], 'right')
         self.assertEqual(estimated['style'], 'topspin')
         for guarded in [dict(fit, method='unresolved'), dict(fit, spin={'reason': 'at_ode_bound'})]:
             self.assertIsNone(classify(HIT, INPUT, guarded, frames)['style'])
@@ -360,86 +363,28 @@ class StrokePoseTest(unittest.TestCase):
                 joints[j][1] -= 140*t
         self.assertEqual(classify(HIT, INPUT, fit, frames, hands=RIGHT)['style'], 'flat')
 
+    def test_uncertain_identity_withholds_attribution_but_retains_flight(self):
+        window = swing(9)
+        window[6][1]['near'][0]['identity_uncertain'] = True
+        hit = dict(HIT, contact_track_id='one')
+        inputs = dict(INPUT, contact_track_id='one')
+        fit = dict(stroke='groundstroke', spin=dict(status='rpm_and_class', rpm=600))
+        annotate([hit], {'b': dict(input=inputs)}, {'b': fit}, {'b': window},
+                 hands={('near', 'one'): 'left'})
+        self.assertTrue(hit['identity_uncertain'])
+        self.assertNotIn('contact_track_id', hit)
+        self.assertNotIn('contact_track_id', inputs)
+        self.assertEqual(fit['classification']['pose'], {'identity_uncertain': True})
+        self.assertIsNone(fit['classification']['wing'])
+        self.assertEqual(fit['classification']['style'], 'topspin')
 
-class HandLockTest(unittest.TestCase):
-    def sequence(self, windows, *, events=None, fits=None, hands=None):
-        hits = [dict(HIT, id=str(i), time_s=i) for i in range(len(windows))]
-        for i, fields in (events or {}).items():
-            hits[i].update(fields)
-        shots = {h['id']: dict(input=INPUT) for h in hits}
-        physics = {str(i): dict((fits or {}).get(i, {})) for i in range(len(hits))}
-        annotate(hits, shots, physics, {str(i): w for i, w in enumerate(windows)}, hands)
-        return [physics[h['id']]['classification']['pose'] for h in hits]
-
-    def test_one_clear_swing_locks_without_future_votes(self):
-        for wrist, expected in [(9, 'left'), (10, 'right')]:
-            first = swing(wrist)
-            opposite = swing(19-wrist)
-            poses_seen = self.sequence([first, [], opposite, opposite, opposite, poses(0)])
-            self.assertEqual(poses_seen[0], self.sequence([first])[0])
-            self.assertEqual(poses_seen[1], {})
-            for pose in poses_seen[2:]:
-                self.assertEqual((pose['hand'], pose['hand_source'], pose['hand_lock_id']),
-                                 (expected, 'track', '0'))
-
-    def test_weak_votes_need_corroboration_and_review_calls_cannot_lock(self):
-        weak = swing(9)
-        for t, frame in weak:
-            frame['near'][0]['keypoints'][9][0] = 80+75*t
-        quiet = poses(0)
-        rows = self.sequence([weak, quiet, weak, quiet])
-        self.assertNotIn('hand_lock_id', rows[0])
-        self.assertIsNone(rows[1]['hand'])
-        self.assertEqual(rows[3]['hand_lock_id'], '2')
-        rows = self.sequence([swing(9), quiet], fits={0: dict(contact_review=dict(reason='weak'))})
-        self.assertIsNone(rows[1]['hand'])
-
-    def test_new_play_and_manual_override(self):
-        for boundary in [{0: dict(net_terminated=True)}, {1: dict(confirmed_serve=True)},
-                         {1: dict(time_s=5)}, {1: dict(rally_id='other')}]:
-            rows = self.sequence([swing(9), swing(10)], events=boundary)
-            self.assertEqual([p['hand'] for p in rows], ['left', 'right'])
-        rows = self.sequence([swing(10), swing(10)], hands={('near', 'one'): 'left'})
-        self.assertTrue(all(p['hand_source'] == 'override' and p['hand'] == 'left' for p in rows))
-
-    def test_partner_visibility_and_reacquisition(self):
-        from snufspin.players import with_continuity
-
-        def stream(partner_visible):
-            times = [0., .3, .6, .9, 1.2]
-            frames = [dict(near=[dict(visible=t in (0., 1.2)),
-                                 dict(visible=partner_visible or t in (0., 1.2))]) for t in times]
-            marked = with_continuity(times, frames)
-            self.assertNotIn('hand_epochs', frames[0])
-            windows = [swing(9), poses(0)]
-            for window, f in zip(windows, (marked[0], marked[-1])):
-                for _, frame in window:
-                    frame['hand_epochs'] = f['hand_epochs']
-            return self.sequence(windows)[1]
-
-        self.assertEqual(stream(True)['hand'], 'left')
-        self.assertIsNone(stream(False)['hand'])
-
-    def test_prior_across_continuous_break_is_not_a_lock(self):
-        windows = [swing(9), poses(0), swing(10), poses(0)]
-        for window in windows:
-            for _, frame in window:
-                frame['hand_epochs'] = {'near': 0}
-        rows = self.sequence(windows, events={1: dict(time_s=6), 2: dict(time_s=7), 3: dict(time_s=8)})
-        self.assertEqual(rows[1]['hand_source'], 'prior')
-        self.assertEqual(rows[1]['hand'], 'left')
-        self.assertEqual(rows[3]['hand'], 'right')
-        self.assertEqual(rows[3]['hand_lock_id'], '2')
-
-    def test_single_player_can_return_after_a_short_absence(self):
-        from snufspin.players import with_continuity
-
-        frames = [dict(near=[dict(visible=v)]) for v in (True, False, True, False, True)]
-        marked = with_continuity([0., .1, 1.2, 1.3, 5.], frames)
-        self.assertEqual([f['hand_epochs']['near'] for f in marked], [0, 0, 0, 0, 1])
-
-    def test_doubles_lock_does_not_move_to_partner_or_overrule_assignment(self):
-        windows = [swing(9, track='a'), swing(10, track='b'), swing(9, track='b'), swing(10, track='a')]
-        rows = self.sequence(windows)
-        self.assertEqual([(row['hand'], row['hand_lock_id']) for row in rows],
-                         [('left', '0'), ('right', '1'), ('right', '1'), ('left', '0')])
+    def test_repeated_swings_never_override_default_or_user_preference(self):
+        hits = [dict(HIT, id=i, time_s=i) for i in range(4)]
+        for hands, expected in [({}, 'right'), ({'near': 'left'}, 'left')]:
+            fits = {i: {} for i in range(4)}
+            annotate(hits, {i: dict(input=INPUT) for i in fits}, fits,
+                     {i: swing(9 if i < 2 else 10) for i in fits}, hands)
+            for fit in fits.values():
+                pose = fit['classification']['pose']
+                self.assertEqual(pose['hand'], expected)
+                self.assertNotIn('hand_lock_id', pose)

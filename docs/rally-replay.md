@@ -10,13 +10,27 @@ CUDA_VISIBLE_DEVICES=0 python -m snufspin analyze-rally \
   /path/to/video.mp4 --output /path/to/new-run
 ```
 
-The runner locks racket hand per player track after one clear swing or two
-agreeing votes. A doubles partner staying visible preserves continuity
-through a temporary absence. Append `--near-hand left` or
-`--far-hand right` to override a tracker half. Here near means X=0 and far
-means X=23.77 m, regardless of camera orientation. See the
-[classifier notes](../benchmarks/recovery/selector.md#shot-classification)
-for per-track overrides and limitations.
+### Choose racket hands
+
+Everyone defaults to right-handed. Add `--pick-hands` to the command above to pause
+after tracking. Open the printed `players.jpg` path. Each card shows a tracked
+player, their ID and a timestamp. Type `left` for a lefty and press Enter to
+keep each other player's displayed setting. Only confidently identified
+players get cards. The image stays in the run directory.
+
+For unattended use, add `--player-hand near-2=left` for one doubles player.
+Repeat the flag for each exception. A player setting overrides `--near-hand left`
+or `--far-hand left`. Near means X=0 and far means X=23.77 m, regardless of
+camera orientation. These settings apply to this recording. Split the recording
+at end changes so a setting does not transfer to an opponent.
+
+During a doubles overlap, the tracker marks both slots `identity_uncertain`.
+After separation it checks appearance and court motion. When the match is
+ambiguous, individual movement stats and shot attribution stay withheld on
+that half for the rest of the recording. Ball measurements can still be shown.
+See the [classifier notes](../benchmarks/recovery/selector.md#shot-classification).
+
+### Review the result
 
 Open `analysis/replay.mp4`. The left panel shows the latest displayed shot and
 the recent history for each side. Speed is the mean over the supported incoming
@@ -107,8 +121,8 @@ paths take precedence over environment variables.
    supply direction if the match is ambiguous. Leave the side unknown when
    neither is supported. The [classifier](../snufspin/shot_classification.py)
    uses court-aligned wrist and ball offsets, grip spacing, previous flight
-   and serve evidence. A moving two-handed grip extended to one side can
-   suggest a backhand even when handedness is unknown.
+   and serve evidence. A sustained two-handed grip lets both wrists
+   contribute to the swing path.
    Groundstroke spin marked `(est.)` comes from the vertical swing path
    and has no RPM measurement. An opening high two-arc serve can survive
    absent or deep baseline poses. Omit spin at either ODE bound.

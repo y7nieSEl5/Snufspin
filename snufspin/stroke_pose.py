@@ -7,12 +7,6 @@ from statistics import median
 WRISTS = {'left': 9, 'right': 10}
 
 
-def add_hand_arguments(parser):
-    for side in ('near', 'far'):
-        parser.add_argument(f'--{side}-hand', choices=['auto', 'right', 'left'], default='auto',
-                            help=f'racket hand for the tracker {side} court half')
-
-
 def _plane(camera, player_x, direction):
     """Intersect camera rays with X = player_x. Coordinates are player-right and up."""
     rotation = camera['world_to_camera']
@@ -145,7 +139,7 @@ PHASES = (('prep', -.21, -.09), ('contact', -.09, .04), ('finish', .04, .161))
 
 
 def swing_features(track, camera, side, detection):
-    """Measure in court Y and Z. Keep body-height units for the existing hand voter."""
+    """Measure in court Y and Z. Retain normalized offsets for the swing path."""
     direction = 1 if side == 'near' else -1
     frames = [_frame(t, p, camera, direction, detection) for t, p in track]
     frames = [f for f in frames if f]
@@ -154,11 +148,6 @@ def swing_features(track, camera, side, detection):
     lengths = [f.torso for f in frames if f.torso and .15*f.height <= f.torso <= .65*f.height]
     torso = median(lengths) if len(lengths) >= 3 else None
     grip = grip_features(track)
-    if grip['paired'] and torso:
-        reach = [(f.wrists[9][0]+f.wrists[10][0])/2 for f in frames
-                 if abs(f.time) <= .055 and f.lateral and 9 in f.wrists and 10 in f.wrists]
-        if len(reach) >= 2:
-            grip['paired_reach_torso'] = round(abs(median(reach))/torso, 4)
     results = {}
     for hand, index in WRISTS.items():
         sign = 1 if hand == 'right' else -1
@@ -183,61 +172,6 @@ def swing_features(track, camera, side, detection):
         if len(vertical) == 3:
             result['vertical_torso'] = vertical
     return results
-
-
-def hand_vote(views):
-    """Single-contact vote. Both offsets are normalized to each candidate hand."""
-    left, right = views['left'], views['right']
-    if left.get('paired'):
-        return None
-    candidates = [('left', left, right), ('right', right, left)]
-    for hand, a, b in candidates:
-        if a.get('wrist_range', 0) >= .18 and a.get('overhead') and not b.get('overhead'):
-            return hand
-    for hand, a, b in candidates:
-        if (a.get('wrist_range', 0) >= .18 and 'ball' in a and 'contact' in a and 'contact' in b
-                and abs(a['ball']-a['contact']) + .13 < abs(b['ball']-b['contact'])):
-            return hand
-    for hand, a, b in candidates:
-        motion = a.get('wrist_range', 0)
-        if motion >= .22 and motion > 1.5*b.get('wrist_range', 0) + .04:
-            return hand
-    return None
-
-
-def clear_swing(views, hand):
-    """One vote suffices when the swinging wrist clearly separates from its partner."""
-    active = views[hand]
-    other = views['right' if hand == 'left' else 'left']
-    motion = active.get('wrist_range', 0)
-    if motion < .28:
-        return False
-    if ('ball' in active and 'contact' in active and 'contact' in other
-            and abs(active['ball'] - active['contact']) + .18 < abs(other['ball'] - other['contact'])):
-        return True
-    if 'wrist_range' in other and motion > 2 * other['wrist_range']:
-        return True
-    # An occluded second wrist is not evidence that it was stationary.
-    return ('prep' in active and 'finish' in active
-            and abs(active['prep'] - active['finish']) >= .25)
-
-
-class RallyHands:
-    """Collect votes in contact order. A locked player never changes hands mid-rally."""
-
-    def __init__(self):
-        self.pending = {}
-        self.locked = {}
-
-    def observe(self, key, views, pose, hit_id):
-        if pose.get('hand_source') != 'contact':
-            return
-        hand = pose['hand']
-        if self.pending.get(key) == hand or clear_swing(views, hand):
-            self.locked[key] = hand, hit_id
-            pose['hand_lock_id'] = hit_id
-        else:
-            self.pending[key] = hand
 
 
 def swing_style(pose):

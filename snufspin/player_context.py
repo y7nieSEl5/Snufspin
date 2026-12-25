@@ -5,6 +5,7 @@ import math
 from statistics import median
 
 from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE
+from .identity import identity_frames
 from .players import SIDES, report_slot_counts
 
 
@@ -120,6 +121,8 @@ def _features(p, point, speed, peak, height):
     row = dict(track_id=p["track_id"], visible=p["visible"], edge_clipped=p["edge_clipped"],
                wrist_proximity=None, box_proximity=None, wrist_peak_heights_s=peak,
                foot_speed_m_s=speed, x_normalized=None, y_normalized=None)
+    if p.get("identity_uncertain"):
+        row.update(track_id=None, identity_uncertain=True)
     if not p["visible"]:
         return row
     if _grounded(p):
@@ -181,10 +184,13 @@ def player_context(report, camera, points=(), *, rally_id=None):
         result["samples"].append(dict(frame=point.frame, time_s=times[point.frame], pixel=[x, y],
                                       ray_elevation_rad=elevation, ball_near_border=border <= .05,
                                       near=[], far=[]))
+    frames = identity_frames(times, report["frames"])
     counts = report_slot_counts(report)
     for s in SIDES:
         for index in range(counts[s]):
-            track = [f[s][index] for f in report["frames"]]
+            track = [f[s][index] for f in frames]
+            track = [dict(p, visible=False, edge_clipped=False) if p.get("identity_uncertain")
+                     else p for p in track]
             speed = _foot_speeds(times, track)
             result["tracks"].append(_summary(times, track, speed))
             if measured:

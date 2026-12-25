@@ -177,3 +177,34 @@ class PlayerTests(unittest.TestCase):
         self.assertTrue(preview[:, :1280].any())
         self.assertTrue(preview[:, 1280:].any())
         self.assertFalse(image.any())
+
+    def test_same_shirt_doubles_split(self):
+        self.video = replace(self.video, timestamps_s=tuple(i/10 for i in range(7)))
+        for identical in (True, False):
+            def kit(y, shade):
+                return replace(person(5, y), shirt=(.3,)*3,
+                               kit=(None, (.2 if identical else shade,)*3, None))
+
+            clip = [[kit(a, .2), kit(10-a, .9)] for a in [3, 3.5, 4, 4.8, 6, 6.5, 7]]
+            report = self.report(clip, "doubles")
+            self.assertNotIn('_appearance', json.dumps(report))
+            frames = read_players(self.video, report, 'abc')
+            self.assertFalse(frames[0]['near'][0]['identity_uncertain'])
+            self.assertTrue(frames[3]['near'][0]['identity_uncertain'])
+            for frame in frames[4:]:
+                self.assertEqual([p['identity_uncertain'] for p in frame['near']], [identical]*2)
+            if not identical:
+                self.assertEqual(frames[-1]['near'][0]['y_m'], 7)
+
+    def test_lower_body_samples_and_grip(self):
+        from snufspin.pose import with_shirt
+
+        im = np.zeros((720, 1280, 3), dtype=np.uint8)
+        im[510:530] = 255
+        im[545:565] = 128
+        pose = person(5, 2)
+        pose.keypoints[11:15] = [[140, y, .9] for y in (515, 515, 531, 531)]
+        shorts, shoes, grip = with_shirt(im, pose).kit
+        self.assertAlmostEqual(shorts[0], 1)
+        self.assertAlmostEqual(shoes[0], 128/255)
+        self.assertIsNotNone(grip)

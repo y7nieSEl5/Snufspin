@@ -162,6 +162,7 @@ def main() -> None:
             calibration = read_calibration(video, json.loads(args.calibration.read_text()))
             players = json.loads(args.players.read_text())
             player_frames = tuple(read_players(video, players, file_sha256(args.calibration)))
+            players["frames"] = player_frames
             if args.command == "review-players":
                 from .court_commands import sample_indices
                 from .player_review import review_players

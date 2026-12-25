@@ -2,7 +2,7 @@
 # Run one uncut 16:9 fixed-camera recording on the prepared sc4 host.
 set -euo pipefail
 if [[ $# -lt 2 ]]; then
-    echo "usage: bash analyze_rally.sh SOURCE.mp4 NEW_RUN_DIRECTORY [--near-hand auto|left|right] [--far-hand auto|left|right]" >&2
+    echo "usage: bash analyze_rally.sh SOURCE.mp4 NEW_RUN_DIRECTORY [--pick-hands] [--near-hand left|right] [--far-hand left|right] [--player-hand ID=HAND]" >&2
     exit 2
 fi
 source_video=$(realpath "$1")
