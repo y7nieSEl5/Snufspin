@@ -2,7 +2,7 @@
 from math import hypot, pi
 from statistics import median
 
-from .stroke_pose import WRISTS, hand_vote, lateral_ball, paired_grip, swing_path, track_hands
+from .stroke_pose import RallyHands, WRISTS, hand_vote, lateral_ball, paired_grip, swing_path
 from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE, SINGLES_WIDTH
 
 
@@ -170,18 +170,22 @@ def _views(window, side, inputs):
     return {hand: dict(_measure(track, side, hand, inputs), paired=paired) for hand in WRISTS}
 
 
-def _choose_pose(views, side, hands, inferred):
+def _choose_pose(views, side, hands, lock=None, prior=None):
     if not views:
         return {}
     key = side, views['left']['track_id']
     hand = hands.get(key, hands.get(side, 'auto'))
     source = 'override'
     if hand == 'auto':
-        hand = inferred.get(key)
-        source = 'track'
-        if not hand:
+        if lock:
+            hand, lock_id = lock
+            source = 'track'
+        else:
             hand = hand_vote(views)
             source = 'contact'
+            if not hand and prior:
+                hand, lock_id = prior
+                source = 'prior'
     if hand is None:
         # Keep position and activity for review even when handedness is unknown.
         result = dict(track_id=key[1], hand=None, hand_source='unknown',
@@ -198,6 +202,8 @@ def _choose_pose(views, side, hands, inferred):
                 result['rise'] = median(rises)
         return result
     result = dict(views[hand], hand_source=source)
+    if source in ('track', 'prior'):
+        result['hand_lock_id'] = lock_id
     if result['paired']:
         support = views['left' if hand == 'right' else 'right']
         # Both views use their own forehand-positive axis. Convert the
@@ -265,7 +271,7 @@ def service_landing(fit, side):
 
 def classify(hit, inputs, fit, window, previous=None, hands=None):
     side = 'near' if hit['direction'] == 'incoming_to_far' else 'far'
-    pose = _choose_pose(_views(window, side, inputs), side, hands or {}, {})
+    pose = _choose_pose(_views(window, side, inputs), side, hands or {})
     return _classify(hit, side, fit, pose, previous)
 
 
@@ -387,24 +393,31 @@ def replay_hits(hits, physics):
 
 
 def annotate(hits, shots, physics, windows, hands=None):
-    contacts = {}
-    votes = []
+    rally = RallyHands()
+    priors = {}
+    previous = last = None
     for hit in hits:
-        side = {'incoming_to_far': 'near', 'incoming_to_near': 'far'}.get(hit.get('direction'))
-        if side:
-            key = hit['id']
-            pair = _views(windows[key], side, shots[key]['input'])
-            contacts[key] = side, pair
-            if pair:
-                votes.append(((side, pair['left']['track_id']), pair))
-    inferred = track_hands(votes)
-    previous = None
-    for hit in hits:
+        if last and (last.get('net_terminated') or hit.get('confirmed_serve')
+                     or hit['time_s'] - last['time_s'] > 3.5
+                     or hit.get('rally_id') != last.get('rally_id')):
+            # Across rallies, a continuous track is a fallback only. A
+            # fresh swing takes precedence, even when the slot ID persists.
+            priors.update(rally.locked)
+            rally = RallyHands()
+            previous = None
+        last = hit
         key = hit['id']
         inputs, fit = shots[key]['input'], physics[key]
-        if key in contacts:
-            side, pair = contacts[key]
-            pose = _choose_pose(pair, side, hands or {}, inferred)
+        side = {'incoming_to_far': 'near', 'incoming_to_near': 'far'}.get(hit.get('direction'))
+        if side:
+            pair = _views(windows[key], side, inputs)
+            pose = {}
+            if pair:
+                _, frame = min(windows[key], key=lambda item: abs(item[0]))
+                epoch = frame.get('hand_epochs', {}).get(side)
+                identity = side, pair['left']['track_id'], epoch
+                prior = priors.get(identity) if epoch is not None else None
+                pose = _choose_pose(pair, side, hands or {}, rally.locked.get(identity), prior)
             fit['classification'] = _classify(hit, side, fit, pose, previous)
             reason = review_reason(hit, fit, previous)
             if reason:
@@ -413,6 +426,8 @@ def annotate(hits, shots, physics, windows, hands=None):
                     hit['review_reason'] = reason
                 else:
                     fit['classification']['review_only'] = reason
+            if not reason and not hit.get('review_reason') and pair:
+                rally.observe(identity, pair, pose, key)
             if hit.get('net_terminated'):
                 previous = None
             elif not reason and hit.get('reason') not in ('unsupported_launch', 'insufficient_observations'):

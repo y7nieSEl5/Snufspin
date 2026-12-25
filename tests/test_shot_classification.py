@@ -295,3 +295,87 @@ class StrokePoseTest(unittest.TestCase):
             for j in (5, 6, 11, 12):
                 joints[j][1] -= 140*t
         self.assertIsNone(classify(HIT, INPUT, fit, frames, hands=RIGHT)['style'])
+
+
+class HandLockTest(unittest.TestCase):
+    def sequence(self, windows, *, events=None, fits=None, hands=None):
+        hits = [dict(HIT, id=str(i), time_s=i) for i in range(len(windows))]
+        for i, fields in (events or {}).items():
+            hits[i].update(fields)
+        shots = {h['id']: dict(input=INPUT) for h in hits}
+        physics = {str(i): dict((fits or {}).get(i, {})) for i in range(len(hits))}
+        annotate(hits, shots, physics, {str(i): w for i, w in enumerate(windows)}, hands)
+        return [physics[h['id']]['classification']['pose'] for h in hits]
+
+    def test_one_clear_swing_locks_without_future_votes(self):
+        for wrist, expected in [(9, 'left'), (10, 'right')]:
+            first = swing(wrist)
+            opposite = swing(19-wrist)
+            poses_seen = self.sequence([first, [], opposite, opposite, opposite, poses(0)])
+            self.assertEqual(poses_seen[0], self.sequence([first])[0])
+            self.assertEqual(poses_seen[1], {})
+            for pose in poses_seen[2:]:
+                self.assertEqual((pose['hand'], pose['hand_source'], pose['hand_lock_id']),
+                                 (expected, 'track', '0'))
+
+    def test_weak_votes_need_corroboration_and_review_calls_cannot_lock(self):
+        weak = swing(9)
+        for t, frame in weak:
+            frame['near'][0]['keypoints'][9][0] = 80+75*t
+        quiet = poses(0)
+        rows = self.sequence([weak, quiet, weak, quiet])
+        self.assertNotIn('hand_lock_id', rows[0])
+        self.assertIsNone(rows[1]['hand'])
+        self.assertEqual(rows[3]['hand_lock_id'], '2')
+        rows = self.sequence([swing(9), quiet], fits={0: dict(contact_review=dict(reason='weak'))})
+        self.assertIsNone(rows[1]['hand'])
+
+    def test_new_play_and_manual_override(self):
+        for boundary in [{0: dict(net_terminated=True)}, {1: dict(confirmed_serve=True)},
+                         {1: dict(time_s=5)}, {1: dict(rally_id='other')}]:
+            rows = self.sequence([swing(9), swing(10)], events=boundary)
+            self.assertEqual([p['hand'] for p in rows], ['left', 'right'])
+        rows = self.sequence([swing(10), swing(10)], hands={('near', 'one'): 'left'})
+        self.assertTrue(all(p['hand_source'] == 'override' and p['hand'] == 'left' for p in rows))
+
+    def test_partner_visibility_and_reacquisition(self):
+        from snufspin.players import with_continuity
+
+        def stream(partner_visible):
+            times = [0., .3, .6, .9, 1.2]
+            frames = [dict(near=[dict(visible=t in (0., 1.2)),
+                                 dict(visible=partner_visible or t in (0., 1.2))]) for t in times]
+            marked = with_continuity(times, frames)
+            self.assertNotIn('hand_epochs', frames[0])
+            windows = [swing(9), poses(0)]
+            for window, f in zip(windows, (marked[0], marked[-1])):
+                for _, frame in window:
+                    frame['hand_epochs'] = f['hand_epochs']
+            return self.sequence(windows)[1]
+
+        self.assertEqual(stream(True)['hand'], 'left')
+        self.assertIsNone(stream(False)['hand'])
+
+    def test_prior_across_continuous_break_is_not_a_lock(self):
+        windows = [swing(9), poses(0), swing(10), poses(0)]
+        for window in windows:
+            for _, frame in window:
+                frame['hand_epochs'] = {'near': 0}
+        rows = self.sequence(windows, events={1: dict(time_s=6), 2: dict(time_s=7), 3: dict(time_s=8)})
+        self.assertEqual(rows[1]['hand_source'], 'prior')
+        self.assertEqual(rows[1]['hand'], 'left')
+        self.assertEqual(rows[3]['hand'], 'right')
+        self.assertEqual(rows[3]['hand_lock_id'], '2')
+
+    def test_single_player_can_return_after_a_short_absence(self):
+        from snufspin.players import with_continuity
+
+        frames = [dict(near=[dict(visible=v)]) for v in (True, False, True, False, True)]
+        marked = with_continuity([0., .1, 1.2, 1.3, 5.], frames)
+        self.assertEqual([f['hand_epochs']['near'] for f in marked], [0, 0, 0, 0, 1])
+
+    def test_doubles_lock_does_not_move_to_partner_or_overrule_assignment(self):
+        windows = [swing(9, track='a'), swing(10, track='b'), swing(9, track='b'), swing(10, track='a')]
+        rows = self.sequence(windows)
+        self.assertEqual([(row['hand'], row['hand_lock_id']) for row in rows],
+                         [('left', '0'), ('right', '1'), ('right', '1'), ('left', '0')])

@@ -14,6 +14,7 @@ from .court import LENGTH
 from .flight_evidence import player_window
 from .select_shots import launch_penalty, write_rows
 from .serve_opening import confirmed, proposals, toss
+from .players import with_continuity
 from .stroke_pose import add_hand_arguments
 from .shot_classification import annotate, contact_player
 from .tracking import file_sha256
@@ -63,6 +64,7 @@ def assemble(key, track, scores, pose, streams):
         ids[t] = f"{key}-recovered-{i+1:04}"
     hits = sorted(ids)
     events, options, poses = [], {}, {}
+    player_frames = with_continuity(pose["timestamps_s"], pose["frames"])
 
     def window(uid, start, following):
         # Never absorb the next contact or a second rally into the outgoing flight.
@@ -76,7 +78,7 @@ def assemble(key, track, scores, pose, streams):
             event.update(net_terminated=True, net_s=net)
         if start in recovered:
             event.update(recovered=True, peak=recovered[start])
-        poses[uid] = player_window(pose["timestamps_s"], pose["frames"], start, duration)
+        poses[uid] = player_window(pose["timestamps_s"], player_frames, start, duration)
         around = [dict(time_s=p["time_s"]-start, pixel=p["pixel"]) for p in track["samples"]
                   if start-.12 <= p["time_s"] <= min(start+.15, stop)]
         event["contact_observations"] = around

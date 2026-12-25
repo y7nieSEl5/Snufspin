@@ -12,6 +12,7 @@ import numpy as np
 from .court import LENGTH, DOUBLES_WIDTH
 from .contact_windows import ContactScores, _slice, hitter, raw_window, refine
 from .swing_recovery import recover
+from .players import with_continuity
 from .stroke_pose import add_hand_arguments
 from .shot_classification import annotate, classify, service_landing
 from .trajectory_selector import Peak, trajectories
@@ -40,7 +41,8 @@ def read_cache(data, players=None):
                                 or players['timestamps_s'] != ts or len(players['frames']) != len(ts)):
         raise ValueError('player video or frame clock mismatch')
     size = (data['width'], data['height']) if 'width' in data else None
-    return ts, blobs, weak, players['frames'] if players else None, size
+    frames = with_continuity(ts, players['frames']) if players else None
+    return ts, blobs, weak, frames, size
 
 
 @dataclass

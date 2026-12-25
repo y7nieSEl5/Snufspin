@@ -112,7 +112,11 @@ Replay a saved single-clip run with its matching player cache into a new directo
 python -m benchmarks.recovery.classify_shots outputs/selected players.json outputs/classified
 ```
 
-Both commands default to `--near-hand auto --far-hand auto`. Automatic inference pools motion and ball proximity votes separately per tracker ID and court half over the recording. At least two votes and a 2-to-1 majority establish a track preference. Otherwise each contact needs its own evidence. A missing hand leaves the wing unknown. Wrist visibility alone does not establish dominance.
+Both commands default to `--near-hand auto --far-hand auto`. Handedness is resolved in contact order for each court half and tracker ID. One clear swing or two agreeing votes lock the hand for the rest of the rally. A clear swing needs wrist travel of at least 0.28 body heights and supporting evidence from ball proximity, relative wrist travel or a lateral sweep. Paired grips, missing poses and calls flagged for review cannot set a lock. Later swings never revise earlier labels.
+
+A confirmed serve, new rally ID, preceding net stop or gap over 3.5 seconds starts a new rally. A previous lock can supply a fallback for a continuous track until fresh evidence arrives. Full-frame player streams establish continuity before contact windows are cut. A doubles slot can return while the partner stays visible. Losing both for more than 0.75 seconds, or a singles player for more than 3.5 seconds, starts a new identity interval on that half. The tracker can still swap slots during ambiguous crossings.
+
+The pose field `hand_source` distinguishes a local vote (`contact`), a rally lock (`track`), a previous rally fallback (`prior`), an explicit setting (`override`) and insufficient evidence (`unknown`). The field `hand_lock_id` identifies the contact that established the hand. Unknown hands leave the wing blank.
 
 Use `left` or `right` to override a whole tracker half (near at X=0, far at X=23.77), which can be reversed on screen. For mixed doubles, Python callers can pass `hands={('near', 'near-1'): 'left', ('near', 'near-2'): 'right'}` to `annotate`. Track overrides take precedence. If players change ends or a tracker ID is reassigned, process stable segments separately. For old events without a video digest, check the recording identity before replay.
 

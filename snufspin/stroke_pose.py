@@ -1,5 +1,4 @@
 """Contact geometry and racket-hand evidence from COCO player tracks."""
-from collections import Counter
 from math import hypot
 from statistics import median
 
@@ -95,19 +94,39 @@ def hand_vote(views):
     return None
 
 
-def track_hands(contacts):
-    """Use only votes from the same side and tracker ID within this recording."""
-    counts = {}
-    for key, views in contacts:
-        vote = hand_vote(views)
-        if vote:
-            counts.setdefault(key, Counter())[vote] += 1
-    result = {}
-    for key, votes in counts.items():
-        hand, n = votes.most_common(1)[0]
-        if n >= 2 and n >= 2 * (sum(votes.values()) - n):
-            result[key] = hand
-    return result
+def clear_swing(views, hand):
+    """One vote suffices when the swinging wrist clearly separates from its partner."""
+    active = views[hand]
+    other = views['right' if hand == 'left' else 'left']
+    motion = active.get('wrist_range', 0)
+    if motion < .28:
+        return False
+    if ('ball' in active and 'contact' in active and 'contact' in other
+            and abs(active['ball'] - active['contact']) + .18 < abs(other['ball'] - other['contact'])):
+        return True
+    if 'wrist_range' in other and motion > 2 * other['wrist_range']:
+        return True
+    # An occluded second wrist is not evidence that it was stationary.
+    return ('prep' in active and 'finish' in active
+            and abs(active['prep'] - active['finish']) >= .25)
+
+
+class RallyHands:
+    """Collect votes in contact order. A locked player never changes hands mid-rally."""
+
+    def __init__(self):
+        self.pending = {}
+        self.locked = {}
+
+    def observe(self, key, views, pose, hit_id):
+        if pose.get('hand_source') != 'contact':
+            return
+        hand = pose['hand']
+        if self.pending.get(key) == hand or clear_swing(views, hand):
+            self.locked[key] = hand, hit_id
+            pose['hand_lock_id'] = hit_id
+        else:
+            self.pending[key] = hand
 
 
 def swing_path(motion):

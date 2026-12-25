@@ -11,7 +11,9 @@ CUDA_VISIBLE_DEVICES=0 bash benchmarks/trajectory/physlift/hybrid/analyze_rally.
   /path/to/video.mp4 /path/to/new-run
 ```
 
-The runner infers racket hand per player track. Append `--near-hand left` or
+The runner locks racket hand per player track after one clear swing or two
+agreeing votes. A doubles partner staying visible preserves continuity
+through a temporary absence. Append `--near-hand left` or
 `--far-hand right` to override a tracker half. Here near means X=0 and far
 means X=23.77 m, regardless of camera orientation. See the
 [classifier notes](../benchmarks/recovery/selector.md#shot-classification)

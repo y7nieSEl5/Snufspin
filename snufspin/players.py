@@ -18,6 +18,7 @@ SLOTS = {"singles": 1, "doubles": 2}
 SCHEMA_VERSION = 2
 HIP_HEIGHT_M = .95
 AUTO_PAIR_FRACTION = .05
+REACQUIRE_S = .75
 
 
 def tracking_capacity(mode, slot_counts=None):
@@ -139,7 +140,7 @@ class _Slot:
         color = 0.
         if self.shirt is not None and obs.pose.shirt is not None:
             color = min(.45, math.dist(self.shirt, obs.pose.shirt) * .9)
-        if dt > .75:
+        if dt > REACQUIRE_S:
             # After a gap, prefer a return at the same edge. Partners may
             # wear similar shirts and reappear on opposite sidelines.
             return fresh - .16 + min(.40, .16 * error / dt) + .6 * color
@@ -187,6 +188,26 @@ def _tracked_frames(candidates, times, counts):
         dict(frame=i, **{s: _assign(slots[s], people[s], time) for s in SIDES})
         for i, (time, people) in enumerate(zip(times, candidates, strict=True))
     ]
+
+
+def with_continuity(times, frames):
+    """Mark tracker continuity before slicing contacts, including for old caches."""
+    last_seen = {}
+    epochs = dict.fromkeys(SIDES, 0)
+    result = []
+    for time, frame in zip(times, frames, strict=True):
+        for side in SIDES:
+            slots = frame.get(side, ())
+            if not any(p['visible'] for p in slots):
+                continue
+            # A visible doubles partner anchors the remaining slot. Singles
+            # can leave the frame for a full exchange without a partner swap.
+            limit = REACQUIRE_S if len(slots) > 1 else 3.5
+            if side in last_seen and time - last_seen[side] > limit:
+                epochs[side] += 1
+            last_seen[side] = time
+        result.append(dict(frame, hand_epochs=epochs.copy()))
+    return result
 
 
 def player_report(video, calibration, calibration_sha256, mode, poses, source, *, slot_counts=None):
