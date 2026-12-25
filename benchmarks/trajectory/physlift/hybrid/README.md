@@ -19,6 +19,8 @@ Exports stop at the last source timestamp even when the feature grid extends thr
 
 ## Experiment history
 
+[Geometric timing and candidate verification](contact_refinement.md) reports the six-group replay and optional exporter for timing, RGB, flight and sequence models.
+
 The [hand toss and net contact experiment](hand_toss.md) scales the hybrid pool to 3,072 timelines. The previous [controlled comparison](neighbor.md) tested neighboring-court decoys, positive loss weight and timing shrinkage.
 
 The activity baseline reached 83.85% hit F1 across six session groups. [Player activity, learned fusion and contact-time refinement](activity.md)
