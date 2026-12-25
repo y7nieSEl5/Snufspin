@@ -106,8 +106,9 @@ paths take precedence over environment variables.
    contact against visible near and far player boxes. An accepted flight can
    supply direction if the match is ambiguous. Leave the side unknown when
    neither is supported. The [classifier](../snufspin/shot_classification.py)
-   uses both wrists, calibrated ball position, previous flight, court position
-   and serve evidence. Uncertain handedness can leave the wing blank.
+   uses court-aligned wrist and ball offsets, grip spacing, previous flight
+   and serve evidence. A moving two-handed grip extended to one side can
+   suggest a backhand even when handedness is unknown.
    Groundstroke spin marked `(est.)` comes from the vertical swing path
    and has no RPM measurement. An opening high two-arc serve can survive
    absent or deep baseline poses. Omit spin at either ODE bound.

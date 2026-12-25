@@ -14,6 +14,7 @@ def poses(offset, hand=10, height=50, x_m=0, side='near'):
     window = []
     for i in range(-6, 5):
         joints = [[100, 50, .95] for _ in range(17)]
+        joints[11], joints[12] = [95, 90, .95], [105, 90, .95]
         joints[9] = joints[10] = [0, 0, 0]
         joints[hand] = [100 + offset, height, .95]
         player = dict(visible=True, track_id='one', x_m=x_m, keypoints=joints,
@@ -248,6 +249,69 @@ class StrokePoseTest(unittest.TestCase):
         inputs['detections'] = [dict(time_s=.11, pixel=[150, 50])]
         self.assertIsNone(classify(HIT, inputs, {}, poses(1), hands=RIGHT)['wing'])
 
+    def test_court_offsets_and_vertical_path_across_azimuths(self):
+        for cosine in (1., .25, -.8, 0.):
+            sine = (1-cosine**2)**.5
+            camera = dict(world_to_camera=[[sine, -cosine, 0], [0, 0, -1], [cosine, sine, 0]],
+                          position_m=[1-10*cosine, 5-10*sine, 1.2],
+                          principal_px=[600, 400], focal_px=[1000, 1000])
+
+            def pixel(dy, z):
+                scale = 1000/(10+sine*dy)
+                return [600-scale*cosine*dy, 400-scale*(z-1.2)]
+
+            frames = poses(0, x_m=1)
+            for t, frame in frames:
+                player = frame['near'][0]
+                player['box_xyxy_px'] = [550, 340, 650, 520]
+                for i, y, z in [(5, .18, 1.5), (6, -.18, 1.5), (11, .1, .95),
+                                (12, -.1, .95), (10, .45, 1.12+2*t)]:
+                    player['keypoints'][i] = pixel(y, z) + [.95]
+            fit = dict(stroke='groundstroke', method='one_arc_ode')
+            inputs = dict(INPUT, camera=camera)
+            result = classify(HIT, inputs, fit, frames, hands=RIGHT)
+            if cosine == 0:
+                self.assertIsNone(result['wing'])
+                self.assertNotIn('lateral_m', result['pose'])
+                continue
+            self.assertEqual(result['wing'], 'backhand')
+            self.assertAlmostEqual(result['pose']['lateral_m']['contact'], -.45)
+            self.assertEqual(result['style'], 'topspin')
+            far = [(t, {'far': f['near']}) for t, f in frames]
+            self.assertEqual(classify(LAST, inputs, fit, far, hands=RIGHT)['wing'], 'forehand')
+            if cosine == .25:
+                # A point on the opposite side of the viewing ray's depth ambiguity.
+                inputs['detections'] = [dict(time_s=0, pixel=pixel(1.1, 1.2))]
+                pose = classify(HIT, inputs, fit, frames, hands=RIGHT)['pose']
+                self.assertAlmostEqual(pose['lateral_m']['ball'], -1.1)
+
+    def test_grip_persistence_and_reach_without_hand_vote(self):
+        for gap, motion, offset, paired, wing in [
+                (10, 90, -28, True, 'backhand'), (11, 90, -28, False, None),
+                (10, 0, -28, False, None), (10, 90, -5, True, None)]:
+            frames = poses(0)
+            for t, frame in frames:
+                joints = frame['near'][0]['keypoints']
+                x = 100 + offset + motion*t
+                joints[9] = [x, 65, .95]
+                joints[10] = [x + (gap if -.1 <= t <= .08 else 35), 65, .95]
+            result = classify(HIT, INPUT, dict(stroke='groundstroke'), frames)
+            self.assertEqual(result['pose']['paired'], paired)
+            if paired:
+                self.assertIsNone(result['pose']['hand'])
+                self.assertEqual(result['wing'], wing)
+                self.assertEqual(result['pose']['wrist_gap_torso'], .25)
+
+    def test_toss_and_stationary_wrist_do_not_predict_style(self):
+        fit = dict(stroke='groundstroke')
+        self.assertIsNone(classify(HIT, INPUT, fit, poses(20), hands=RIGHT)['style'])
+        frames = swing(10, 140)
+        for _, frame in frames:
+            frame['near'][0]['keypoints'][9] = [100, 10, .95]
+        result = classify(HIT, INPUT, fit, frames, hands=RIGHT)
+        self.assertIsNone(result['style'])
+        self.assertIsNone(result['wing'])
+
     def test_paired_grip_supports_backhand_without_relabeling_forehands(self):
         for sign, expected in [(-1, 'backhand'), (1, 'forehand')]:
             frames = poses(0)
@@ -261,7 +325,7 @@ class StrokePoseTest(unittest.TestCase):
         self.assertFalse(classify(HIT, INPUT, {}, swing(10))['pose']['paired'])
 
     def test_vertical_path_is_a_style_estimate_only(self):
-        for rise, expected in [(140, 'topspin'), (-140, 'slice'), (0, None)]:
+        for rise, expected in [(140, 'topspin'), (-140, 'slice'), (0, 'flat')]:
             fit = dict(stroke='groundstroke', spin=dict(status='abstain', rpm=None))
             result = classify(HIT, INPUT, fit, swing(9, rise))
             self.assertEqual(result['style'], expected)
@@ -294,7 +358,7 @@ class StrokePoseTest(unittest.TestCase):
             joints = frame['near'][0]['keypoints']
             for j in (5, 6, 11, 12):
                 joints[j][1] -= 140*t
-        self.assertIsNone(classify(HIT, INPUT, fit, frames, hands=RIGHT)['style'])
+        self.assertEqual(classify(HIT, INPUT, fit, frames, hands=RIGHT)['style'], 'flat')
 
 
 class HandLockTest(unittest.TestCase):

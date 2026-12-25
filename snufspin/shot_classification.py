@@ -2,7 +2,7 @@
 from math import hypot, pi
 from statistics import median
 
-from .stroke_pose import RallyHands, WRISTS, hand_vote, lateral_ball, paired_grip, swing_path
+from .stroke_pose import RallyHands, WRISTS, hand_vote, swing_features, swing_style
 from .court import DOUBLES_WIDTH, LENGTH, SERVICE_DISTANCE, SINGLES_WIDTH
 
 
@@ -96,18 +96,14 @@ def _contact_track(window, side, inputs):
     return track
 
 
-def _measure(track, side, hand, inputs):
-    camera = inputs['camera']
-    detection = next((d for d in inputs['detections'] if 0 <= d['time_s'] <= .11), None)
+def _measure(track, hand, detection):
     ball = detection['pixel'] if detection else None
     positions = [p['x_m'] for t, p in track
                  if abs(t) <= .08 and p.get('x_m') is not None]
     result = dict(track_id=track[0][1]['track_id'], hand=hand,
                   x_m=median(positions) if positions else None)
     wrist = WRISTS[hand]
-    sign = (1 if side == 'near' else -1) * (1 if hand == 'right' else -1)
-    axis = camera['world_to_camera'][0][1]
-    offsets, raised, lateral, motion = [], [], [], []
+    raised, motion = [], []
     for t, p in track:
         joints = p['keypoints']
         torso = [joints[i][0] for i in (5, 6, 11, 12) if joints[i][2] >= .45]
@@ -115,59 +111,52 @@ def _measure(track, side, hand, inputs):
         height = p['box_xyxy_px'][3] - p['box_xyxy_px'][1]
         if height < 25 or len(torso) < 2:
             continue
-        scale = sign * (-1 if axis > 0 else 1) / height
         center_y = median(joints[i][1] for i in (5, 6, 11, 12) if joints[i][2] >= .45)
-        if ball and abs(t) < .055:
-            offset = lateral_ball(camera, detection, (median(torso), center_y), height,
-                                  result['x_m'], 1 if side == 'near' else -1)
-            if offset is not None:
-                lateral.append(offset if hand == 'right' else -offset)
         if score < .45:
             continue
         motion.append((t, (x - median(torso))/height, (y - center_y)/height))
         if abs(t) <= .09 and joints[wrist-4][2] >= .45:
             raised.append((joints[wrist-4][1] - y) / height)
-        if abs(axis) >= .35:
-            offsets.append((t, scale * (x - median(torso))))
-    rise = swing_path(motion)
-    if rise is not None:
-        result['rise'] = rise
     if len(motion) >= 5 and motion[0][0] <= -.08 and motion[-1][0] >= .06:
         _, xs, ys = zip(*motion)
         result['wrist_range'] = round(hypot(max(xs)-min(xs), max(ys)-min(ys)), 4)
     if (ball and positions and abs(result['x_m'] - LENGTH/2) <= SERVICE_DISTANCE
-            and inputs['detections'][0]['time_s'] <= .05):
+            and detection['time_s'] <= .05):
         _, player = min(track, key=lambda item: abs(item[0]))
         left, top, right, bottom = player['box_xyxy_px']
         height = bottom - top
         if height >= 25 and abs(ball[0] - (left+right)/2) < .85*height:
             result['above_head'] = top - .5*height < ball[1] < top
-    if lateral and .18 <= abs(median(lateral)) <= .9:
-        result['ball'] = round(median(lateral), 4)
     if len(raised) >= 2:
         elevation = sorted(raised)[-2]
         result['overhead'] = elevation > .115 or (elevation > .035 and result.get('above_head', False))
-    # Separate preparation and follow-through so crossing the body after
-    # contact does not invert the call. No requirement for a second wrist.
-    for key, lo, hi in [('prep', -.21, -.09), ('contact', -.09, .04), ('finish', .04, .161)]:
-        values = [v for t, v in offsets if lo <= t < hi]
-        if len(values) >= 2:
-            result[key] = round(median(values), 4)
     return result
 
 
 def pose_evidence(window, side, hand, inputs):
     """Explicit wrist check used by the point-opening detector."""
-    track = _contact_track(window, side, inputs)
-    return _measure(track, side, hand, inputs) if track else {}
+    return _views(window, side, inputs).get(hand, {})
 
 
 def _views(window, side, inputs):
     track = _contact_track(window, side, inputs)
     if not track:
         return {}
-    paired = paired_grip(track)
-    return {hand: dict(_measure(track, side, hand, inputs), paired=paired) for hand in WRISTS}
+    detection = next((d for d in inputs['detections'] if 0 <= d['time_s'] <= .11), None)
+    views = swing_features(track, inputs['camera'], side, detection)
+    for hand in WRISTS:
+        views[hand].update(_measure(track, hand, detection))
+    return views
+
+
+def _combine_paths(result, support):
+    for field, sign in [('lateral_m', -1), ('vertical_torso', 1)]:
+        if field in support:
+            values = result.get(field, {}).copy()
+            for name, value in support[field].items():
+                other = sign*value
+                values[name] = (values.get(name, other) + other)/2
+            result[field] = values
 
 
 def _choose_pose(views, side, hands, lock=None, prior=None):
@@ -194,49 +183,58 @@ def _choose_pose(views, side, hands, lock=None, prior=None):
             values = [v[field] for v in views.values() if field in v]
             if values:
                 result[field] = max(values)
-        if result['paired']:
-            # A shared low-to-high path is independent of which hand holds
-            # the butt of the racket. Never infer dominance from grip alone.
-            rises = [v['rise'] for v in views.values() if 'rise' in v]
-            if len(rises) == 2 and rises[0]*rises[1] > 0:
-                result['rise'] = median(rises)
+        for field in ('wrist_gap_torso', 'paired_reach_torso'):
+            if field in views['left']:
+                result[field] = views['left'][field]
+        if result['paired'] and all('vertical_torso' in v for v in views.values()):
+            result['vertical_torso'] = views['left']['vertical_torso']
+            _combine_paths(result, {'vertical_torso': views['right']['vertical_torso']})
         return result
     result = dict(views[hand], hand_source=source)
     if source in ('track', 'prior'):
         result['hand_lock_id'] = lock_id
+    support = views['left' if hand == 'right' else 'right']
+    if (support.get('overhead') and not result.get('overhead')
+            and support.get('vertical_torso', {}).get('contact', 0) > 1.2):
+        result['free_arm_raised'] = True
     if result['paired']:
-        support = views['left' if hand == 'right' else 'right']
         # Both views use their own forehand-positive axis. Convert the
         # support hand into the racket hand's coordinates before combining.
         for field in ('prep', 'contact', 'finish'):
             if field in support:
                 other = -support[field]
                 result[field] = (result.get(field, other) + other)/2
-        if 'rise' in support:
-            result['rise'] = (result.get('rise', support['rise']) + support['rise'])/2
+        _combine_paths(result, support)
     return result
 
 
 def stroke_side(pose):
+    # Metric offsets use the same thresholds at all zooms and azimuths.
+    paired = pose.get('paired')
+    if pose.get('lateral_m'):
+        pose = pose['lateral_m']
+        min_ball, min_contact, min_sweep = .30, .15, .34
+    else:
+        min_ball, min_contact, min_sweep = .18, .09, .20
     contact = pose.get('contact')
     ball = pose.get('ball')
-    if (pose.get('paired') and contact is not None and contact <= .05
-            and (ball is None or ball < 0) and pose.get('prep', contact) < -.09):
+    if (paired and (ball is None or ball < 0)
+            and (pose.get('prep', 0) < -min_contact or (contact is not None and contact < -min_contact))):
         return 'backhand'
     if contact is None:
-        if ball is None or abs(ball) < .18:
+        if ball is None or abs(ball) < min_ball:
             return None
         return 'forehand' if ball > 0 else 'backhand'
-    if ball is not None and abs(ball) >= .18 and abs(contact) >= .09 and contact * ball > 0:
+    if ball is not None and abs(ball) >= min_ball and abs(contact) >= min_contact and contact * ball > 0:
         return 'forehand' if contact > 0 else 'backhand'
     prep, finish = pose.get('prep'), pose.get('finish')
     if prep is not None and finish is not None:
         sweep = prep - finish
-        if abs(sweep) > .2 and prep * sweep > 0:
+        if abs(sweep) > min_sweep and prep * sweep > 0:
             return 'forehand' if sweep > 0 else 'backhand'
-    if abs(contact) < .09 and 'ball' in pose:
+    if abs(contact) < min_contact and ball is not None and abs(ball) >= min_ball:
         return 'forehand' if pose['ball'] > 0 else 'backhand'
-    if abs(contact) >= .09:
+    if abs(contact) >= min_contact:
         return 'forehand' if contact > 0 else 'backhand'
     return None
 
@@ -319,17 +317,29 @@ def _classify(hit, side, fit, pose, previous):
         family = 'volley'
     elif arrival == 'bounced' or raw in ('groundstroke', 'short', 'lob'):
         family = 'groundstroke'
+        # A moving two-handed grip extended to one side can identify the
+        # stroke without assigning a racket hand to the player.
+        if (pose.get('hand') is None and pose.get('paired')
+                and pose.get('paired_reach_torso', 0) >= .5):
+            wing = 'backhand'
         if spin.get('status') == 'rpm_and_class' and spin.get('rpm') is not None:
             rpm = spin['rpm']
             style = 'topspin' if rpm > 300 else 'slice' if rpm < -300 else 'flat'
         elif spin.get('status') == 'class_only':
             style = spin.get('class')
+    # A detector can fire during the toss as the racket starts moving up.
+    # Don't infer a groundstroke from that motion or promote it to a serve.
+    possible_toss = at_baseline and arrival == 'unknown' and pose.get('free_arm_raised')
+    if possible_toss and family == 'groundstroke':
+        wing = None
     source = 'flight' if style else None
-    if (family == 'groundstroke' and not style and not raised and not hit.get('net_terminated')
+    if (family == 'groundstroke' and not style and not raised and not possible_toss
+            and not hit.get('net_terminated')
             and fit.get('method') != 'unresolved' and spin.get('reason') != 'at_ode_bound'
-            and not hit.get('review_reason') and abs(pose.get('rise', 0)) >= .22):
-        style = 'topspin' if pose['rise'] > 0 else 'slice'
-        source = 'pose'
+            and not hit.get('review_reason')):
+        style = swing_style(pose)
+        if style:
+            source = 'pose'
     return dict(family=family, wing=wing, style=style, style_source=source, incoming=arrival, pose=pose)
 
 
