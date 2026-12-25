@@ -11,9 +11,11 @@ bash "$checkout/benchmarks/trajectory/physlift/hybrid/infer_hits.sh" e1 e2
 
 With no IDs the runner reads the keys of `plan.json`. Each `raw/<id>/` needs the prepared clip, contact.jsonl, <id>-30.jsonl pose stream, candidates.json, zoom.json and the corresponding calibration when applicable. Use a separate recording directory for each batch. Generated tiles and features go in `hit-cache/`. The runner creates `hits/<id>.json` once per recording with source video hash, `hit_peaks`, `hits_s`, detector, cutoff, timing policy and separate net candidates as [seconds, score] pairs. The hit path runs without the live-play engine or ownership rules. Net candidates are diagnostic. Use `blind/infer.sh --paired` in the original staged benchmark to reproduce the archived comparison.
 
-The two-seed model retains its .86 hit threshold. At a raw peak with fewer than 200 ticks (3.33 s) of context on one side, skip the soft0to35 adjustment if it points toward that boundary. This acts on the assembled recording, so interior crop seams are unaffected. The original calibration and replay results below use unguarded offsets.
+The two-seed model retains its .86 hit threshold. At a raw peak with fewer than 200 ticks (3.33 s) of context on one side, skip the timing adjustment if it points toward that boundary. This acts on the assembled recording, so interior crop seams are unaffected. The original calibration and replay results below use unguarded offsets.
 
-Exports stop at the last source timestamp even when the feature grid extends through a longer inferred final exposure. On E1, E2 and D4, two of 66 calls moved, both on E2 (1.550 to 1.567 s and 100.100 to 100.066733 s). Both versions matched 60 of 66 references at 100 ms with six extra calls. These are training recordings used for regression testing.
+For new hand_toss exports, `soft35to70_guarded` keeps the raw peak when the predicted shift is at most 35 ms, smoothly increases the correction to full strength at 70 ms, and rounds to 60 Hz ticks. The [earlier timing comparison](neighbor.md#what-the-timing-rule-buys) found lower median error with this taper but fewer matches within 100 ms. The current .86 threshold was calibrated with soft0to35. The saved calibration peaks already include that correction and cannot measure the new policy.
+
+Exports stop at the last source timestamp even when the feature grid extends through a longer inferred final exposure. With the previous soft0to35 edge guard on E1, E2 and D4, two of 66 calls moved, both on E2 (1.550 to 1.567 s and 100.100 to 100.066733 s). Both versions matched 60 of 66 references at 100 ms with six extra calls. These are training recordings used for regression testing.
 
 ## Experiment history
 

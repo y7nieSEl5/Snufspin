@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 import torch
 from activity_context import activity, save
-from compete import predict
+from compete import HAND_TOSS_TIMING, predict
 from dense import DIR, detect
 from features import RATE, WIDTH
 from holdout_score import archive
@@ -39,7 +39,7 @@ def main(root, paired, backbone=None, keys=None):
         DIR[key[0]] = (root / "raw").resolve()
     frozen = backbone or Path("frozen-model")
     policy = read(frozen / "policy.json")
-    timing = "soft0to35_guarded" if backbone else policy["timing"]
+    timing = HAND_TOSS_TIMING if backbone else policy["timing"]
     models = []
     for seed in policy["seeds"]:
         weights = torch.load(frozen / f"multi-{seed}.pt", weights_only=True)

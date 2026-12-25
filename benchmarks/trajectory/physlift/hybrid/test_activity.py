@@ -6,7 +6,7 @@ import torch
 
 from activity_context import activity, net_targets, supervision
 from hand_toss import serve_arc, serve_window, partner_arc, throw_path
-from compete import contact_offset, refine_hits
+from compete import HAND_TOSS_TIMING, contact_offset, refine_hits
 from features import CONTACT_RADIUS, WIDTH
 from path_net import court_ownership
 from tracks import inject_neighbor, latch_anchor, neighboring_track
@@ -95,6 +95,20 @@ class ActivityTests(unittest.TestCase):
         scores[4380] = 0.888
         self.assertEqual(np.argmax(refine_hits(scores, guarded / CONTACT_RADIUS)), 4380)
         np.testing.assert_allclose(contact_offset(shifts, "soft0to35"), shifts)
+
+    def test_hand_toss_peak_timing(self):
+        scores = np.zeros(900)
+        peaks = [199, 200, 300, 400, 500, 600, 699, 700]
+        # Check both sides of each guard boundary before decoding isolated peaks.
+        shifts = np.zeros_like(scores)
+        shifts[peaks] = [-.070, -.070, -.035, .030, .0525, -.0525, .070, .070]
+        applied = contact_offset(shifts, HAND_TOSS_TIMING)
+        np.testing.assert_allclose(
+            applied[peaks], [0, -.070, 0, 0, .02625, -.02625, .070, 0]
+        )
+        scores[peaks[1:-1]] = .95
+        refined = refine_hits(scores, applied / CONTACT_RADIUS)
+        np.testing.assert_array_equal(np.flatnonzero(refined), [196, 300, 400, 502, 598, 703])
 
     def test_neighbor_projection_and_anchor(self):
         t = np.arange(121) / 60

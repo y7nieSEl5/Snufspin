@@ -11,6 +11,7 @@ from data import read
 from features import ACTIVITY, CONTACT_RADIUS, POSE, RATE, WIDTH
 from path_net import AnchoredPathNet, court_ownership, local_support
 
+HAND_TOSS_TIMING = "soft35to70_guarded"
 LENGTH = 360
 CONTEXT = 200  # 60 Hz ticks on each side of a scored interior
 
@@ -322,14 +323,14 @@ def predict(models, key, trace=None, *, timing="soft35to70"):
 
 def contact_offset(seconds, timing="soft35to70"):
     """Signed peak displacement in seconds for the evaluated timing policies."""
-    if timing == "soft0to35_guarded":
+    if timing in ("soft0to35_guarded", "soft35to70_guarded"):
         # Never move toward the missing side of a real clip boundary. Apply
         # after joining crops so internal seams keep their normal corrections.
         ticks = np.arange(len(seconds))
         outward = ((ticks < CONTEXT) & (seconds < 0)) | (
             (len(seconds) - 1 - ticks < CONTEXT) & (seconds > 0)
         )
-        return np.where(outward, 0, contact_offset(seconds, "soft0to35"))
+        return np.where(outward, 0, contact_offset(seconds, timing.removesuffix("_guarded")))
     if timing == "full":
         return seconds
     if timing == "hard35":
